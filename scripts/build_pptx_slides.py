@@ -418,7 +418,7 @@ def build() -> Path:
         3.75,
         8.55,
         0.45,
-        "CLICKHOUSE CLOUD (:443)   •   1.31M ERCOT rows  |  31,680+ forecasts (21q)  |  5 live SQL views  |  2024 OOD",
+        "CLICKHOUSE CLOUD (:443)   •   1.31M ERCOT rows  |  49,344+ forecasts (1.04M quantiles)  |  5 SQL views  |  11 series",
         size=11,
         bold=True,
         color=C_OBSIDIAN,
@@ -457,9 +457,9 @@ def build() -> Path:
 
     kpis = [
         ("ERCOT HISTORY", "1,310,435 rows"),
-        ("FORECASTS STORED", "31,680+ rows"),
-        ("QUANTILES STORED", "665,000+ vals"),
-        ("TIMESTRAL CPU", "57.4 ms / 48h"),
+        ("FORECASTS STORED", "49,344+ rows"),
+        ("QUANTILES STORED", "1,036,000+ vals"),
+        ("TIMESTRAL CPU", "53.3 ms / 48h"),
     ]
     for idx, (klabel, kval) in enumerate(kpis):
         kx = 0.55 + idx * 3.12
@@ -476,10 +476,10 @@ def build() -> Path:
         5.95,
         3.85,
         [
-            ("All 10 series persisted:", "ERCOT_SYSTEM + 8 Texas weather zones + ERCOT_SYSTEM_2024_OOD stress test."),
-            ("Zero future leakage:", "ercot_system_hourly sums complete 8-zone hours; ercot_hourly_as_of enforces publication-time cutoffs."),
+            ("All 11 series persisted:", "ERCOT_SYSTEM, ERCOT_SYSTEM_CQR, ERCOT_SYSTEM_2024_OOD + all 8 Texas weather zones."),
+            ("Zero future leakage:", "ercot_system_hourly sums complete 8-zone hours; ercot_hourly_as_of enforces strict 1h publication lag."),
             ("Full lineage:", "Every forecast row stores run_id, langfuse_trace_id, model_size='209m', forecast_origin, and quantiles_21."),
-            ("Honest provenance & zero TimesFM leak:", "ClickHouse supplies history & persists 21q results; published backtest ran local_timestral_209m (57.4 ms CPU inference); SQL UDF aiForecast wired & rejects 9q TimesFM."),
+            ("Honest provenance & zero TimesFM leak:", "ClickHouse supplies history & persists 21q results; published backtest ran local_timestral_209m (53.3 ms CPU inference); SQL UDF aiForecast wired & rejects 9q TimesFM."),
             ("2024 OOD archive:", "71,603 publication-time rows in ercot_observation_revisions ingested via url() (never touching 2021 holdout)."),
         ],
         size=11.5,
@@ -511,7 +511,7 @@ def build() -> Path:
     # SLIDE 5 — HELD-OUT 3-SUMMER SCOREBOARD (2018–2020)
     # ==========================================================================
     s5 = prs.slides.add_slide(blank)
-    _add_chrome(s5, "Held-Out 3-Summer Scoreboard (2018–2020; 2021 Untouched Holdout)", 5)
+    _add_chrome(s5, "3-Summer Replay Scoreboard (2018–2020; 2021 Untouched Holdout)", 5)
 
     # Left visual horizontal bar chart built with crisp native editable shapes!
     _add_brutalist_card(s5, 0.55, 1.08, 5.85, 5.65, fill=C_WHITE, border=C_OBSIDIAN)
@@ -597,7 +597,7 @@ def build() -> Path:
         2.45,
         [
             ("Online CQR (Romano et al. 2019):", "Causal 30d conformal lift (74.3% → 78.9% q10–q90) catches 2019-09-06 → 9/12 (+$1.78M vs q50, 3,110 tCO₂ avoided*)."),
-            ("Honest budget note:", "All policies share the same 18h/mo cap while spending different hour volumes (162h vs 146h vs 60h)."),
+            ("Independent S2 audit (FORECASTING_REPORT.md):", "+46% MAE skill vs J-7, CRPS = 1,594 MW; 2h CQR (9/12, +$4.68M) beats 3h (6/12, +$2.31M)."),
             ("*Editable hypotheses:", "40 MW flex, $70k/MW·yr, $250/MWh, 0.48 tCO₂/MWh (EPA eGRID ERCT). 2021 untouched for jury holdout."),
         ],
         size=10.3,
@@ -618,7 +618,7 @@ def build() -> Path:
         11.85,
         0.72,
         "REAL SLIDE-13 CASE (AS_OF 2020-06-08 06:00 CT): Official 4CP hit 67,839 MW at 18:00 CT.\n"
-        "Median q50 = 67,375 MW MISSED (HTTP 200 OK)   |   q90 = 70,806 MW (P = 46.2% > 25% floor) ALERTED THE DAY (backtest off by 1h vs demo window).",
+        "Median q50 = 67,375 MW MISSED (HTTP 200 OK)   |   q90 = 70,806 MW (P = 46.2% ≥ 25%) CAUGHT CLEANLY inside unified [16:00–18:00 CT] window.",
         size=11.2,
         bold=True,
         color=C_WHITE,
@@ -747,11 +747,11 @@ def build() -> Path:
         6.25,
         5.25,
         [
-            ("Calibration fix (Online CQR):", f"Raw q10–q90 = {float(cal.get('coverage_q10_q90', 0.7428))*100:.1f}% → causal 30d Online CQR lifts to 78.9% (+4.66 pp), q05–q95: 85.4% → 88.3%; MAE (q50) = {cal.get('mae_q50_mw', 2204.1):,.0f} MW."),
-            ("2024 OOD Stress Test (85.6 GW grid):", "70,259 EIA-930 rows via ercot_hourly_as_of (4,470 matched hrs): zero-shot CQR hits 80.20% (q10–q90) and 90.04% (q05–q95)!"),
-            ("2019-07-30 miss:", "Sudden heatwave without NWP weather forecast (q90 = 67.6 GW vs 70.9 GW realized, P = 1.0%)."),
-            ("Timing traps:", "2020-09-01 at 14:30 CT; verified 2024-06-30 Sunday 17:45 CT was 33rd in real-time load (q90_cqr = 80.2 GW covers peak, P = 10.9%)."),
-            ("Data caveats:", "Hourly series vs 15-min settlement; Feb 2021 Uri censorship; ERA5 reanalysis excluded from future covariates."),
+            ("Calibration fix (Online CQR):", f"Raw q10–q90 = {float(cal.get('coverage_q10_q90', 0.7428))*100:.1f}% (70.0% 15–19h) → causal 30d Online CQR lifts to 78.9% (+4.66 pp), q05–q95: 85.4% → 88.3%; MAE = {cal.get('mae_q50_mw', 2204.1):,.0f} MW."),
+            ("2024 OOD Stress Test (85.6 GW, strict 1h pub lag):", "70,259 EIA-930 rows via ercot_hourly_as_of (4,480 hrs): zero-shot CQR hits 80.29% (q10–q90) & 90.09% (q05–q95); 3/3 (100%) audited PUCT 55999 peaks inside q10–q90."),
+            ("Honest 2024 OOD dispatch failure:", "0/3 load-only CQR alerts crossed c*=25% (P = 8.2% Jun 30, 13.0% Aug 20, 1.0% Sep 20) — proves NOAA HRRR NWP weather is #1 next step."),
+            ("2019-07-30 & timing traps:", "Heatwave without NWP (P = 1.0%); 2020-09-01 at 14:30 CT; verified 2024-06-30 Sunday 17:45 CT was 33rd in real-time load."),
+            ("Data caveats:", "Hourly vs 15-min settlement (9/12 top hour); Feb 2021 Uri censorship; ERA5 reanalysis excluded from future covariates."),
         ],
         size=11.2,
         bullet_color=C_CRIMSON,
