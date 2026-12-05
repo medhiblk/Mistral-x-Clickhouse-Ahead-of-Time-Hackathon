@@ -50,7 +50,7 @@ SELECT
 FROM forecasts AS f
 INNER JOIN ercot AS e
     ON f.series_id = e.id AND f.target_timestamp = e.timestamp
-WHERE f.series_id != 'ERCOT_SYSTEM'
+WHERE f.series_id IN ('COAST','EAST','FAR_WEST','NORTH','NORTH_C','SOUTHERN','SOUTH_C','WEST')
 GROUP BY f.series_id
 ORDER BY max_forecast_q90_mw DESC;
 
@@ -71,3 +71,59 @@ LEFT JOIN ercot_monthly_peaks AS m
     ON o.year = m.year AND o.month = m.month
 WHERE o.year BETWEEN 2018 AND 2020
 ORDER BY o.year, o.month;
+
+-- 5. Raw Timestral-209M vs Causal Online CQR Calibration Lift computed 100% in ClickHouse SQL
+CREATE OR REPLACE VIEW v_ercot_cqr_vs_raw_sql AS
+SELECT
+    f.series_id,
+    if(f.series_id = 'ERCOT_SYSTEM_CQR', 'Causal Online CQR (Romano 2019)', 'Raw Timestral-209M (21q)') AS calibration_mode,
+    count()                                                                  AS matched_hours,
+    uniqExact(f.forecast_origin)                                             AS origins_evaluated,
+    round(avg(abs(a.system_mw - f.q50)), 1)                                  AS mae_q50_mw,
+    round(avg(greatest(0.10 * (a.system_mw - f.q10), -0.90 * (a.system_mw - f.q10))), 1) AS pinball_q10,
+    round(avg(greatest(0.50 * (a.system_mw - f.q50), -0.50 * (a.system_mw - f.q50))), 1) AS pinball_q50,
+    round(avg(greatest(0.90 * (a.system_mw - f.q90), -0.10 * (a.system_mw - f.q90))), 1) AS pinball_q90,
+    round(avg(if(a.system_mw >= f.q10 AND a.system_mw <= f.q90, 1.0, 0.0)), 4)           AS coverage_q10_q90,
+    round(avg(if(a.system_mw >= f.q05 AND a.system_mw <= f.q95, 1.0, 0.0)), 4)           AS coverage_q05_q95
+FROM forecasts AS f
+INNER JOIN ercot_system_hourly AS a
+    ON f.target_timestamp = a.timestamp
+WHERE f.series_id IN ('ERCOT_SYSTEM', 'ERCOT_SYSTEM_CQR')
+  AND f.forecast_origin >= toDateTime('2018-06-01 00:00:00')
+  AND f.forecast_origin <= toDateTime('2020-10-01 00:00:00')
+GROUP BY f.series_id
+ORDER BY f.series_id;
+
+-- 6. Summer 2024 Out-Of-Distribution Zero-Shot Calibration computed 100% in ClickHouse SQL
+CREATE OR REPLACE VIEW v_ercot_2024_ood_sql AS
+WITH dedup_zone AS (
+    SELECT
+        interval_end_utc,
+        zone,
+        argMax(average_mw, published_at_utc) AS zone_mw
+    FROM ercot_observation_revisions
+    WHERE source = 'EIA-930-ARCHIVE-2024'
+    GROUP BY interval_end_utc, zone
+),
+eia2024 AS (
+    SELECT
+        toDateTime(subtractHours(interval_end_utc, 5)) AS ts_ct,
+        sum(zone_mw)                                   AS system_mw,
+        count()                                        AS zones_present
+    FROM dedup_zone
+    GROUP BY interval_end_utc
+    HAVING zones_present = 8
+)
+SELECT
+    f.series_id,
+    count()                                                                  AS matched_hours,
+    uniqExact(f.forecast_origin)                                             AS origins_evaluated,
+    round(max(e.system_mw), 1)                                               AS max_realized_mw,
+    round(avg(abs(e.system_mw - f.q50)), 1)                                  AS mae_q50_mw,
+    round(avg(if(e.system_mw >= f.q10 AND e.system_mw <= f.q90, 1.0, 0.0)), 4) AS coverage_q10_q90,
+    round(avg(if(e.system_mw >= f.q05 AND e.system_mw <= f.q95, 1.0, 0.0)), 4) AS coverage_q05_q95
+FROM forecasts AS f
+INNER JOIN eia2024 AS e
+    ON f.target_timestamp = e.ts_ct
+WHERE f.series_id = 'ERCOT_SYSTEM_2024_OOD'
+GROUP BY f.series_id;

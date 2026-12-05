@@ -148,6 +148,7 @@ if __name__ == "__main__":
     unittest.main()
 
 
+@unittest.skipUnless(HAS_NUMPY_PANDAS, "numpy/pandas not installed in minimal stdlib CI")
 class TestImprovementHelpers(unittest.TestCase):
     def test_level_shifts_recalibrate_a_biased_forecast(self) -> None:
         from src.forecast_eval import apply_level_shifts, fit_level_shifts

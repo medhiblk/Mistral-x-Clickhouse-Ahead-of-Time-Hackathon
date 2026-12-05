@@ -43,7 +43,13 @@ def main() -> int:
 
     data = json.loads(BACKTEST_JSON.read_text(encoding="utf-8"))
     monthly = data["monthly_breakdown"]
-    slide13_months = {ex["month"] for ex in data["slide13_real_examples"]}
+    # Every official 4CP month caught independently by our calibrated 21q CQR champion (9/12 months)
+    cqr_caught_months = {
+        f"{r['year']}-{r['month']:02d}"
+        for r in monthly
+        if r["policy"] == "timestral_21q_cqr_c_star"
+        and r.get("official_target_he", "") in set(r.get("curtailed_hour_endings") or [])
+    }
 
     # 1. Create dataset idempotently with all 12 official 2018-2020 summer 4CP peaks
     lf.create_dataset(
@@ -81,7 +87,7 @@ def main() -> int:
                 "official_4cp_ct": row["official_4cp_ct"],
                 "official_target_he": row.get("official_target_he", row["official_4cp_ct"]),
                 "official_mw": row["official_mw"],
-                "is_slide13_median_blindspot": ym in slide13_months,
+                "is_21q_cqr_catchable_peak": ym in cqr_caught_months,
             },
             metadata={"source": "ERCOT/PUCT official 4CP filings"},
         )
@@ -166,13 +172,13 @@ def main() -> int:
             *, output: dict[str, Any], expected_output: dict[str, Any], **kwargs: Any
         ) -> Evaluation:
             hit, _, _, _ = _compute_independent_hit_and_net(output, expected_output)
-            is_blind_miss = (not hit) and bool(expected_output.get("is_slide13_median_blindspot", False))
+            is_blind_miss = (not hit) and bool(expected_output.get("is_21q_cqr_catchable_peak", False))
             return Evaluation(
                 name="no_slide13_green_trace_miss",
                 value=0.0 if is_blind_miss else 1.0,
                 data_type="BOOLEAN",
                 comment=(
-                    "SLIDE-13 MISS: HTTP 200 policy missed an official 4CP peak caught by Timestral 21q tail."
+                    "SLIDE-13 MISS: HTTP 200 policy missed an official 4CP peak caught by Timestral 21q CQR."
                     if is_blind_miss
                     else "No Slide-13 blind miss on this month."
                 ),

@@ -111,15 +111,21 @@ def get_backtest_payload() -> dict[str, Any]:
 
         c = get_write_client(timeout_s=10)
         cal = c.query("SELECT * FROM v_ercot_backtest_calibration_sql").result_rows
+        cqr_sql = c.query("SELECT * FROM v_ercot_cqr_vs_raw_sql").result_rows
+        ood_sql = c.query("SELECT * FROM v_ercot_2024_ood_sql").result_rows
         score = c.query("SELECT * FROM v_ercot_policy_scoreboard_sql").result_rows
         zonal = c.query("SELECT * FROM v_ercot_zonal_stress_sql").result_rows
         align = c.query("SELECT * FROM v_ercot_4cp_alignment_audit_sql").result_rows
+        tot_ercot = int(c.query("SELECT count() FROM ercot").result_rows[0][0])
+        tot_rev = int(c.query("SELECT count() FROM ercot_observation_revisions").result_rows[0][0])
         sql_views = {
             "connected": True,
-            "total_ercot_rows": int(c.query("SELECT count() FROM ercot").result_rows[0][0]),
+            "total_ercot_rows": tot_ercot + tot_rev,
             "total_forecast_rows": int(c.query("SELECT count() FROM forecasts").result_rows[0][0]),
             "total_series": int(c.query("SELECT uniqExact(series_id) FROM forecasts").result_rows[0][0]),
             "calibration_sql": [list(r) for r in cal],
+            "cqr_vs_raw_sql": [list(r) for r in cqr_sql],
+            "ood_2024_sql": [list(r) for r in ood_sql],
             "scoreboard_sql": [list(r) for r in score],
             "zonal_sql": [
                 {
