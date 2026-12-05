@@ -205,7 +205,7 @@
     \node[orch] (orch) {\textbf{\textcolor{MistralYellow}{1. Orchestrator}}\\Mistral Large 4\\{\tiny Multi-turn + ThinkChunk}};
     \node[box,right=0.45cm of orch] (data) {\textbf{2. Data Agent}\\ClickHouse SQL\\{\tiny 8-zone sum \& causal max}};
     \node[box,right=0.45cm of data] (fc) {\textbf{3. Forecast Agent}\\Timestral-209M\\{\tiny 21 quantiles + anomaly}};
-    \node[veto,right=0.45cm of fc] (critic) {\textbf{\textcolor{MistralCrimson}{4. Code Critic}}\\100\% Python Rules\\{\tiny Flex 0 SLA, ckpt $\le$15m, cap}};
+    \node[veto,right=0.45cm of fc] (critic) {\textbf{\textcolor{MistralCrimson}{4. Code Critic}}\\100\% Python Rules\\{\tiny Flex 0 SLA, ckpt $\le$20m, cap}};
 
     \node[hitl,below=0.82cm of critic] (hitl) {\textbf{\textcolor{SafeEmerald}{5. Drafter + HITL}}\\Google SRE L2 Gate\\{\tiny q10/q50/q90 + Red Button}};
     \node[store,below=0.82cm of data,xshift=0.3cm] (ch) {\textbf{ClickHouse Cloud (:443)} \;\textbullet\; \texttt{ercot} (1.24M) \textbar\; \texttt{forecasts} (21q) \textbar\; \texttt{4CP 2018--2024}};
@@ -244,20 +244,20 @@
     \kpicard{2.95cm}{Quantiles Stored}{566,496 vals}\hspace{4pt}
     \kpicard{2.85cm}{Timestral CPU}{54.9 ms / 48h}
   \end{center}
-  \vspace{0.14cm}
+  \vspace{0.08cm}
   \begin{columns}[T,totalwidth=\textwidth]
     \begin{column}{0.52\textwidth}
       \textbf{\textcolor{Obsidian}{Strictly Causal SQL Heavy Lifting (HTTPS :443)}}
-      \begin{itemize}\setlength\itemsep{2.5pt}
-        \item \footnotesize All \textbf{9 series} persisted (\texttt{ERCOT\_SYSTEM} + 8 Texas zones).
-        \item \footnotesize \texttt{ercot\_system\_hourly} sums complete 8-zone hours; \texttt{ercot\_hourly\_as\_of} enforces publication-time cutoffs.
-        \item \footnotesize Every row persists \texttt{run\_id}, \texttt{langfuse\_trace\_id}, \texttt{model\_size='209m'}, and full \texttt{quantiles\_21}.
-        \item \footnotesize \textbf{Zero TimesFM leak:} parser fails loud if 9 quantiles are returned instead of Timestral's 21 native quantiles.
+      \begin{itemize}\setlength\itemsep{2pt}
+        \item \scriptsize All \textbf{9 series} persisted (\texttt{ERCOT\_SYSTEM} + 8 Texas zones).
+        \item \scriptsize \texttt{ercot\_system\_hourly} sums 8-zone hours; \texttt{ercot\_hourly\_as\_of} enforces publication-time cutoffs.
+        \item \scriptsize Every row stores \texttt{run\_id}, \texttt{langfuse\_trace\_id}, \texttt{model\_size='209m'}, and full \texttt{quantiles\_21}.
+        \item \scriptsize \textbf{Honest provenance:} ClickHouse serves SQL history \& stores outputs; published backtest ran \texttt{local\_timestral\_209m} (54.9 ms CPU); SQL UDF \texttt{aiForecast} wired \& rejects 9q TimesFM.
       \end{itemize}
     \end{column}
     \begin{column}{0.45\textwidth}
       \begin{tikzpicture}
-        \node[fill=Obsidian,draw=MistralOrange,line width=1pt,text=white,inner sep=7pt,text width=0.92\linewidth,font=\ttfamily\tiny,align=left] {%
+        \node[fill=Obsidian,draw=MistralOrange,line width=1pt,text=white,inner sep=6pt,text width=0.92\linewidth,font=\ttfamily\tiny,align=left] {%
           \textcolor{MistralYellow}{-- Strictly causal 8-zone system aggregate}\\
           SELECT timestamp, sum(target) AS system\_mw,\\
           \;\;max(system\_mw) OVER (\\
@@ -267,7 +267,7 @@
           \;\;\;\;\;\;AND CURRENT ROW\\
           \;\;) AS causal\_running\_max\\
           FROM ercot WHERE timestamp <= \{as\_of:DateTime\}\\
-          GROUP BY timestamp HAVING count() = 8;\\[3pt]
+          GROUP BY timestamp HAVING count() = 8;\\[2pt]
           \textcolor{MistralOrange}{-- + 4 live SQL views \& 20 official 4CP peaks}\\
           \textcolor{MistralOrange}{-- (2018-2021 + verified 2024 PUCT 55999)}
         };
@@ -445,7 +445,7 @@
   ]
     \node[beatbox] (s1) {\textbf{\textcolor{MistralVermilion}{01 · Trigger}}\\0:00--0:20\\Operator asks about budget at \texttt{AS\_OF}.};
     \node[beatbox,right=0.22cm of s1] (s2) {\textbf{\textcolor{MistralVermilion}{02 · Plan}}\\0:20--0:40\\Mistral Large 4 invokes Data + Forecast tools.};
-    \node[beatbox,right=0.22cm of s2] (s3) {\textbf{\textcolor{MistralVermilion}{03 · SQL+21q}}\\0:40--1:20\\ClickHouse SQL + Timestral 54.6ms + scoreboard.};
+    \node[beatbox,right=0.22cm of s2] (s3) {\textbf{\textcolor{MistralVermilion}{03 · SQL+21q}}\\0:40--1:20\\ClickHouse SQL + Timestral 54.9ms + scoreboard.};
     \node[beatbox,right=0.22cm of s3] (s4) {\textbf{\textcolor{MistralVermilion}{04 · VETO+HITL}}\\1:20--2:20\\Flex 0 VETO (\texttt{=0}) $\rightarrow$ Safe 25 MW (\texttt{=1}) $\rightarrow$ Roll Out.};
     \node[beatbox,right=0.22cm of s4] (s5) {\textbf{\textcolor{MistralVermilion}{05 · Langfuse}}\\2:20--3:00\\Open live \texttt{trace\_id}: SQL, code evals, cost \& misses.};
     \draw[arr] (s1) -- (s2);
@@ -455,18 +455,18 @@
   \end{tikzpicture}
   \vspace{0.28cm}
   \begin{tikzpicture}
-    \node[fill=Obsidian,draw=MistralOrange,line width=1pt,text=white,inner sep=8pt,text width=0.95\textwidth,font=\ttfamily\scriptsize,align=left] {%
+    \node[fill=Obsidian,draw=MistralOrange,line width=1pt,text=white,inner sep=7pt,text width=0.93\textwidth,font=\ttfamily\scriptsize,align=left] {%
       \textcolor{MistralYellow}{\# Judge Hidden Holdout CLI (2021 untouched --- runs end-to-end in < 3 min):}\\
-      python -m src.run\_holdout --as-of "2021-07-15T06:00:00" --horizon 48 --window-hours 2 --series ERCOT\_SYSTEM
+      {\tiny python -m src.run\_holdout --as-of "2021-07-15T06:00:00" --horizon 48 --window-hours 2 --series ERCOT\_SYSTEM}
     };
   \end{tikzpicture}
   \vspace{0.2cm}
   \begin{columns}[T,totalwidth=\textwidth]
-    \begin{column}{0.5\textwidth}
+    \begin{column}{0.48\textwidth}
       {\scriptsize\textbf{GitHub:} \href{https://github.com/medhiblk/Mistral-x-Clickhouse-Ahead-of-Time-Hackathon}{medhiblk/Mistral-x-Clickhouse-Ahead-of-Time-Hackathon}}
     \end{column}
-    \begin{column}{0.5\textwidth}
-      {\scriptsize\textbf{Langfuse:} \href{https://cloud.langfuse.com/project/cmxacpdoh00g0ad0eba49uq2s/traces/1509b9d4e6bc10a629200e78f3da6134}{cloud.langfuse.com/.../1509b9d4e6bc10a629200e78f3da6134}}
+    \begin{column}{0.50\textwidth}
+      {\scriptsize\textbf{Langfuse:} \href{https://cloud.langfuse.com/project/cmxacpdoh00g0ad0eba49uq2s/traces/1509b9d4e6bc10a629200e78f3da6134}{traces/1509b9d4e6bc10a629200e78f3da6134}}
     \end{column}
   \end{columns}
 \end{frame}

@@ -176,7 +176,7 @@ def _build_collaborative_doc_html(
   • <b>Dossier Google Drive partagé :</b> <a href="{html.escape(folder_url)}">{html.escape(folder_url)}</a><br/>
   • <b>GitHub Équipe :</b> <a href="https://github.com/medhiblk/Mistral-x-Clickhouse-Ahead-of-Time-Hackathon">github.com/medhiblk/Mistral-x-Clickhouse-Ahead-of-Time-Hackathon</a><br/>
   • <b>Trace Langfuse publique ($0.00345 live 2020-06-08) :</b> <a href="https://cloud.langfuse.com/project/cmxacpdoh00g0ad0eba49uq2s/traces/1509b9d4e6bc10a629200e78f3da6134">Ouvrir la trace Langfuse</a> · <a href="https://cloud.langfuse.com/project/cmxacpdoh00g0ad0eba49uq2s/experiments/results?baseline=e669a415c2856372">4 Dataset Experiments</a><br/>
-  • <b>Fiche Orale &amp; Objections Jury (<code>docs/COUPE_LES_GPU_FICHE_ORALE.md</code>) :</b> intégrée ci-dessous !
+  • <b>Fiche Orale &amp; Objections Jury (<code>docs/COUPE_LES_GPU_FICHE_ORALE.md</code>)</b> + <b>Architecture &amp; Glossaire Timestral (<code>docs/COUPE_LES_GPU_ARCHITECTURE.md</code>) :</b> intégrés ci-dessous !
 </p>
 
 <h2 style="color:#0F172A; border-bottom:2px solid #FF7000; padding-bottom:4px;">1. Pitch 30 secondes & Proposition de valeur</h2>
@@ -193,7 +193,8 @@ def _build_collaborative_doc_html(
 <h2 style="color:#0F172A; border-bottom:2px solid #FF7000; padding-bottom:4px;">2. Preuves mesurées — Backtest Held-Out 2018–2020 (2021 intact pour holdout jury)</h2>
 <ul>
   <li><b>ClickHouse at scale :</b> <b>1 238 832</b> lignes ERCOT (8 zones Texas) + <b>26 784+</b> prévisions Timestral-209M (<b>562 000+ quantiles</b>) persistées sur 9 séries (<code>ERCOT_SYSTEM</code> + 8 zones).</li>
-  <li><b>Vitesse CPU Timestral-209M :</b> <b>{cal.get('mean_timestral_latency_ms', 54.6)} ms</b> en moyenne par prévision 48 h × 21 quantiles · MAE (q50) = <b>{cal.get('mae_q50_mw', 2204.1):,.1f} MW</b>.</li>
+  <li><b>Vitesse CPU Timestral-209M :</b> <b>{cal.get('mean_timestral_latency_ms', 54.9)} ms</b> en moyenne d'inférence CPU par prévision 48 h × 21 quantiles (1 008 valeurs, hors chargement des poids et boucle agent) · MAE (q50) = <b>{cal.get('mae_q50_mw', 2204.1):,.1f} MW</b>.</li>
+  <li><b>Provenance honnête Timestral :</b> ClickHouse fournit l'historique SQL (8 zones sommées avant inférence) et stocke les résultats ; le backtest publié a exécuté <code>Timestral-209M</code> en Python (<code>local_timestral_209m</code>) ; l'UDF SQL <code>clickhouse_sql:aiForecast</code> est prête dans le code et rejette toute réponse 9 quantiles (TimesFM).</li>
   <li><b>Calibration honnête :</b> couverture empirique <code>q10–q90</code> = <b>{float(cal.get('coverage_q10_q90', 0.7428))*100:.1f}%</b> (vs 80 % nominal) et <code>q05–q95</code> = <b>{float(cal.get('coverage_q05_q95', 0.8543))*100:.1f}%</b> (vs 90 % nominal) → sous-dispersion assumée sur les pointes extrêmes, justifiant la marge Critic.</li>
 </ul>
 
@@ -218,7 +219,7 @@ def _build_collaborative_doc_html(
 <ol>
   <li><b>0:00–0:20 · Trigger :</b> Question opérateur sur le budget d'effacement restant (date <code>AS_OF = 2020-06-08 06:00 CT</code>) + rappel du régime paramétrable (4CP / 12CP).</li>
   <li><b>0:20–0:40 · Plan Mistral Large 4 :</b> L'orchestrateur décide quoi prévoir via tool calls tracés (<code>Data → Forecast → Critic → Drafter</code>).</li>
-  <li><b>0:40–1:20 · SQL ClickHouse + Timestral-209M :</b> Agrégat SQL des 8 zones + 21 quantiles en 54,6 ms. Sur le <b>08/06/2020</b> (pic officiel 67 839 MW), la médiane <code>q50 = 67 375 MW</code> rate le pic tandis que <code>q90 = 70 806 MW</code> (<code>P = 46,2 % &gt; c* = 25 %</code>) le capture (<b>4 victoires Slide-13 réelles</b>).</li>
+  <li><b>0:40–1:20 · SQL ClickHouse + Timestral-209M :</b> Agrégat SQL des 8 zones + 21 quantiles en 54,9 ms (inférence CPU). Sur le <b>08/06/2020</b> (pic officiel 67 839 MW), la médiane <code>q50 = 67 375 MW</code> rate le pic tandis que <code>q90 = 70 806 MW</code> (<code>P = 46,2 % &gt; c* = 25 %</code>) le capture (<b>4 victoires Slide-13 réelles</b>).</li>
   <li><b>1:20–2:20 · Critic VETO (100 % code) + HITL Sandbox :</b> Le 1er brouillon (40 MW) touche <code>prod-inference-tier0</code> (<b>Flex 0</b>) et un job non checkpointé → <b>VETO live (<code>constraints_pass = 0</code>)</b> → révision sûre <b>25 MW</b> (jobs batch checkpointés) → <b>GO (<code>constraints_pass = 1</code>)</b> → signature humaine sandbox + <b>Red Button</b>.</li>
   <li><b>2:20–3:00 · Trace Langfuse + Ratés honnêtes :</b> Ouverture du <code>trace_id</code> live (spans SQL, 3 évals code déterministes dont <code>missed_4cp_green_trace</code>, score humain <code>ANNOTATION</code>, coût/run) + transparence totale sur nos ratés (<code>2019-07-30</code> vague de chaleur sans météo, <code>2020-09-01 14h30 CT</code>, <code>30/06/2024 dimanche 17h45</code> 33e en temps réel, couverture q10–q90 à 74,3 %).</li>
 </ol>
@@ -230,6 +231,8 @@ def _build_collaborative_doc_html(
   <li><b>Cas du 8 juin 2020 :</b> le score probabiliste alerte la journée alors que q50 reste sous le seuil ; le backtest automatique rate le quart d'heure d'1 h par placement de fenêtre alors que le replay démo le couvre (différence entre prédire une journée à risque et placer un créneau exploitable).</li>
   <li><b>« Et si le Texas passe au 12CP / 30 min (PUCT Project 58000) ? »</b> → `peaks_per_year` bascule 4CP ↔ 12CP en un paramètre ; si un minimum facturable domine le contrat d'un grand site, une validation contractuelle complète s'impose avant déploiement.</li>
   <li><b>« Vos 74,3 % de couverture q10–q90 sont sous les 80 % ! »</b> → Honnêtement documenté : les queues zero-shot sont sous-dispersées sur les pointes, justifiant la marge du Critic et le rejet d'une décision médiane seule.</li>
+  <li><b>Glossaire 4CP en 1 exemple (<code>docs/COUPE_LES_GPU_ARCHITECTURE.md</code>) :</b> 4CP = 1 seul quart d'heure par mois (juin–sept.) où la charge de tout ERCOT culmine. Un site à <b>40 MW</b> aux 4 pics qui coupe <b>20 MW pendant tout le quart d'heure de juillet</b> ramène ses 4 relevés à 40, 20, 40, 40 MW → moyenne 4CP de <b>35 MW</b> (<b>−5 MW</b> sur la base 4CP).</li>
+  <li><b>Provenance &amp; prérequis pilote :</b> le score probabiliste estime <code>P(Load &gt; seuil)</code> <b>à l'heure candidate</b> (q90 max sur 24 h), pas la probabilité d'être le pic officiel final du mois. Avant un pilote réel : disponibilité point-in-time (<code>ercot_hourly_as_of</code>), alignement d'ancre entre UDF SQL et fallback Python, mesure réelle au compteur site et reprise des jobs.</li>
   <li><b>Commande holdout caché jury :</b> <code>python -m src.run_holdout --as-of "2021-07-15T06:00:00" --horizon 48 --window-hours 2 --series ERCOT_SYSTEM</code></li>
 </ul>
 

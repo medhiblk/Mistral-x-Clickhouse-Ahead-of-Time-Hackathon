@@ -479,7 +479,7 @@ def build() -> Path:
             ("All 9 series persisted:", "ERCOT_SYSTEM + all 8 Texas weather zones (COAS, EAST, FWES, NCEN, NRTH, SCEN, SOUT, WEST)."),
             ("Zero future leakage:", "ercot_system_hourly sums complete 8-zone hours; ercot_hourly_as_of enforces publication-time cutoffs."),
             ("Full lineage:", "Every forecast row stores run_id, langfuse_trace_id, model_size='209m', forecast_origin, and quantiles_21."),
-            ("Zero TimesFM leak:", "Parser fails loud if default 9 quantiles are returned instead of Timestral's 21 native quantiles."),
+            ("Honest provenance & zero TimesFM leak:", "ClickHouse supplies history & persists 21q results; published backtest ran local_timestral_209m (54.9 ms CPU inference); SQL UDF aiForecast wired & rejects 9q TimesFM."),
             ("2024 live archive:", "24,730 EIA-930 8-zone rows isolated in ercot_observation_revisions (never extending 2021 holdout)."),
         ],
         size=11.5,
