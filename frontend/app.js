@@ -237,13 +237,18 @@
     c.fillStyle = "rgba(225,5,0,0.25)"; c.beginPath(); c.arc(X(k), Y(F.q90[k]), (opts.axes ? 14 : 8) * pulse, 0, 6.283); c.fill();
     c.fillStyle = "#e10500"; c.beginPath(); c.arc(X(k), Y(F.q90[k]), opts.axes ? 5 : 3.5, 0, 6.283); c.fill();
     if (opts.axes) {
-      c.fillStyle = "#fbf5ec"; c.font = "700 12px JetBrains Mono, monospace"; c.textAlign = "left";
-      c.fillText(`Peak risk ${F.labels[k]} · P=${Math.round(F.p_exceed[k] * 100)}%`, Math.min(X(k) + 12, w - 260), Y(F.q90[k]) - 10);
+      const txt = `Peak risk ${F.labels[k]} · P=${Math.round(F.p_exceed[k] * 100)}%`;
+      c.font = "700 12px JetBrains Mono, monospace"; c.textAlign = "left";
+      const tx = Math.min(X(k) + 16, w - 270), ty = Math.max(Y(F.q90[k]) + 4, padT + 14);
+      const tw = c.measureText(txt).width;
+      c.fillStyle = "rgba(16,12,9,0.88)"; c.strokeStyle = "rgba(225,5,0,0.6)";
+      c.beginPath(); c.roundRect(tx - 8, ty - 15, tw + 16, 22, 8); c.fill(); c.stroke();
+      c.fillStyle = "#fbf5ec"; c.fillText(txt, tx, ty);
     }
   }
 
   let reveal = 0;
-  let view = "live";
+  let view = "dashboard";
   function drawCharts() {
     reveal = (reveal + 0.08) % (F ? F.q50.length + 12 : 1);
     drawFan($("mini-chart"), { axes: false, reveal });
@@ -256,21 +261,23 @@
   }
   setInterval(drawCharts, 60);
 
-  document.querySelectorAll(".tab").forEach((t) =>
-    t.addEventListener("click", () => {
-      view = t.dataset.view;
-      document.querySelectorAll(".tab").forEach((x) => x.classList.toggle("on", x === t));
-      document.querySelectorAll(".view").forEach((v) => (v.hidden = v.id !== "view-" + view));
-      window.dispatchEvent(new CustomEvent("viewchange", { detail: view }));
-      if (view === "live") resize();
-    })
-  );
-
-  window.addEventListener("load", () => {
-    const h = location.hash.slice(1);
-    const tab = document.querySelector(`.tab[data-view="${h}"]`);
-    if (tab) tab.click();
-  });
+  // ---------- Single-page router: #dashboard | #texas | #forecast | #proof ----------
+  const VIEWS = ["dashboard", "texas", "forecast", "proof"];
+  function route() {
+    const h = location.hash.slice(1).toLowerCase();
+    view = VIEWS.includes(h) ? h : "dashboard";
+    document.querySelectorAll(".tab").forEach((x) => {
+      const on = x.dataset.view === view;
+      x.classList.toggle("on", on);
+      if (on) x.setAttribute("aria-current", "page"); else x.removeAttribute("aria-current");
+    });
+    document.querySelectorAll(".view").forEach((v) => (v.hidden = v.id !== "view-" + view));
+    document.body.dataset.view = view;
+    window.dispatchEvent(new CustomEvent("viewchange", { detail: view }));
+    if (view === "dashboard") requestAnimationFrame(resize);
+  }
+  window.addEventListener("hashchange", route);
+  window.addEventListener("load", route);
   window.addEventListener("resize", resize);
   resize();
   tick();

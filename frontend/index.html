@@ -9,31 +9,34 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,300..800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet" />
   <script>
-    // Works both behind `python -m src.api` (/static/...) and when opened as a local file.
-    window.ASSET_BASE = location.protocol === "file:" ? "" : "/static/";
+    // `python -m src.api` serves assets under /static/; a local file or any static host uses relative paths.
+    window.ASSET_BASE =
+      location.protocol !== "file:" && /^(localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1\])$/.test(location.hostname)
+        ? "/static/"
+        : "";
     document.write('<link rel="stylesheet" href="' + window.ASSET_BASE + 'styles.css" />');
   </script>
 </head>
 <body>
+  <header class="topbar">
+    <a class="brand" href="#dashboard" aria-label="OptiMis.tral home">
+      <span class="mark" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>
+      <h1>OptiMis.tral</h1>
+    </a>
+    <nav class="nav" aria-label="Pages">
+      <a class="tab on" href="#dashboard" data-view="dashboard">Dashboard</a>
+      <a class="tab" href="#texas" data-view="texas">Texas</a>
+      <a class="tab" href="#forecast" data-view="forecast">Forecast</a>
+      <a class="tab" href="#proof" data-view="proof">Proof</a>
+    </nav>
+    <div class="status" id="status">
+      <span class="dot"></span>
+      <span id="status-text">All systems nominal</span>
+    </div>
+  </header>
+
   <main class="app">
     <section class="panel">
-      <header class="brand">
-        <span class="mark" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>
-        <h1>OptiMis.tral</h1>
-      </header>
-
-      <div class="panel-top">
-        <nav class="tabs" role="tablist">
-          <button type="button" class="tab on" data-view="live">Live</button>
-          <button type="button" class="tab" data-view="forecast">Forecast</button>
-          <button type="button" class="tab" data-view="texas">Texas</button>
-          <button type="button" class="tab" data-view="proof">Proof</button>
-        </nav>
-        <div class="status" id="status">
-          <span class="dot"></span>
-          <span id="status-text">All systems nominal</span>
-        </div>
-      </div>
 
       <div class="cards">
         <article class="card">
@@ -79,7 +82,7 @@
       <footer class="foot">Rack data simulated &middot; grid forecast = real Timestral-209M replay</footer>
     </section>
 
-    <section class="stage view" id="view-live">
+    <section class="stage view" id="view-dashboard">
       <canvas id="dc" aria-label="Data center hotspot map"></canvas>
       <div class="stage-tag"><span class="live"></span>LIVE · Hall A</div>
       <div class="legend"><span class="ring"></span>Overheating rack &gt; 35 °C</div>
