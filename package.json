@@ -1,0 +1,9 @@
+{
+  "name": "orbital-sentinel",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node server.js",
+    "backtest": "node backtest.js"
+  }
+}

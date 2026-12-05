@@ -74,3 +74,7 @@ Trigger / Question / Incident
 - **Entrypoint / Run commands**: TBD
 - **ClickHouse DB / Tables**: TBD
 - **Langfuse Project**: TBD
+
+## Archived Orbital Sentinel prototype
+
+`public/replay.js` owns observation availability, the persistence baseline, and scenario rules for the archived replay. The dashboard and CLI backtest share this module. Run `npm run backtest` when changing the replay and confirm that the cursor excludes future observations.
