@@ -26,6 +26,8 @@
         <nav class="tabs" role="tablist">
           <button type="button" class="tab on" data-view="live">Live</button>
           <button type="button" class="tab" data-view="forecast">Forecast</button>
+          <button type="button" class="tab" data-view="texas">Texas</button>
+          <button type="button" class="tab" data-view="proof">Proof</button>
         </nav>
         <div class="status" id="status">
           <span class="dot"></span>
@@ -77,13 +79,13 @@
       <footer class="foot">Rack data simulated &middot; grid forecast = real Timestral-209M replay</footer>
     </section>
 
-    <section class="stage" id="view-live">
+    <section class="stage view" id="view-live">
       <canvas id="dc" aria-label="Data center hotspot map"></canvas>
       <div class="stage-tag"><span class="live"></span>LIVE · Hall A</div>
       <div class="legend"><span class="ring"></span>Overheating rack &gt; 35 °C</div>
     </section>
 
-    <section class="stage forecast" id="view-forecast" hidden>
+    <section class="stage view forecast" id="view-forecast" hidden>
       <div class="fc-head">
         <div>
           <span class="label">ERCOT system load &middot; Timestral-209M</span>
@@ -104,9 +106,74 @@
         <span class="muted">Backtest 2019&ndash;2020, tuned on 2015&ndash;2018 &middot; 2021 untouched</span>
       </div>
     </section>
+
+    <section class="stage view texas" id="view-texas" hidden>
+      <canvas id="tx" aria-label="3D map of Texas data center hubs"></canvas>
+      <div class="tx-head">
+        <span class="label">ERCOT grid &middot; Texas</span>
+        <h2>AI data center hubs</h2>
+        <div class="tx-stats">
+          <div><b>9</b><small>hubs</small></div>
+          <div><b id="tx-gw">--</b><small>GW IT load*</small></div>
+          <div><b>74.3</b><small>GW at 4CP peak</small></div>
+        </div>
+      </div>
+      <div class="zones" id="zones">
+        <span class="label">Zone load &middot; 13 Aug 2020 17:00 (real)</span>
+      </div>
+      <div class="legend"><span class="ring"></span>Grid stress hotspot &middot; drag to rotate</div>
+      <div class="tx-note">*Hub locations = major ERCOT metros &middot; capacities &amp; stress simulated</div>
+    </section>
+
+    <section class="stage view proof" id="view-proof" hidden>
+      <div class="hero">
+        <div class="before">
+          <span class="label">Fixed 16&ndash;19 h rule</span>
+          <b>3<small>/12</small></b>
+          <em>&minus;0.02 M$</em>
+        </div>
+        <div class="arrow">&rarr;</div>
+        <div class="after">
+          <span class="label">Timestral 21 quantiles</span>
+          <b>10<small>/12</small></b>
+          <em>+5.50 M$*</em>
+        </div>
+        <div class="hero-sub">4CP peaks caught &middot; summers 2018&ndash;2020 &middot; same 18 h/month cap</div>
+      </div>
+
+      <div class="proof-grid">
+        <div class="pcard">
+          <span class="label">Peaks caught / 12 &middot; net value*</span>
+          <div class="rank" id="rank"></div>
+        </div>
+        <div class="pcard">
+          <span class="label">Critic VETO &middot; live demo</span>
+          <div class="flow">
+            <div class="step"><b>50</b><small>MW asked</small></div>
+            <div class="step veto"><b>25</b><small>MW blocked</small></div>
+            <div class="step ok"><b>25</b><small>MW safe</small></div>
+            <div class="step human"><b>1</b><small>human click</small></div>
+          </div>
+          <span class="label" style="margin-top:14px">Pipeline</span>
+          <div class="pipe">
+            <span>ClickHouse</span><i></i><span>Timestral</span><i></i><span>Large 4</span><i></i><span>Critic</span><i></i><span>Langfuse</span>
+          </div>
+          <span class="label" style="margin-top:14px">Critic states &middot; deterministic</span>
+          <div class="states">
+            <div><b class="s-go">VETO &rarr; GO</b><small>8 Jun 2020 &middot; 50 &rarr; 25 MW</small></div>
+            <div><b class="s-ab">ABSTAIN</b><small>Storm Uri &middot; 15 Feb 2021</small></div>
+            <div><b class="s-hold">HOLD</b><small>calm day &middot; P &lt; 25%</small></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="tiles" id="tiles"></div>
+      <div class="proof-note">*Simulated: $70k/MW&middot;yr, 40 MW flexible &asymp; 28,000 GPUs, $250/MWh &middot; replay 2018&ndash;2020, strict holdout 2019&ndash;2020: 6/8 &middot; summer 2021 reserved</div>
+    </section>
   </main>
 
   <script>document.write('<script src="' + window.ASSET_BASE + 'forecast_data.js"><\/script>');</script>
   <script>document.write('<script src="' + window.ASSET_BASE + 'app.js"><\/script>');</script>
+  <script>document.write('<script src="' + window.ASSET_BASE + 'texas.js"><\/script>');</script>
 </body>
 </html>

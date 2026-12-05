@@ -260,13 +260,17 @@
     t.addEventListener("click", () => {
       view = t.dataset.view;
       document.querySelectorAll(".tab").forEach((x) => x.classList.toggle("on", x === t));
-      $("view-live").hidden = view !== "live";
-      $("view-forecast").hidden = view !== "forecast";
+      document.querySelectorAll(".view").forEach((v) => (v.hidden = v.id !== "view-" + view));
+      window.dispatchEvent(new CustomEvent("viewchange", { detail: view }));
       if (view === "live") resize();
     })
   );
 
-  if (location.hash === "#forecast") document.querySelector('.tab[data-view="forecast"]').click();
+  window.addEventListener("load", () => {
+    const h = location.hash.slice(1);
+    const tab = document.querySelector(`.tab[data-view="${h}"]`);
+    if (tab) tab.click();
+  });
   window.addEventListener("resize", resize);
   resize();
   tick();
