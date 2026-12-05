@@ -89,41 +89,30 @@ def forecast_via_clickhouse_sql(
 ) -> ForecastBundle:
     """Call Timestral-209M directly inside ClickHouse SQL via executable UDF."""
     fn = udf_name or os.getenv("TIMESTRAL_SQL_UDF", "aiForecast")
-    client = ch_client.connect()
-    as_of_str = snapshot.as_of_timestamp.strftime("%Y-%m-%d %H:%M:%S")
-    history_start_str = (snapshot.as_of_timestamp - timedelta(hours=len(snapshot.history_values_mw))).strftime(
-        "%Y-%m-%d %H:%M:%S"
-    )
-
-    # SQL aggregates the 8 zones first, then invokes Timestral directly inside ClickHouse SQL
-    sql_forecast = f"""
-    WITH ordered AS (
-        SELECT
-            {ch_client.timestamp_col} AS ts,
-            sum({ch_client.value_col}) AS system_mw
-        FROM {ch_client.ercot_table}
-        WHERE {ch_client.timestamp_col} > toDateTime('{history_start_str}')
-          AND {ch_client.timestamp_col} <= toDateTime('{as_of_str}')
-        GROUP BY ts
-        HAVING count() = 8
-        ORDER BY ts ASC
-    )
-    SELECT {fn}(groupArray(system_mw), toUInt32({horizon})) AS forecast_steps
-    FROM ordered
-    """.strip()
-
-    rows = client.query(sql_forecast).result_rows
+    if not fn.isidentifier() or horizon <= 0:
+        raise ValueError("Invalid Timestral function name or horizon")
+    as_of_str = snapshot.as_of_timestamp.isoformat()
+    elapsed_hours = int((snapshot.as_of_timestamp - snapshot.latest_timestamp).total_seconds() // 3600)
+    model_horizon = horizon + max(0, elapsed_hours)
+    # Use the exact history already admitted by the Data Agent. Re-querying raw
+    # observations here would bypass the publication cutoff and admit revisions.
+    sql_forecast = f"SELECT {fn}({{load:Array(Float64)}}, {{horizon:UInt32}}) AS forecast_steps"
+    rows = ch_client.query(
+        "timestral_forecast", sql_forecast,
+        parameters={"load": list(snapshot.history_values_mw), "horizon": model_horizon},
+    ).result_rows
     if not rows or not rows[0][0]:
         raise RuntimeError(f"Timestral SQL UDF `{fn}` returned empty forecast for {as_of_str}")
 
     raw_steps = rows[0][0]
-    if len(raw_steps) != horizon:
-        raise RuntimeError(f"Expected {horizon} forecast steps from `{fn}`, got {len(raw_steps)}")
+    if len(raw_steps) != model_horizon:
+        raise RuntimeError(f"Expected {model_horizon} forecast steps from `{fn}`, got {len(raw_steps)}")
 
     points: list[ForecastPoint] = []
-    for idx, raw_step in enumerate(raw_steps, start=1):
+    for idx, raw_step in enumerate(raw_steps[-horizon:], start=1):
         qs = _extract_21_quantiles_from_udf_step(raw_step)
-        target_ts = snapshot.as_of_timestamp + timedelta(hours=idx)
+        model_step = model_horizon - horizon + idx
+        target_ts = snapshot.latest_timestamp + timedelta(hours=model_step)
         # Timestral-native quantile anomaly score: upper tail exceedance vs monthly max
         p_exc = exceedance_probability_from_quantiles(qs, snapshot.monthly_running_max_mw)
         points.append(

@@ -11,7 +11,7 @@ from __future__ import annotations
 
 from collections.abc import Iterable
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timedelta
 
 from src.clickhouse_client import Official4CPPeak
 from src.contracts import (
@@ -91,14 +91,9 @@ def _covers_official_4cp(curtailed_hours: set[datetime], peak: Official4CPPeak) 
     17:00 ends at the top of the 16:00-17:00 hour). We map interval_end_ct to its containing
     hour-beginning timestamp cleanly and document this hourly-vs-15-min proxy transparently.
     """
-    end_ts = peak.interval_end_ct
-    if end_ts.minute == 0:
-        hour_start = end_ts.replace(minute=0, second=0, microsecond=0)
-        # Cover either hour-ending label (17:00) or hour-beginning label (16:00)
-        prev_hour = hour_start.replace(hour=max(0, hour_start.hour - 1))
-        return hour_start in curtailed_hours or prev_hour in curtailed_hours
-    hour_start = end_ts.replace(minute=0, second=0, microsecond=0)
-    return hour_start in curtailed_hours
+    interval_start = peak.interval_end_ct - timedelta(minutes=15)
+    hour_start = interval_start.replace(minute=0, second=0, microsecond=0)
+    return hour_start in curtailed_hours and hour_start + timedelta(hours=1) >= peak.interval_end_ct
 
 
 def compare_policies_equal_budget(
@@ -116,6 +111,8 @@ def compare_policies_equal_budget(
     # Group forecasts by (year, month) for equal-budget monthly selection
     by_month: dict[tuple[int, int], list[ForecastPoint]] = {}
     for fp in forecasts:
+        if fp.forecast_origin >= fp.target_timestamp:
+            continue
         key = (fp.target_timestamp.year, fp.target_timestamp.month)
         by_month.setdefault(key, []).append(fp)
 
@@ -141,7 +138,9 @@ def compare_policies_equal_budget(
 
             scored: list[tuple[float, datetime]] = []
             for ts, fp in latest_by_ts.items():
-                rm = running_max_by_origin.get(fp.forecast_origin, 0.0)
+                rm = running_max_by_origin.get(fp.forecast_origin)
+                if rm is None or (policy_name == "seasonal_j7" and ts not in seasonal_j7_by_ts):
+                    continue
                 if policy_name == "seasonal_j7":
                     j7_val = seasonal_j7_by_ts.get(ts, 0.0)
                     if j7_val > rm:
@@ -157,8 +156,8 @@ def compare_policies_equal_budget(
                     if prob > c_star_1h:
                         scored.append((prob, ts))
 
-            # Enforce identical monthly curtailment-hour budget across every policy
-            scored.sort(key=lambda item: item[0], reverse=True)
+            # Spend the common cap in target-time order without ranking future alerts.
+            scored.sort(key=lambda item: item[1])
             chosen = {ts for _, ts in scored[: cfg.monthly_curtailment_hour_budget]}
 
             hit = _covers_official_4cp(chosen, peak)

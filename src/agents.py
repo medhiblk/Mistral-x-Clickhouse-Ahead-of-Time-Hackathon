@@ -327,6 +327,9 @@ def run_ercot_4cp_pipeline(
         enable_remote=enable_remote_langfuse,
     )
 
+    if isinstance(store, ClickHouseERCOTClient):
+        store.tracer = tracer
+
     # 1. Orchestrator (Mistral Large 4 decides series/horizon via traced tool call)
     if use_live_llm:
         plan_meta = _orchestrate_with_mistral_large_4(

@@ -136,6 +136,7 @@ class RunTracer:
             try:
                 with self._langfuse.start_as_current_observation(
                     name=name,
+                    trace_context={"trace_id": self.trace_id},
                     input=input_data,
                     metadata={"run_id": self.run_id, **(metadata or {})},
                 ) as obs:

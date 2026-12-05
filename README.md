@@ -45,14 +45,23 @@ cp .env.example .env
 # 2. Run deterministic contract & Critic VETO checks (zero external deps)
 ./scripts/check
 
-# 3. Apply ClickHouse DDL (creates views + forecasts + agent_outputs tables)
+# 3. Apply the publication-aware schema and the existing pipeline tables.
+# clickhouse-client --multiquery < sql/schema.sql
 # clickhouse-client --multiquery < sql/01_schema.sql
 
-# 4. Run parameterized holdout evaluation (once Slice 2 is wired)
-# python -m src.run_holdout --as-of "2021-07-15T06:00:00" --horizon 48 --series ERCOT_SYSTEM
+# 4. Run an offline agent smoke test from this checkout.
+python -m src.run_holdout --as-of "2020-08-12T06:00:00" --horizon 48 --dry-run
 ```
 
 ---
+
+### ClickHouse team handoff
+
+Inspect the event table first with `python -m src.run_holdout --as-of "2020-08-12T06:00:00" --inspect-only`. Apply `sql/01_schema.sql` directly only if the preloaded column names are `timestamp`, `target` and `id`. Otherwise, call `inspect_ercot_table()` then `apply_schema()` on the same Python client to map the detected column names.
+
+For historical scoring, ingest publication-timed revisions and set `ERCOT_PUBLISHED_SOURCE` in your private environment. Run the same CLI without `--dry-run` after configuring ClickHouse, the Timestral UDF, Mistral and Langfuse. Use `ERCOT_ALLOW_UNVERSIONED=1` only for exploratory runs on a snapshot without publication metadata.
+
+[Data dictionary and local sample SQL](DATA_DICTIONARY.md) · [Parameterized SQL](sql/queries.sql) · [Backtesting and observability](BACKTESTING.md)
 
 ## Repository Structure (Parallel Multi-Agent Layout)
 
