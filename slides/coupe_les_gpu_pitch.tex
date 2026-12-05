@@ -1,0 +1,415 @@
+\documentclass[aspectratio=169,10pt]{beamer}
+
+\usepackage{fontspec}
+\setsansfont{Avenir Next}[
+  UprightFont = * Regular,
+  BoldFont = * Demi Bold,
+  ItalicFont = * Italic,
+  BoldItalicFont = * Demi Bold Italic
+]
+\setmonofont{Menlo}
+\usefonttheme{professionalfonts}
+\usepackage{graphicx}
+\usepackage{xcolor}
+\usepackage{tikz}
+\usetikzlibrary{positioning,calc}
+
+% --- Mistral x Optimus Prime Stage Palette ---
+\definecolor{Obsidian}{HTML}{0B1018}
+\definecolor{Charcoal}{HTML}{161D29}
+\definecolor{SteelMuted}{HTML}{52525B}
+\definecolor{WarmPaper}{HTML}{FFFAEB}
+\definecolor{PaperBorder}{HTML}{D6CEB8}
+\definecolor{PrimeBlue}{HTML}{1D4ED8}
+\definecolor{PrimeBlueBg}{HTML}{EFF6FF}
+\definecolor{MistralYellow}{HTML}{FFD800}
+\definecolor{MistralGold}{HTML}{FFAF00}
+\definecolor{MistralOrange}{HTML}{FF8205}
+\definecolor{MistralVermilion}{HTML}{FA500F}
+\definecolor{MistralCrimson}{HTML}{E10500}
+\definecolor{VetoCrimson}{HTML}{DC1414}
+\definecolor{VetoBg}{HTML}{FEF2F2}
+\definecolor{GoEmerald}{HTML}{007A52}
+\definecolor{GoBg}{HTML}{ECFDF5}
+\definecolor{AmberBg}{HTML}{FFF7ED}
+
+\usetheme{default}
+\setbeamertemplate{navigation symbols}{}
+\setbeamertemplate{frametitle}{}
+\setbeamertemplate{footline}{}
+\setbeamercolor{background canvas}{bg=WarmPaper}
+\setbeamercolor{normal text}{fg=Obsidian}
+
+% Reusable 5-band Mistral flame top bar
+\newcommand{\mistraltopbar}{%
+  \fill[MistralYellow]    (current page.north west) rectangle ([xshift=0.20\paperwidth,yshift=-4.5pt]current page.north west);
+  \fill[MistralGold]      ([xshift=0.20\paperwidth]current page.north west) rectangle ([xshift=0.40\paperwidth,yshift=-4.5pt]current page.north west);
+  \fill[MistralOrange]    ([xshift=0.40\paperwidth]current page.north west) rectangle ([xshift=0.60\paperwidth,yshift=-4.5pt]current page.north west);
+  \fill[MistralVermilion] ([xshift=0.60\paperwidth]current page.north west) rectangle ([xshift=0.80\paperwidth,yshift=-4.5pt]current page.north west);
+  \fill[MistralCrimson]   ([xshift=0.80\paperwidth]current page.north west) rectangle ([yshift=-4.5pt]current page.north east);
+}
+
+% Mistral pixel-block bullet (pure TikZ, zero font glyph dependency)
+\newcommand{\pixbullet}[1]{%
+  \tikz[baseline=-0.3ex]\fill[#1] (0,0) rectangle (4.5pt,4.5pt);\,%
+}
+
+% Compact editorial slide header (title + subtle tag + slide number)
+\newcommand{\pitchheader}[3]{%
+  \mistraltopbar
+  \node[anchor=west,inner sep=0pt,font=\fontsize{14}{16}\selectfont\bfseries,text=Obsidian]
+    at ([xshift=0.55cm,yshift=-0.56cm]current page.north west) {#1};
+  \node[anchor=east,fill=Obsidian,text=MistralYellow,inner xsep=6pt,inner ysep=2.5pt,font=\fontsize{7}{8}\selectfont\bfseries]
+    (num) at ([xshift=-0.55cm,yshift=-0.55cm]current page.north east) {#3};
+  \node[anchor=east,fill=#2,text=white,inner xsep=6.5pt,inner ysep=2.5pt,font=\fontsize{7}{8}\selectfont\bfseries]
+    at ([xshift=-0.18cm]num.west) {COUPE LES GPU · OPTIMISTRAL};
+  \draw[Obsidian,line width=0.9pt]
+    ([xshift=0.55cm,yshift=-0.92cm]current page.north west) -- ([xshift=-0.55cm,yshift=-0.92cm]current page.north east);
+}
+
+\begin{document}
+
+% ==============================================================================
+% SLIDE 1 — COVER (FULL-BLEED HERO ARTWORK)
+% ==============================================================================
+{
+\setbeamercolor{background canvas}{bg=Obsidian}
+\begin{frame}[plain]
+  \begin{tikzpicture}[remember picture,overlay]
+    % Full-bleed hero artwork
+    \node[inner sep=0pt,anchor=center] at (current page.center) {%
+      \includegraphics[width=\paperwidth,height=\paperheight]{assets/hero_optimus_mistral.jpg}%
+    };
+    \mistraltopbar
+
+    % Eyebrow badge
+    \node[anchor=west,fill=PrimeBlue,text=white,inner xsep=8pt,inner ysep=3.5pt,font=\fontsize{7.5}{9}\selectfont\bfseries]
+      (tag) at ([xshift=0.72cm,yshift=-1.28cm]current page.north west)
+      {MISTRAL AI $\times$ CLICKHOUSE $\times$ LANGFUSE};
+
+    % Giant Title
+    \node[anchor=north west,inner sep=0pt,font=\fontsize{31}{33}\selectfont\bfseries,text=white]
+      (title) at ([yshift=-0.38cm]tag.south west) {COUPE LES GPU};
+
+    % Subtitle
+    \node[anchor=north west,inner sep=0pt,font=\fontsize{14.5}{17}\selectfont\bfseries,text=MistralYellow]
+      (sub) at ([yshift=-0.16cm]title.south west) {by Optimistral};
+
+    % One crisp 2-line punchline (zero awkward wrapping)
+    \node[anchor=north west,inner sep=0pt,align=left,font=\fontsize{10.5}{14.5}\selectfont,text=WarmPaper]
+      (lead) at ([yshift=-0.46cm]sub.south west) {%
+        Forecast Texas 4CP peaks with \textbf{Timestral-209M}.\\
+        Prescribe safe GPU shedding with \textbf{Mistral Large 4}.%
+      };
+
+    % 3 Crisp KPI Badges
+    \node[anchor=north west,fill=Charcoal,draw=GoEmerald,line width=1.1pt,text=white,
+          inner xsep=8pt,inner ysep=5pt,font=\fontsize{8.5}{10}\selectfont\bfseries]
+      (b1) at ([yshift=-0.62cm]lead.south west)
+      {\textcolor{MistralYellow}{10/12 peaks} \,·\, \textcolor{white}{+\$5.50M}};
+
+    \node[anchor=west,fill=Charcoal,draw=PrimeBlue,line width=1.1pt,text=white,
+          inner xsep=8pt,inner ysep=5pt,font=\fontsize{8.5}{10}\selectfont\bfseries]
+      (b2) at ([xshift=0.24cm]b1.east)
+      {1.43M ClickHouse quantiles};
+
+    \node[anchor=north west,fill=Charcoal,draw=MistralOrange,line width=1.1pt,text=white,
+          inner xsep=8pt,inner ysep=5pt,font=\fontsize{8.5}{10}\selectfont\bfseries]
+      (b3) at ([yshift=-0.24cm]b1.south west)
+      {Mistral Large 4 + Timestral-209M};
+
+    % Team footer
+    \node[anchor=south west,inner sep=0pt,font=\fontsize{8.5}{10}\selectfont,text=PaperBorder]
+      at ([xshift=0.72cm,yshift=0.52cm]current page.south west)
+      {\textbf{\textcolor{WarmPaper}{Team}} \;\textbar\; Medhi · SpaceSpectre · John · Duflosth};
+  \end{tikzpicture}
+\end{frame}
+}
+
+% ==============================================================================
+% SLIDE 2 — LE PROBLÈME (SLIDE 13)
+% ==============================================================================
+\begin{frame}[plain]
+  \begin{tikzpicture}[remember picture,overlay]
+    \pitchheader{Le Problème · 1 pic 4CP = \$700k}{VetoCrimson}{2 / 6}
+
+    % Giant top visual banner (grid_fissure_gpu.jpg — 16:9 ratio preserved cleanly)
+    \node[anchor=north,inner sep=0pt,draw=Obsidian,line width=1.1pt,fill=WarmPaper]
+      (heroimg) at ([yshift=-1.14cm]current page.north) {%
+        \includegraphics[height=4.42cm]{assets/grid_fissure_gpu.jpg}%
+      };
+    \fill[Obsidian] ([xshift=3pt,yshift=-3pt]heroimg.south west) rectangle ([xshift=3pt]heroimg.south east);
+    \fill[Obsidian] ([xshift=3pt,yshift=-3pt]heroimg.south east) -- ([xshift=3pt,yshift=-3pt]heroimg.north east) -- (heroimg.north east) -- (heroimg.south east) -- cycle;
+
+    % 3 Big Punchy Cards across bottom
+    % Card 1
+    \fill[Obsidian] ([xshift=0.63cm,yshift=0.36cm]current page.south west) rectangle ([xshift=5.38cm,yshift=2.92cm]current page.south west);
+    \node[anchor=south west,draw=Obsidian,line width=1.0pt,fill=VetoBg,
+          minimum width=4.75cm,minimum height=2.56cm,inner sep=0pt]
+      (c1) at ([xshift=0.55cm,yshift=0.44cm]current page.south west) {};
+    \fill[VetoCrimson] (c1.north west) rectangle ([yshift=-5pt]c1.north east);
+    \node[anchor=north west,text width=4.35cm,align=left,inner sep=0pt]
+      at ([xshift=0.22cm,yshift=-0.34cm]c1.north west) {%
+        \raggedright
+        {\fontsize{21}{22}\selectfont\bfseries\textcolor{VetoCrimson}{\$700k}}\\[5pt]
+        {\fontsize{9.4}{12.5}\selectfont\textcolor{Obsidian}{en jeu sur \textbf{1 seul pic 4CP} de 15 min}\\
+        {\footnotesize\textcolor{SteelMuted}{(40 MW = 28k GPUs)}}}%
+      };
+
+    % Card 2
+    \fill[Obsidian] ([xshift=5.705cm,yshift=0.36cm]current page.south west) rectangle ([xshift=10.455cm,yshift=2.92cm]current page.south west);
+    \node[anchor=south west,draw=Obsidian,line width=1.0pt,fill=AmberBg,
+          minimum width=4.75cm,minimum height=2.56cm,inner sep=0pt]
+      (c2) at ([xshift=5.625cm,yshift=0.44cm]current page.south west) {};
+    \fill[MistralOrange] (c2.north west) rectangle ([yshift=-5pt]c2.north east);
+    \node[anchor=north west,text width=4.35cm,align=left,inner sep=0pt]
+      at ([xshift=0.22cm,yshift=-0.34cm]c2.north west) {%
+        \raggedright
+        {\fontsize{14.5}{17}\selectfont\bfseries\textcolor{Obsidian}{\texttt{q50} reste «\,vert\,»}}\\[7pt]
+        {\fontsize{9.4}{12.5}\selectfont\textcolor{Obsidian}{et rate plus de la moitié des pics (\textbf{5/12})}}%
+      };
+
+    % Card 3
+    \fill[Obsidian] ([xshift=10.78cm,yshift=0.36cm]current page.south west) rectangle ([xshift=15.53cm,yshift=2.92cm]current page.south west);
+    \node[anchor=south west,draw=Obsidian,line width=1.0pt,fill=GoBg,
+          minimum width=4.75cm,minimum height=2.56cm,inner sep=0pt]
+      (c3) at ([xshift=10.70cm,yshift=0.44cm]current page.south west) {};
+    \fill[GoEmerald] (c3.north west) rectangle ([yshift=-5pt]c3.north east);
+    \node[anchor=north west,text width=4.35cm,align=left,inner sep=0pt]
+      at ([xshift=0.22cm,yshift=-0.34cm]c3.north west) {%
+        \raggedright
+        {\fontsize{14.5}{17}\selectfont\bfseries\textcolor{GoEmerald}{Notre règle}}\\[7pt]
+        {\fontsize{9.1}{12.2}\selectfont\textcolor{Obsidian}{21 quantiles Timestral $\to$ couper si \textbf{\texttt{P(pic) > c*}} + \textbf{Critic VETO 100\,\% code}}}%
+      };
+  \end{tikzpicture}
+\end{frame}
+
+% ==============================================================================
+% SLIDE 3 — DÉMO LIVE (COCKPIT 3 MIN)
+% ==============================================================================
+\begin{frame}[plain]
+  \begin{tikzpicture}[remember picture,overlay]
+    \pitchheader{Démo Live · Cockpit Opérateur (3 min)}{PrimeBlue}{3 / 6}
+
+    % Giant full-width cockpit screenshot (~78% of content canvas!)
+    \node[anchor=north,inner sep=0pt,draw=Obsidian,line width=1.1pt,fill=white]
+      (cockpit) at ([yshift=-1.08cm]current page.north) {%
+        \includegraphics[height=6.76cm]{assets/screen_demo_cockpit.png}%
+      };
+    \fill[Obsidian] ([xshift=2.8pt,yshift=-2.8pt]cockpit.south west) rectangle ([xshift=2.8pt]cockpit.south east);
+    \fill[Obsidian] ([xshift=2.8pt,yshift=-2.8pt]cockpit.south east) -- ([xshift=2.8pt,yshift=-2.8pt]cockpit.north east) -- (cockpit.north east) -- (cockpit.south east) -- cycle;
+
+    % 3 Crisp non-overlapping bottom pills (exact fit inside 14.90 cm)
+    \node[anchor=south west,fill=PrimeBlue,text=white,draw=Obsidian,line width=0.8pt,
+          minimum width=5.10cm,minimum height=0.66cm,inner xsep=3pt,font=\fontsize{6.8}{8}\selectfont\bfseries]
+      (p1) at ([xshift=0.55cm,yshift=0.28cm]current page.south west)
+      {Timestral-209M 21q + Texas 8-Zones (132 ms)};
+
+    \node[anchor=south east,fill=GoEmerald,text=white,draw=Obsidian,line width=0.8pt,
+          minimum width=3.55cm,minimum height=0.66cm,inner xsep=3pt,font=\fontsize{6.8}{8}\selectfont\bfseries]
+      (p3) at ([xshift=-0.55cm,yshift=0.28cm]current page.south east)
+      {Sandbox HITL + Red Button};
+
+    \node[anchor=center,fill=MistralOrange,text=Obsidian,draw=Obsidian,line width=0.8pt,
+          minimum width=5.75cm,minimum height=0.66cm,inner xsep=3pt,font=\fontsize{6.8}{8}\selectfont\bfseries]
+      (p2) at ($ (p1.east)!0.5!(p3.west) $)
+      {Mistral Large 4 ReAct + Critic VETO 100\% Python};
+  \end{tikzpicture}
+\end{frame}
+
+% ==============================================================================
+% SLIDE 4 — INCERTITUDE & SÉCURITÉ OPÉRATEUR
+% ==============================================================================
+\begin{frame}[plain]
+  \begin{tikzpicture}[remember picture,overlay]
+    \pitchheader{Incertitude \& Sécurité Opérateur}{PrimeBlue}{4 / 6}
+
+    % Left: Cropped Hero Armor Plate + HITL Sign-Off (ratio 1.682 -> 7.05 x 4.19 cm)
+    \node[anchor=north west,inner sep=0pt,draw=Obsidian,line width=1.05pt,fill=white]
+      (imgL) at ([xshift=0.55cm,yshift=-1.68cm]current page.north west) {%
+        \includegraphics[trim=50 36 795 260,clip,height=4.19cm]{../docs/optimistral_dashboard.png}%
+      };
+    \fill[Obsidian] ([xshift=2.8pt,yshift=-2.8pt]imgL.south west) rectangle ([xshift=2.8pt]imgL.south east);
+    \fill[Obsidian] ([xshift=2.8pt,yshift=-2.8pt]imgL.south east) -- ([xshift=2.8pt,yshift=-2.8pt]imgL.north east) -- (imgL.north east) -- (imgL.south east) -- cycle;
+
+    \node[anchor=south west,fill=PrimeBlue,text=white,inner xsep=7pt,inner ysep=2.5pt,
+          font=\fontsize{7.5}{9}\selectfont\bfseries]
+      at ([yshift=0.10cm]imgL.north west)
+      {PRESCRIPTION · P(PIC) VS c* + HITL};
+
+    % Right: Cropped 21q Fan + Texas 8-Zones (ratio 1.755 -> 7.35 x 4.19 cm)
+    \node[anchor=north east,inner sep=0pt,draw=Obsidian,line width=1.05pt,fill=white]
+      (imgR) at ([xshift=-0.55cm,yshift=-1.68cm]current page.north east) {%
+        \includegraphics[trim=30 0 795 335,clip,height=4.19cm]{assets/screen_fan_texas.png}%
+      };
+    \fill[Obsidian] ([xshift=2.8pt,yshift=-2.8pt]imgR.south west) rectangle ([xshift=2.8pt]imgR.south east);
+    \fill[Obsidian] ([xshift=2.8pt,yshift=-2.8pt]imgR.south east) -- ([xshift=2.8pt,yshift=-2.8pt]imgR.north east) -- (imgR.north east) -- (imgR.south east) -- cycle;
+
+    \node[anchor=south west,fill=MistralOrange,text=Obsidian,inner xsep=7pt,inner ysep=2.5pt,
+          font=\fontsize{7.5}{9}\selectfont\bfseries]
+      at ([yshift=0.10cm]imgR.north west)
+      {TIMESTRAL-209M 21Q + TEXAS 8-ZONES};
+
+    % Bottom Punchy Caption Banner
+    \node[anchor=south west,fill=Obsidian,draw=Obsidian,minimum width=14.90cm,minimum height=1.18cm,inner sep=0pt]
+      (cap) at ([xshift=0.55cm,yshift=0.48cm]current page.south west) {};
+    \fill[PrimeBlue] (cap.south west) rectangle ([xshift=7pt]cap.north west);
+    \fill[GoEmerald] ([xshift=-7pt]cap.south east) rectangle (cap.north east);
+    \node[anchor=center,text=WarmPaper,font=\fontsize{8.8}{11}\selectfont]
+      at (cap.center) {%
+        « De la prévision probabiliste (\textbf{\textcolor{MistralYellow}{\texttt{q10–q90}}}) à la prescription signée par l'opérateur — \textbf{\textcolor{MistralYellow}{zéro SLA touché}}. »%
+      };
+  \end{tikzpicture}
+\end{frame}
+
+% ==============================================================================
+% SLIDE 5 — RÉSULTATS PROUVÉS (ZÉRO TRUCAGE)
+% ==============================================================================
+\begin{frame}[plain]
+  \begin{tikzpicture}[remember picture,overlay]
+    \pitchheader{Résultats Prouvés · Zéro Trucage}{GoEmerald}{5 / 6}
+
+    % Left measured figure (Equal-spend curve, 780x520 ratio 1.500 -> 7.58 x 5.05 cm)
+    \node[anchor=north west,inner sep=3pt,draw=Obsidian,line width=1.05pt,fill=white]
+      (figL) at ([xshift=1.15cm,yshift=-1.12cm]current page.north west) {%
+        \includegraphics[height=5.05cm]{../outputs/forecasting/figures/equal_spend_test_ref_vs_new.png}%
+      };
+    \fill[Obsidian] ([xshift=2.8pt,yshift=-2.8pt]figL.south west) rectangle ([xshift=2.8pt]figL.south east);
+    \fill[Obsidian] ([xshift=2.8pt,yshift=-2.8pt]figL.south east) -- ([xshift=2.8pt,yshift=-2.8pt]figL.north east) -- (figL.north east) -- (figL.south east) -- cycle;
+
+    % Right measured figure (Reliability curve, 650x650 ratio 1.000 -> 5.05 x 5.05 cm)
+    \node[anchor=north east,inner sep=3pt,draw=Obsidian,line width=1.05pt,fill=white]
+      (figR) at ([xshift=-1.15cm,yshift=-1.12cm]current page.north east) {%
+        \includegraphics[height=5.05cm]{../outputs/forecasting/figures/reliability_test_before_after.png}%
+      };
+    \fill[Obsidian] ([xshift=2.8pt,yshift=-2.8pt]figR.south west) rectangle ([xshift=2.8pt]figR.south east);
+    \fill[Obsidian] ([xshift=2.8pt,yshift=-2.8pt]figR.south east) -- ([xshift=2.8pt,yshift=-2.8pt]figR.north east) -- (figR.north east) -- (figR.south east) -- cycle;
+
+    % 3 Big KPI Pills at bottom (exact fit inside 4.75 cm cards)
+    % Pill 1
+    \fill[Obsidian] ([xshift=0.62cm,yshift=0.34cm]current page.south west) rectangle ([xshift=5.37cm,yshift=1.96cm]current page.south west);
+    \node[anchor=south west,draw=Obsidian,line width=1.0pt,fill=GoBg,
+          minimum width=4.75cm,minimum height=1.62cm,inner sep=0pt]
+      (k1) at ([xshift=0.55cm,yshift=0.41cm]current page.south west) {};
+    \fill[GoEmerald] (k1.south west) rectangle ([xshift=5.5pt]k1.north west);
+    \node[anchor=west,text width=4.30cm,align=left,inner sep=0pt]
+      at ([xshift=0.30cm]k1.west) {%
+        \raggedright
+        {\fontsize{9.4}{11.5}\selectfont\bfseries\textcolor{GoEmerald}{10 / 12 (83,3\,\%) · +\$5,50M}}\\[4pt]
+        {\fontsize{8.2}{10}\selectfont\textcolor{Obsidian}{contexte \texttt{2\,880\,h} · 2\,880 tCO$_2$*}}%
+      };
+
+    % Pill 2
+    \fill[Obsidian] ([xshift=5.695cm,yshift=0.34cm]current page.south west) rectangle ([xshift=10.445cm,yshift=1.96cm]current page.south west);
+    \node[anchor=south west,draw=Obsidian,line width=1.0pt,fill=PrimeBlueBg,
+          minimum width=4.75cm,minimum height=1.62cm,inner sep=0pt]
+      (k2) at ([xshift=5.625cm,yshift=0.41cm]current page.south west) {};
+    \fill[PrimeBlue] (k2.south west) rectangle ([xshift=5.5pt]k2.north west);
+    \node[anchor=west,text width=4.30cm,align=left,inner sep=0pt]
+      at ([xshift=0.30cm]k2.west) {%
+        \raggedright
+        {\fontsize{9.0}{11}\selectfont\bfseries\textcolor{PrimeBlue}{80,3\,\% / 90,1\,\% OOD 2024}}\\[4pt]
+        {\fontsize{8.2}{10}\selectfont\textcolor{Obsidian}{85,6 GW · lag 1h strict}}%
+      };
+
+    % Pill 3
+    \fill[Obsidian] ([xshift=10.77cm,yshift=0.34cm]current page.south west) rectangle ([xshift=15.52cm,yshift=1.96cm]current page.south west);
+    \node[anchor=south west,draw=Obsidian,line width=1.0pt,fill=AmberBg,
+          minimum width=4.75cm,minimum height=1.62cm,inner sep=0pt]
+      (k3) at ([xshift=10.70cm,yshift=0.41cm]current page.south west) {};
+    \fill[MistralOrange] (k3.south west) rectangle ([xshift=5.5pt]k3.north west);
+    \node[anchor=west,text width=4.30cm,align=left,inner sep=0pt]
+      at ([xshift=0.30cm]k3.west) {%
+        \raggedright
+        {\fontsize{9.4}{11.5}\selectfont\bfseries\textcolor{Obsidian}{$-$23,4\,\% / $-$31,3\,\% MAE}}\\[4pt]
+        {\fontsize{8.2}{10}\selectfont\textcolor{Obsidian}{NASA POWER \texttt{ASOF JOIN}}}%
+      };
+  \end{tikzpicture}
+\end{frame}
+
+% ==============================================================================
+% SLIDE 6 — PREUVE STACK, HONNÊTETÉ & QUESTIONS
+% ==============================================================================
+\begin{frame}[plain]
+  \begin{tikzpicture}[remember picture,overlay]
+    \pitchheader{Preuve Stack, Honnêteté \& Questions}{MistralVermilion}{6 / 6}
+
+    % Card 1 — ClickHouse Cloud
+    \fill[Obsidian] ([xshift=0.63cm,yshift=2.22cm]current page.south west) rectangle ([xshift=5.38cm,yshift=7.58cm]current page.south west);
+    \node[anchor=south west,draw=Obsidian,line width=1.05pt,fill=white,
+          minimum width=4.75cm,minimum height=5.36cm,inner sep=0pt]
+      (s1) at ([xshift=0.55cm,yshift=2.30cm]current page.south west) {};
+    \fill[PrimeBlue] (s1.north west) rectangle ([yshift=-0.82cm]s1.north east);
+    \node[anchor=west,text=white,font=\fontsize{10.5}{12}\selectfont\bfseries]
+      at ([xshift=0.25cm,yshift=-0.41cm]s1.north west) {CLICKHOUSE CLOUD};
+    \node[anchor=north west,text width=4.25cm,align=left,inner sep=0pt]
+      at ([xshift=0.25cm,yshift=-1.18cm]s1.north west) {%
+        \raggedright
+        {\fontsize{30}{32}\selectfont\bfseries\textcolor{PrimeBlue}{1,43M+}}\\[3pt]
+        {\fontsize{10}{12}\selectfont\bfseries\textcolor{SteelMuted}{quantiles persistés}}\\[14pt]
+        {\fontsize{9.2}{13}\selectfont\textcolor{Obsidian}{%
+          \pixbullet{PrimeBlue} 12 séries · 7 vues SQL\\[7pt]
+          \pixbullet{PrimeBlue} Pont {\fontsize{7.8}{10}\selectfont\texttt{/api/timestral-udf}}%
+        }}%
+      };
+
+    % Card 2 — Langfuse Cloud
+    \fill[Obsidian] ([xshift=5.705cm,yshift=2.22cm]current page.south west) rectangle ([xshift=10.455cm,yshift=7.58cm]current page.south west);
+    \node[anchor=south west,draw=Obsidian,line width=1.05pt,fill=white,
+          minimum width=4.75cm,minimum height=5.36cm,inner sep=0pt]
+      (s2) at ([xshift=5.625cm,yshift=2.30cm]current page.south west) {};
+    \fill[MistralOrange] (s2.north west) rectangle ([yshift=-0.82cm]s2.north east);
+    \node[anchor=west,text=Obsidian,font=\fontsize{10.5}{12}\selectfont\bfseries]
+      at ([xshift=0.25cm,yshift=-0.41cm]s2.north west) {LANGFUSE CLOUD};
+    \node[anchor=north west,text width=4.25cm,align=left,inner sep=0pt]
+      at ([xshift=0.25cm,yshift=-1.18cm]s2.north west) {%
+        \raggedright
+        {\fontsize{30}{32}\selectfont\bfseries\textcolor{MistralVermilion}{8}}\\[3pt]
+        {\fontsize{10}{12}\selectfont\bfseries\textcolor{SteelMuted}{Experiments côte à côte}}\\[14pt]
+        {\fontsize{9.6}{13.5}\selectfont\textcolor{Obsidian}{%
+          \pixbullet{MistralOrange} Trace \texttt{HTTP 200} (\$0,0057/run)\\[6pt]
+          \pixbullet{MistralOrange} Zéro LLM-as-a-judge%
+        }}%
+      };
+
+    % Card 3 — Transparence
+    \fill[Obsidian] ([xshift=10.78cm,yshift=2.22cm]current page.south west) rectangle ([xshift=15.53cm,yshift=7.58cm]current page.south west);
+    \node[anchor=south west,draw=Obsidian,line width=1.05pt,fill=white,
+          minimum width=4.75cm,minimum height=5.36cm,inner sep=0pt]
+      (s3) at ([xshift=10.70cm,yshift=2.30cm]current page.south west) {};
+    \fill[VetoCrimson] (s3.north west) rectangle ([yshift=-0.82cm]s3.north east);
+    \node[anchor=west,text=white,font=\fontsize{10.5}{12}\selectfont\bfseries]
+      at ([xshift=0.25cm,yshift=-0.41cm]s3.north west) {TRANSPARENCE};
+    \node[anchor=north west,text width=4.25cm,align=left,inner sep=0pt]
+      at ([xshift=0.25cm,yshift=-1.18cm]s3.north west) {%
+        \raggedright
+        {\fontsize{30}{32}\selectfont\bfseries\textcolor{GoEmerald}{2021}}\\[3pt]
+        {\fontsize{10}{12}\selectfont\bfseries\textcolor{SteelMuted}{100\,\% vierge (holdout)}}\\[14pt]
+        {\fontsize{9.6}{13.5}\selectfont\textcolor{Obsidian}{%
+          \pixbullet{VetoCrimson} Miss : 1er sept. 14h30 CT\\[6pt]
+          \pixbullet{VetoCrimson} \texttt{0/3} OOD 2024 sans météo%
+        }}%
+      };
+
+    % Bottom Obsidian Finale Banner
+    \node[anchor=south west,fill=Obsidian,minimum width=14.90cm,minimum height=1.42cm,inner sep=0pt]
+      (fin) at ([xshift=0.55cm,yshift=0.44cm]current page.south west) {};
+    % 5-color Mistral flame bottom bar inside finale banner
+    \fill[MistralYellow]    (fin.south west) rectangle ([xshift=2.98cm,yshift=4pt]fin.south west);
+    \fill[MistralGold]      ([xshift=2.98cm]fin.south west) rectangle ([xshift=5.96cm,yshift=4pt]fin.south west);
+    \fill[MistralOrange]    ([xshift=5.96cm]fin.south west) rectangle ([xshift=8.94cm,yshift=4pt]fin.south west);
+    \fill[MistralVermilion] ([xshift=8.94cm]fin.south west) rectangle ([xshift=11.92cm,yshift=4pt]fin.south west);
+    \fill[MistralCrimson]   ([xshift=11.92cm]fin.south west) rectangle ([yshift=4pt]fin.south east);
+
+    \node[anchor=west,text=MistralYellow,font=\fontsize{20}{22}\selectfont\bfseries]
+      at ([xshift=0.45cm,yshift=0.06cm]fin.west) {« Roll out — Questions ? »};
+
+    \node[anchor=east,align=right,text=WarmPaper,font=\fontsize{9}{12}\selectfont]
+      at ([xshift=-0.45cm,yshift=0.06cm]fin.east) {%
+        \textbf{COUPE LES GPU · by Optimistral}\\
+        {\footnotesize\textcolor{PaperBorder}{Medhi · SpaceSpectre · John · Duflosth}}%
+      };
+  \end{tikzpicture}
+\end{frame}
+
+\end{document}
