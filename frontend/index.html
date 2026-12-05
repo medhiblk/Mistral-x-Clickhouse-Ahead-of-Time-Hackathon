@@ -1,0 +1,345 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>COUPE LES GPU · by Optimistral — ERCOT 4CP GPU-Flex Prescriptive Dispatch Cockpit</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 9 9'%3E%3Crect width='9' height='9' fill='%231d4ed8'/%3E%3Crect x='2' y='1' width='5' height='1' fill='%23ffd800'/%3E%3Crect x='2' y='2' width='5' height='1' fill='%23ffaf00'/%3E%3Crect x='2' y='3' width='5' height='1' fill='%23ff8205'/%3E%3Crect x='2' y='4' width='5' height='1' fill='%23fa500f'/%3E%3Crect x='2' y='5' width='5' height='1' fill='%23e10500'/%3E%3C/svg%3E" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,100..900&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+<div id="optimus-bg-layer" aria-hidden="true"></div>
+
+<div class="shell">
+  <div class="flame-rail" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
+
+  <!-- ================================================================== -->
+  <!-- Top control bar                                                    -->
+  <!-- ================================================================== -->
+  <header class="cmd">
+    <a class="brand" href="/" aria-label="COUPE LES GPU by Optimistral">
+      <svg class="brand-mark" id="brand-mark" viewBox="0 0 9 9" aria-hidden="true"></svg>
+      <span class="brand-words">
+        <span class="brand-name">COUPE LES GPU</span>
+        <span class="brand-team">by Optimistral <em>· ERCOT 4CP GPU-Flex Prescriptive Dispatch Cockpit</em></span>
+      </span>
+    </a>
+
+    <span id="health-pill" class="health-pill" data-state="pending" title="GET /api/health">
+      <i></i><span id="health-label">API…</span>
+    </span>
+
+    <div class="cmd-context">
+      <label class="ctx ctx-scenario">
+        <span class="ctx-k">Scenario</span>
+        <select id="scenario-select" aria-label="Scenario preset"><option>Loading…</option></select>
+      </label>
+      <div class="ctx" title="Strict causal cutoff: agents read nothing after this timestamp">
+        <span class="ctx-k">As of (CT)</span>
+        <span id="as-of-readout" class="ctx-v num">—</span>
+      </div>
+      <label class="ctx ctx-toggle" title="Online causal Conformalized Quantile Regression (Romano et al. 2019)">
+        <span class="ctx-k">Online CQR</span>
+        <span class="switch"><input type="checkbox" id="cqr-toggle" checked /><span class="switch-ui" aria-hidden="true"></span><span class="switch-txt" id="cqr-txt">On</span></span>
+      </label>
+      <div class="ctx ctx-toggle">
+        <span class="ctx-k">Mode</span>
+        <div class="seg" role="radiogroup" aria-label="Run mode">
+          <button type="button" class="seg-btn is-on" data-mode="live" role="radio" aria-checked="true">Live</button>
+          <button type="button" class="seg-btn" data-mode="dry" role="radio" aria-checked="false">Dry-run</button>
+        </div>
+      </div>
+    </div>
+
+    <ul class="stack" aria-label="Live stack status">
+      <li id="chip-ch" class="stack-chip" data-state="pending"><i></i><span>ClickHouse</span></li>
+      <li id="chip-ts" class="stack-chip" data-state="pending"><i></i><span>Timestral</span></li>
+      <li id="chip-llm" class="stack-chip" data-state="pending"><i></i><span>Mistral</span></li>
+      <li id="chip-lf" class="stack-chip" data-state="pending"><i></i><span>Langfuse</span></li>
+    </ul>
+
+    <div class="cmd-actions">
+      <button type="button" id="run-btn" class="btn-rollout">
+        <span class="rollout-stripes" aria-hidden="true"></span>
+        <span id="run-btn-label">Roll out · run 5 agents</span>
+      </button>
+      <button type="button" id="red-btn" class="btn-red" aria-pressed="false"
+        title="Google SRE L2 Red Button: pause every sandbox approval">
+        <span class="red-dot" aria-hidden="true"></span><span id="red-label">Pause all</span>
+      </button>
+    </div>
+  </header>
+
+  <div id="global-banner" class="banner" hidden role="status"></div>
+
+  <div class="layout">
+    <main class="stage">
+
+      <!-- ================================================================ -->
+      <!-- Beat 4 · Prime-blue armor hero plate + docked HITL sign-off       -->
+      <!-- ================================================================ -->
+      <section class="hero" aria-labelledby="rx-headline">
+        <div class="armor">
+          <div class="armor-in">
+            <div class="armor-top">
+              <span class="eyebrow">Beat 4 · Operator prescription</span>
+              <span class="armor-tags">
+                <span id="hero-verdict" class="tag tag-on-dark">—</span>
+                <span id="hero-cqr" class="tag tag-on-dark">CQR —</span>
+                <span id="hero-mode" class="tag tag-on-dark">—</span>
+              </span>
+            </div>
+            <h1 class="rx" id="rx-headline">Rolling out the agents…</h1>
+            <p class="rx-line" id="rx-prescription">Mistral Large 4 is choosing the series and horizon; Timestral-209M will forecast 21 quantiles from ClickHouse.</p>
+
+            <div class="armor-grid">
+              <div class="qstrip">
+                <div class="k-row"><span>Peak-hour quantiles · <b id="qstrip-ts" class="num">—</b></span><span class="num" id="qstrip-legend"></span></div>
+                <svg id="qstrip-svg" class="qstrip-svg" role="img" aria-label="Peak quantile strip q05 to q95 versus causal 4CP threshold"></svg>
+              </div>
+              <div class="gauge">
+                <div class="k-row"><span>P(new 4CP monthly max) vs c*</span><span id="gauge-verdict" class="tag tag-on-dark">—</span></div>
+                <div class="gauge-main">
+                  <span class="gauge-p num" id="gauge-p">—</span>
+                  <div class="gauge-track">
+                    <div class="gauge-fill" id="gauge-fill"></div>
+                    <div class="gauge-cstar" id="gauge-cstar"><span id="gauge-cstar-label">c* —</span></div>
+                  </div>
+                </div>
+                <p class="gauge-note" id="gauge-note">Act when P &gt; c* = max(curtailment cost ÷ avoided 4CP charge, 25% floor)</p>
+              </div>
+            </div>
+
+            <dl class="kpis">
+              <div class="kpi kpi-net"><dt>Expected net</dt><dd class="num" id="kpi-net">—</dd><small>P × gross − cost</small></div>
+              <div class="kpi"><dt>Gross saved if peak hits</dt><dd class="num" id="kpi-gross">—</dd><small id="kpi-gross-sub">safe MW × tariff ÷ peaks</small></div>
+              <div class="kpi"><dt>Curtailment cost</dt><dd class="num" id="kpi-cost">—</dd><small id="kpi-cost-sub">MW × h × $/MWh</small></div>
+              <div class="kpi kpi-co2"><dt>Avoided gas-peaker CO₂</dt><dd class="num" id="kpi-co2">—</dd><small>0.48 tCO₂/MWh marginal</small></div>
+            </dl>
+
+            <div class="hyp-bar">
+              <p><span class="hyp">Hypotheses</span> <span id="hyp-summary">—</span> <span id="hyp-preview" class="tag tag-on-dark tag-preview" hidden>Preview · re-run to apply</span></p>
+              <button type="button" id="hyp-toggle" class="btn-chrome" aria-expanded="false" aria-controls="hyp-drawer">Edit hypotheses</button>
+            </div>
+          </div>
+        </div>
+
+        <aside class="gate plate" aria-labelledby="gate-title">
+          <div class="gate-head">
+            <h2 id="gate-title">HITL sign-off</h2>
+            <span id="gate-badge" class="tag">—</span>
+          </div>
+          <div class="gate-mw"><span class="num" id="gate-mw">—</span><span class="gate-mw-u">MW</span></div>
+          <p class="gate-window num" id="gate-window">—</p>
+          <p id="gate-lock" class="gate-lock" hidden></p>
+          <div class="gate-btns">
+            <button type="button" id="btn-approve" class="btn-approve" disabled>Approve <span id="btn-approve-mw" class="num">—</span> MW</button>
+            <button type="button" id="btn-halve" class="btn-ghost" disabled>Halve → <span id="btn-halve-mw" class="num">—</span> MW</button>
+            <button type="button" id="btn-hold" class="btn-ghost" disabled>Hold</button>
+          </div>
+          <label class="gate-note"><span>Operator note (optional)</span><input type="text" id="hitl-note" maxlength="280" placeholder="Saved with the Langfuse ANNOTATION" /></label>
+          <div id="hitl-receipt" class="receipt" hidden></div>
+          <p class="gate-sub">Sandbox only · synthetic GPU registry (<code>is_synthetic=True</code>). Approve/Halve need Critic <b>GO</b> + <code>constraints_pass</code>. Nothing moves without you.</p>
+        </aside>
+      </section>
+
+      <!-- Editable hypotheses drawer -->
+      <section id="hyp-drawer" class="drawer plate" hidden aria-label="Editable hypotheses">
+        <p class="drawer-intro">Editable hypotheses, not quoted tariffs. KPIs preview live; <b>Apply &amp; re-run</b> sends them through <code>POST /api/run</code>.</p>
+        <div class="drawer-grid">
+          <label><span>4CP tariff <em id="hyp-kwmo">≈ $—/kW·mo</em></span>
+            <span class="inp"><b>$</b><input type="number" id="h-tariff" min="1000" max="500000" step="1000" value="70000" /><b>/MW·yr</b></span></label>
+          <label><span>Curtailment cost <em>opportunity + checkpoint</em></span>
+            <span class="inp"><b>$</b><input type="number" id="h-cost" min="1" max="20000" step="10" value="250" /><b>/MWh</b></span></label>
+          <label><span>Monthly hour budget</span>
+            <span class="inp"><input type="number" id="h-budget" min="1" max="200" step="1" value="18" /><b>h/mo</b></span></label>
+          <label><span>Regime <em>peaks per year</em></span>
+            <span class="inp"><select id="h-peaks"><option value="4">4CP · current ERCOT</option><option value="12">12CP · PUCT 58000 (proposed)</option></select></span></label>
+          <label><span>Flexible MW <em id="hyp-gpus">≈ — GPUs</em></span>
+            <span class="inp"><input type="number" id="h-flex" min="1" max="500" step="1" value="40" /><b>MW</b></span></label>
+          <label><span>Curb window</span>
+            <span class="inp"><select id="h-window"><option value="1">1 h</option><option value="2" selected>2 h</option><option value="3">3 h</option><option value="4">4 h</option></select></span></label>
+          <label><span>Hours already used <em>this month</em></span>
+            <span class="inp"><input type="number" id="h-used" min="0" max="200" step="0.5" value="4" /><b>h</b></span></label>
+        </div>
+        <div class="drawer-foot">
+          <span>Break-even c* <strong class="num" id="hyp-cstar">—</strong> · exposure/peak <strong class="num" id="hyp-exposure">—</strong></span>
+          <span class="drawer-btns">
+            <button type="button" id="hyp-reset" class="btn-ghost">Reset defaults</button>
+            <button type="button" id="hyp-apply" class="btn-solid">Apply &amp; re-run</button>
+          </span>
+        </div>
+      </section>
+
+      <!-- ================================================================ -->
+      <!-- Beat 3 · Dual centerpiece: fan chart + Texas 8-zone choropleth    -->
+      <!-- ================================================================ -->
+      <section class="duo">
+        <article class="plate fan-card" aria-labelledby="fan-title">
+          <header class="card-head">
+            <div>
+              <h2 id="fan-title">Timestral-209M · 21-quantile fan <span class="tag is-prime">ERCOT_SYSTEM</span></h2>
+              <p class="card-sub" id="fan-sub">48 h ahead from ClickHouse <code>SUM(load)</code> across 8 zones.</p>
+            </div>
+          </header>
+          <div class="chart-stage" id="fan-stage">
+            <svg id="fan-svg" class="fan-svg" role="img" aria-label="ERCOT system load 21-quantile forecast fan chart"></svg>
+            <div id="fan-hud" class="hud" hidden></div>
+            <div id="fan-loading" class="chart-loading"><span class="loader"></span><span id="fan-loading-text">Timestral is forecasting…</span></div>
+          </div>
+          <ul class="legend" aria-hidden="true">
+            <li><i class="lg-band2"></i>q05–q95</li>
+            <li><i class="lg-band"></i>q10–q90</li>
+            <li><i class="lg-q50"></i>q50 median</li>
+            <li><i class="lg-real"></i>Realized (post-hoc)</li>
+            <li><i class="lg-thr"></i>Causal 4CP threshold</li>
+            <li><i class="lg-win"></i>Curb window</li>
+          </ul>
+        </article>
+
+        <article class="plate tx-card" aria-labelledby="tx-title">
+          <header class="card-head">
+            <div>
+              <h2 id="tx-title">Texas · 8 ERCOT weather zones</h2>
+              <p class="card-sub" id="tx-sub">Zonal stress from the Data Agent + ClickHouse backtest view.</p>
+            </div>
+          </header>
+          <p class="math-guard"><b>Math guard</b> 4CP decision stays strictly <code>ERCOT_SYSTEM</code> univariate — zonal q90s are never summed.</p>
+          <div class="tx-wrap">
+            <svg id="tx-svg" class="tx-svg" viewBox="0 0 450 425" role="img" aria-label="ERCOT 8-zone Texas choropleth"></svg>
+            <div id="tx-hud" class="hud tx-hud" hidden></div>
+          </div>
+          <div class="tx-legend" id="tx-legend" aria-hidden="true"></div>
+          <div id="tx-readout" class="tx-readout"><p class="empty">Hover or click a zone.</p></div>
+        </article>
+      </section>
+
+      <!-- ================================================================ -->
+      <!-- Critic VETO → GO diff plate                                       -->
+      <!-- ================================================================ -->
+      <section class="plate critic-plate" aria-labelledby="critic-title">
+        <header class="card-head">
+          <div>
+            <h2 id="critic-title">Critic VETO → GO diff <span class="tag tag-synth">Synthetic registry · is_synthetic=True</span></h2>
+            <p class="card-sub">100% deterministic Python Critic — no LLM. A VETO forces a revised plan before anything reaches the operator.</p>
+          </div>
+        </header>
+        <div id="critic-diff"><p class="empty">The Critic runs after the forecast.</p></div>
+      </section>
+
+      <!-- ================================================================ -->
+      <!-- Evidence tabs                                                     -->
+      <!-- ================================================================ -->
+      <section class="plate evidence" aria-label="Evidence">
+        <div class="tabs" role="tablist">
+          <button type="button" class="tab is-active" role="tab" aria-selected="true" data-tab="backtest">Backtest &amp; Misses</button>
+          <button type="button" class="tab" role="tab" aria-selected="false" data-tab="ood">2024 OOD (85.6 GW)</button>
+          <button type="button" class="tab" role="tab" aria-selected="false" data-tab="sql">ClickHouse SQL &amp; 8 Zones</button>
+          <button type="button" class="tab" role="tab" aria-selected="false" data-tab="langfuse">Langfuse Evals &amp; Cost</button>
+        </div>
+
+        <div class="pane" id="tab-backtest" role="tabpanel">
+          <p class="pane-lede" id="bt-lede">Loading the measured 2018–2020 backtest…</p>
+          <div class="bt-grid">
+            <div>
+              <h3 class="sub">Policy scoreboard · equal monthly hour budget</h3>
+              <div id="bt-policies"></div>
+            </div>
+            <div>
+              <h3 class="sub">Calibration · raw Timestral vs Online CQR</h3>
+              <div id="bt-calib"></div>
+              <h3 class="sub">Curb-window sensitivity</h3>
+              <div id="bt-window"></div>
+            </div>
+          </div>
+          <h3 class="sub">Slide-13 wins · q50 missed, 21 quantiles caught</h3>
+          <div class="cards4" id="bt-wins"></div>
+          <h3 class="sub">Honest misses</h3>
+          <div class="cards4" id="bt-misses"></div>
+          <details class="details" id="bt-sens-wrap">
+            <summary>4CP vs 12CP × tariff × deferral sensitivity matrix</summary>
+            <div class="tbl-wrap" id="bt-sens"></div>
+          </details>
+          <h3 class="sub">S2 forecasting figures <span class="sub-note">click to zoom</span></h3>
+          <div class="figs">
+            <figure class="fig" data-src="/figures/equal_spend_curve.png"><img src="/figures/equal_spend_curve.png" alt="Equal-spend curve" loading="lazy" /><figcaption>Equal-spend curve</figcaption></figure>
+            <figure class="fig" data-src="/figures/reliability.png"><img src="/figures/reliability.png" alt="Reliability diagram" loading="lazy" /><figcaption>Reliability diagram</figcaption></figure>
+            <figure class="fig" data-src="/figures/fan_chart_2020_08_13.png"><img src="/figures/fan_chart_2020_08_13.png" alt="Fan chart 2020-08-13" loading="lazy" /><figcaption>Fan chart · 2020-08-13</figcaption></figure>
+            <figure class="fig" data-src="/figures/fan_chart_2020_09_01.png"><img src="/figures/fan_chart_2020_09_01.png" alt="Fan chart 2020-09-01" loading="lazy" /><figcaption>Fan chart · 2020-09-01 (14:30 CT early peak)</figcaption></figure>
+          </div>
+          <p class="caveat">Hourly ClickHouse series approximate ERCOT's 15-minute 4CP settlement intervals. 2021 is an untouched holdout. GPU jobs are a synthetic sandbox registry.</p>
+        </div>
+
+        <div class="pane" id="tab-ood" role="tabpanel" hidden>
+          <div id="ood-body"><p class="empty">Loading the 2024 out-of-distribution stress test…</p></div>
+        </div>
+
+        <div class="pane" id="tab-sql" role="tabpanel" hidden>
+          <div class="ch-scale" id="ch-scale"></div>
+          <h3 class="sub">SQL executed by the Data &amp; Forecast agents</h3>
+          <div id="sql-list" class="sql-list"><p class="empty">Run the agents to see their SQL.</p></div>
+          <div class="two-col is-stacked">
+            <div>
+              <h3 class="sub">8-zone ClickHouse analytics <code>v_ercot_zonal_stress_sql</code></h3>
+              <div class="tbl-wrap" id="zonal-tbl"></div>
+            </div>
+            <div>
+              <h3 class="sub">15-min official vs 1-h ClickHouse alignment audit</h3>
+              <div class="tbl-wrap" id="align-tbl"></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="pane" id="tab-langfuse" role="tabpanel" hidden>
+          <div class="pane-head">
+            <p class="pane-lede">Run <code id="lf-run">—</code> · trace <code id="lf-trace">—</code>. Every LLM call, tool call and SQL query is a span. Scores are deterministic code — zero LLM-as-a-judge.</p>
+            <a id="lf-link" class="btn-solid" href="https://cloud.langfuse.com" target="_blank" rel="noopener noreferrer">Open trace in Langfuse ↗</a>
+          </div>
+          <h3 class="sub">Deterministic code evaluators</h3>
+          <div class="evals" id="lf-evals"><p class="empty">No scores yet.</p></div>
+          <h3 class="sub">5 side-by-side Langfuse Experiments · dataset <code>ercot-4cp-2018-2020-official-peaks</code></h3>
+          <div class="experiments" id="lf-experiments"></div>
+          <h3 class="sub">Multi-turn ReAct agent turns</h3>
+          <div class="tbl-wrap" id="lf-turns"></div>
+        </div>
+      </section>
+    </main>
+
+    <!-- ================================================================== -->
+    <!-- Sticky right agent trace rail                                      -->
+    <!-- ================================================================== -->
+    <aside class="rail" aria-labelledby="rail-title">
+      <div class="rail-in">
+        <div class="rail-head">
+          <h2 id="rail-title">Agent trace</h2>
+          <code class="rail-run" id="rail-run">—</code>
+        </div>
+        <div class="telemetry">
+          <div><span class="num" id="t-wall">—</span><small>wall time</small></div>
+          <div><span class="num" id="t-cost">—</span><small>LLM cost</small></div>
+          <div><span class="num" id="t-co2">—</span><small>avoided tCO₂</small></div>
+          <div class="t-wide"><span class="mono" id="t-mode">—</span><small>orchestrator_mode</small></div>
+          <div class="t-wide"><span class="mono" id="t-backend">—</span><small>forecast_backend</small></div>
+        </div>
+        <ol class="trace" id="stepper"></ol>
+        <a id="rail-link" class="rail-link" href="https://cloud.langfuse.com" target="_blank" rel="noopener noreferrer">
+          <span>Open in Langfuse ↗</span><code id="rail-trace">—</code>
+        </a>
+      </div>
+    </aside>
+  </div>
+</div>
+
+<div id="lightbox" class="lightbox" hidden role="dialog" aria-modal="true" aria-label="Figure zoom">
+  <button type="button" class="lightbox-close" id="lightbox-close" aria-label="Close">×</button>
+  <img id="lightbox-img" alt="" />
+  <p id="lightbox-cap"></p>
+</div>
+
+<script src="/static/app.js" defer></script>
+<script src="/static/optimus_bg.js" defer></script>
+</body>
+</html>
