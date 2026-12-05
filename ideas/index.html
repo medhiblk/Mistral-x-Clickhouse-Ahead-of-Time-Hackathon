@@ -1,0 +1,1165 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ahead of Time — 22 Idées Vérifiées (Mistral × ClickHouse)</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='10' fill='%231f4fd8'/><path d='M7 22l6-7 5 4 7-10' stroke='white' stroke-width='2.6' fill='none' stroke-linecap='round' stroke-linejoin='round'/><circle cx='25' cy='9' r='2.5' fill='%23f47230'/></svg>">
+<style>
+:root{
+  color-scheme:light;
+  --bg:#e8eef7;
+  --panel:#ffffff;
+  --panel-2:#f3f6fc;
+  --ink:#12203f;
+  --ink2:#4f5d7c;
+  --ink3:#7b89a6;
+  --line:#dce4f1;
+  --hair:#e6ecf6;
+  --brand:#1f4fd8;
+  --brand-soft:#e3ebfd;
+  --on-brand:#ffffff;
+  --risk:#257de0;
+  --risk-soft:#e0edfc;
+  --pos:#f47230;
+  --pos-soft:#fdeadf;
+  --third:#00b894;
+  --third-soft:#dff7f1;
+  --farm:#15803d;
+  --farm-soft:#e4f7ea;
+  --space:#6d28d9;
+  --space-soft:#efe9fe;
+  --bench:#475569;
+  --bench-soft:#edf1f7;
+  --good:#0aac23;
+  --warn:#d97706;
+  --crit:#dc3c3d;
+  --r-panel:28px;
+  --r-in:18px;
+  --sans:"Figtree",ui-rounded,system-ui,-apple-system,"Segoe UI",sans-serif;
+  --serif:"STIX Two Text",Georgia,"Times New Roman",serif;
+  --mono:"JetBrains Mono",ui-monospace,SFMono-Regular,Menlo,monospace;
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth;scroll-padding-top:96px;-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:400 16px/1.55 var(--sans);-webkit-font-smoothing:antialiased}
+h1,h2,h3,h4,p,dl,dd,ol,ul{margin:0;padding:0}
+h1{font-size:clamp(38px,4.8vw,64px);line-height:1.02;font-weight:750;letter-spacing:-.035em;text-wrap:balance}
+h2{font-size:clamp(26px,3vw,40px);line-height:1.08;font-weight:720;letter-spacing:-.025em;text-wrap:balance}
+h3{font-size:19px;line-height:1.25;font-weight:680;letter-spacing:-.01em}
+button,input,select{font:inherit;color:inherit}
+a{color:var(--brand);text-decoration:none}
+a:hover{text-decoration:underline}
+:focus-visible{outline:3px solid var(--brand);outline-offset:3px}
+.tnum{font-variant-numeric:tabular-nums}
+
+/* Sticky frosted pill topbar */
+.bar{
+  position:sticky;top:14px;z-index:40;width:max-content;max-width:calc(100vw - 28px);
+  margin:14px auto 0;display:flex;align-items:center;gap:10px;padding:8px 10px 8px 12px;border-radius:999px;
+  background:rgba(255,255,255,.88);backdrop-filter:blur(18px) saturate(1.3);-webkit-backdrop-filter:blur(18px) saturate(1.3);
+  box-shadow:0 10px 34px rgba(18,32,63,.13),0 0 0 1px var(--hair);
+}
+.brand{display:flex;align-items:center;gap:10px;color:var(--ink);text-decoration:none;border-radius:999px;padding-right:4px}
+.brand:hover{text-decoration:none}
+.brand b{font-weight:800;letter-spacing:.01em;font-size:15px}
+.bar nav{display:flex;gap:2px;overflow-x:auto;scrollbar-width:none;min-width:0}
+.bar nav::-webkit-scrollbar{display:none}
+.bar nav a{padding:8px 14px;border-radius:999px;color:var(--ink2);text-decoration:none;font-weight:580;font-size:14.5px;white-space:nowrap}
+.bar nav a:hover{color:var(--ink);background:var(--panel-2);text-decoration:none}
+.btn{border:0;border-radius:999px;padding:9px 16px;background:var(--brand);color:var(--on-brand);font-weight:650;font-size:14px;cursor:pointer;white-space:nowrap;transition:transform .12s,background .15s}
+.btn:hover{background:#173fb2}
+.btn.soft{background:var(--brand-soft);color:var(--brand)}
+.btn.soft:hover{background:var(--brand);color:var(--on-brand)}
+.btn.quiet{background:var(--panel-2);color:var(--ink2)}
+.btn.quiet:hover{background:var(--line);color:var(--ink)}
+
+main{width:min(1440px,calc(100vw - 44px));margin:0 auto;padding-bottom:64px}
+section{padding-top:78px;display:grid;gap:20px}
+section>*{min-width:0}
+.hero{padding-top:42px}
+.hero-head{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,.95fr);gap:36px;align-items:end;margin-bottom:6px}
+.lede{font-size:18.5px;line-height:1.5;color:var(--ink2);max-width:56ch}
+.head{display:grid;gap:10px;max-width:78ch}
+.head p{color:var(--ink2);font-size:17.5px}
+.sub{color:var(--ink2);font-size:14.5px;line-height:1.45}
+
+.panel{background:var(--panel);border-radius:var(--r-panel);padding:26px 28px;display:grid;gap:14px;align-content:start;min-width:0;box-shadow:0 2px 10px rgba(18,32,63,.03)}
+.paper{background:var(--panel);border-radius:34px;padding:clamp(24px,3.2vw,42px);display:grid;gap:22px;box-shadow:0 4px 20px rgba(18,32,63,.05)}
+.grid{display:grid;gap:18px}
+.g2{grid-template-columns:repeat(2,minmax(0,1fr))}
+.g3{grid-template-columns:repeat(3,minmax(0,1fr))}
+.g4{grid-template-columns:repeat(4,minmax(0,1fr))}
+.row-between{display:flex;gap:14px;justify-content:space-between;align-items:center;flex-wrap:wrap}
+
+/* Badges & Chips */
+.chip{display:inline-flex;align-items:center;gap:6px;padding:4px 11px;border-radius:999px;font-size:13px;font-weight:620;white-space:nowrap;background:var(--panel-2);color:var(--ink2)}
+.chip.farming{background:var(--farm-soft);color:var(--farm)}
+.chip.space{background:var(--space-soft);color:var(--space)}
+.chip.frontier{background:var(--brand-soft);color:var(--brand)}
+.chip.benchmark{background:var(--bench-soft);color:var(--bench)}
+.chip.pos{background:var(--pos-soft);color:#b8430b}
+.chip.third{background:var(--third-soft);color:#047857}
+.chip.good{background:#e4f8e8;color:#0a7d1e}
+
+/* Podium cards */
+.podium-card{background:var(--panel);border-radius:26px;padding:22px 24px;display:grid;gap:10px;align-content:start;cursor:pointer;border:1.5px solid transparent;transition:border-color .15s,transform .15s,box-shadow .15s}
+.podium-card:hover{border-color:var(--brand);transform:translateY(-2px);box-shadow:0 12px 28px rgba(31,79,216,.09)}
+.podium-card .score-big{font-size:34px;font-weight:800;letter-spacing:-.03em;line-height:1;color:var(--ink)}
+.podium-card .score-big small{font-size:15px;font-weight:550;color:var(--ink3)}
+
+/* 5-node Multi-Agent Chain */
+.chain{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:14px}
+.link{position:relative;background:var(--panel-2);border-radius:22px;padding:18px;display:grid;gap:6px;align-content:start;cursor:pointer;border:2px solid transparent;transition:all .15s}
+.link:hover{background:#fff;border-color:var(--line)}
+.link.active{background:#fff;border-color:var(--brand);box-shadow:0 8px 22px rgba(31,79,216,.1)}
+.link+.link:before{content:"→";position:absolute;left:-15px;top:50%;width:16px;text-align:center;font-size:18px;font-weight:700;color:var(--ink3);translate:0 -50%;z-index:1}
+.link .step-k{font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:var(--brand)}
+.link b{font-size:16px;font-weight:700}
+.link p{font-size:13.5px;color:var(--ink2);line-height:1.4}
+.chain-detail{background:var(--brand-soft);border-radius:20px;padding:16px 22px;display:flex;justify-content:space-between;align-items:center;gap:18px;flex-wrap:wrap}
+.chain-detail p{color:var(--ink);font-size:15px;max-width:86ch}
+
+/* Rubric bars */
+.rubric-row{display:grid;grid-template-columns:220px minmax(0,1fr) 64px;gap:14px;align-items:center}
+.rubric-track{height:12px;border-radius:999px;background:var(--panel-2);overflow:hidden}
+.rubric-fill{height:100%;border-radius:999px}
+
+/* Segmented controls */
+.seg{display:inline-flex;background:var(--panel-2);padding:4px;border-radius:999px;gap:3px;flex-wrap:wrap;max-width:100%}
+.seg.white{background:var(--panel);box-shadow:0 1px 4px rgba(18,32,63,.06)}
+.seg button{border:0;background:none;padding:8px 15px;border-radius:999px;font-size:14px;font-weight:600;color:var(--ink2);cursor:pointer;white-space:nowrap}
+.seg button:hover{color:var(--ink)}
+.seg button[aria-pressed=true]{background:var(--brand);color:var(--on-brand)}
+select.ctrl{border:1px solid var(--line);background:var(--panel);border-radius:999px;padding:8px 16px;font-size:14px;font-weight:600;color:var(--ink);cursor:pointer}
+
+/* Table */
+.tscroll{overflow:auto;border-radius:16px}
+.tbl{border-collapse:collapse;width:100%;font-size:14.5px;font-variant-numeric:tabular-nums}
+.tbl th{position:sticky;top:0;background:var(--panel);text-align:left;font-weight:650;color:var(--ink2);padding:11px 14px 11px 8px;white-space:nowrap;box-shadow:inset 0 -1.5px var(--line)}
+.tbl td{padding:11px 14px 11px 8px;border-bottom:1px solid var(--hair);vertical-align:middle}
+.tbl tbody tr{cursor:pointer;transition:background .12s}
+.tbl tbody tr:hover{background:var(--panel-2)}
+.tbl tbody tr.selected{background:var(--brand-soft)}
+.tbl td.num,.tbl th.num{text-align:right}
+.stackbar{display:flex;height:10px;width:130px;border-radius:999px;overflow:hidden;background:var(--panel-2);gap:1.5px}
+.stackbar i{display:block;height:100%}
+
+/* Explorer Master-Detail */
+.workbench{display:grid;grid-template-columns:320px minmax(0,1fr);gap:20px;align-items:start}
+.idea-list{display:grid;gap:8px;max-height:840px;overflow-y:auto;padding-right:4px}
+.idea-item{background:var(--panel);border:1.5px solid transparent;border-radius:20px;padding:14px 16px;display:grid;gap:6px;cursor:pointer;text-align:left;transition:all .14s}
+.idea-item:hover{border-color:var(--line);background:#fafcff}
+.idea-item.active{border-color:var(--brand);background:var(--brand-soft)}
+.idea-item .top{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.idea-item b{font-size:15.5px;font-weight:720}
+.idea-item p{font-size:13px;color:var(--ink2);line-height:1.38;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+
+.abstract{background:var(--panel-2);border-radius:22px;padding:20px 24px;display:grid;gap:8px;border-left:4px solid var(--brand)}
+.abstract p{font-family:var(--serif);font-size:18px;line-height:1.56;color:var(--ink)}
+.qtag{font-family:var(--mono);font-size:13px;font-weight:600;padding:2px 7px;border-radius:8px;background:var(--brand-soft);color:var(--brand);font-style:normal}
+.qtag.hot{background:var(--pos-soft);color:#b8430b}
+.mono-url{font-family:var(--mono);font-size:12.5px;word-break:break-all;background:var(--panel-2);padding:8px 12px;border-radius:12px;display:block;color:var(--brand)}
+.box{background:var(--panel-2);border-radius:20px;padding:18px 20px;display:grid;gap:8px;align-content:start}
+.box.warn-box{background:var(--pos-soft)}
+.box.good-box{background:var(--third-soft)}
+.box h4{font-size:14px;text-transform:uppercase;letter-spacing:.05em;color:var(--ink2)}
+.box p{font-size:14.5px;color:var(--ink);line-height:1.48}
+
+/* 5-Beat Steps */
+.steps{list-style:none;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px}
+.steps li{position:relative;padding:28px 10px 0 0;display:grid;gap:4px;align-content:start}
+.steps li:before{content:"";position:absolute;left:0;right:0;top:9px;height:4px;background:var(--line)}
+.steps li:last-child:before{right:55%;border-radius:0 4px 4px 0}
+.steps li:after{content:"";position:absolute;left:0;top:1px;width:20px;height:20px;border-radius:50%;background:var(--brand);box-shadow:0 0 0 4px var(--panel)}
+.steps li.hot:after{background:var(--pos)}
+.steps b{font-size:14.5px;font-weight:700}
+.steps p{font-size:13px;color:var(--ink2);line-height:1.4}
+
+/* Slides Mode Overlay (Strictly Light!) */
+.slides-overlay{position:fixed;inset:0;z-index:100;background:var(--bg);display:none;flex-direction:column;padding:20px 28px}
+.slides-overlay.open{display:flex}
+.slides-top{display:flex;justify-content:space-between;align-items:center;gap:16px;padding-bottom:14px}
+.slide-stage{flex:1;display:grid;place-items:center;min-height:0}
+.slide-card{width:min(1180px,100%);height:min(680px,100%);background:var(--panel);border-radius:36px;padding:clamp(28px,4vw,56px);box-shadow:0 18px 50px rgba(18,32,63,.1);display:grid;align-content:center;gap:22px;overflow:auto}
+.slide-prog{height:5px;border-radius:999px;background:var(--line);overflow:hidden;width:240px}
+.slide-prog i{display:block;height:100%;background:var(--brand);transition:width .2s}
+
+footer{width:min(1440px,calc(100vw - 44px));margin:48px auto 0;padding:20px 0 48px;color:var(--ink2);font-size:14px;display:flex;justify-content:space-between;flex-wrap:wrap;gap:12px;border-top:1px solid var(--line)}
+
+@media (max-width:1120px){
+  .hero-head,.workbench,.g4,.g3,.g2{grid-template-columns:minmax(0,1fr)}
+  .chain,.steps{grid-template-columns:minmax(0,1fr)}
+  .link+.link:before{display:none}
+  .idea-list{max-height:320px}
+}
+</style>
+</head>
+<body>
+
+<header class="bar">
+  <a class="brand" href="#top">
+    <svg viewBox="0 0 32 32" width="30" height="30" aria-hidden="true">
+      <rect width="32" height="32" rx="10" fill="#1f4fd8"/>
+      <path d="M7 22l6-7 5 4 7-10" stroke="#ffffff" stroke-width="2.6" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+      <circle cx="25" cy="9" r="2.6" fill="#f47230"/>
+    </svg>
+    <b>AHEAD OF TIME</b>
+  </a>
+  <nav aria-label="Navigation">
+    <a href="#top">Vue globale</a>
+    <a href="#agents">Grille &amp; Agents</a>
+    <a href="#matrice">Matrice 22 idées</a>
+    <a href="#explorer">Explorateur</a>
+    <a href="#plan">Plan 11h30→16h00</a>
+  </nav>
+  <button id="openSlides" class="btn" type="button">Mode Slides (P)</button>
+</header>
+
+<main id="top">
+  <!-- HERO -->
+  <section class="hero">
+    <div class="hero-head">
+      <div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px">
+          <span class="chip frontier">Mistral × ClickHouse · Paris · 5 déc. 2026</span>
+          <span class="chip pos">Hard stop 16h00 · Registration 12h30</span>
+          <span class="chip good">22 idées vérifiées zéro-auth</span>
+        </div>
+        <h1>Prévoir avec Timestral,<br>prescrire avec Large 4.</h1>
+      </div>
+      <p class="lede">Catalogue interactif de <b>22 architectures vérifiées</b> (Vague Farming, Vague Spatiale, Frontières &amp; Benchmarks), notées sur la vraie grille de <b>100 points</b> du jury et calibrées pour un sprint de 4 heures à 2 développeurs.</p>
+    </div>
+
+    <!-- Top 4 Podium -->
+    <div class="grid g4" id="podium"></div>
+
+    <!-- 5-Node Interactive Multi-Agent Chain -->
+    <div class="panel">
+      <div class="row-between">
+        <div>
+          <h3>Architecture Multi-Agents Canonique — pourquoi les agents pèsent 60 pts / 100</h3>
+          <p class="sub">Clique sur un maillon pour voir son rôle exact, son poids dans la grille et comment il évite le piège <i>« green infra, wrong decision »</i>.</p>
+        </div>
+        <span class="chip frontier">Timestral = chiffres · Large 4 = décision</span>
+      </div>
+      <div class="chain" id="agentChain"></div>
+      <div class="chain-detail" id="agentDetail"></div>
+    </div>
+  </section>
+
+  <!-- RUBRIC & RULES -->
+  <section id="agents">
+    <div class="head">
+      <h2>Grille Officielle (100 pts) &amp; 6 Règles Non Négociables</h2>
+      <p><i>« Evidence beats polish. A plain UI with a measured backtest beats a slick demo with no numbers, every time. »</i></p>
+    </div>
+    <div class="grid g2">
+      <div class="panel">
+        <h3>Répartition des 100 points du jury</h3>
+        <div id="rubricBars" style="display:grid;gap:14px;padding-top:4px"></div>
+        <div class="box" style="margin-top:6px">
+          <h4>Vérifications explicites sur chaque démo</h4>
+          <p>1. Les prévisions viennent réellement de <b>Timestral</b> (appelé depuis ClickHouse SQL).<br>2. Chaque run d'agent apparaît en direct dans <b>Langfuse</b> avec coût, latence et eval scorée.</p>
+        </div>
+      </div>
+      <div class="panel">
+        <h3>Les 6 règles non négociables</h3>
+        <div class="grid g2" style="gap:12px">
+          <div class="box"><h4>1. Timestral only</h4><p>Tous les chiffres de forecast et quantiles (q10/q50/q90) viennent de Timestral. Autre modèle = baseline à battre uniquement.</p></div>
+          <div class="box"><h4>2. Tout dans ClickHouse</h4><p>Raw data + forecasts (quantiles, horizon, <code>run_id</code>, <code>langfuse_trace_id</code>) + sorties d'agents persistés en SQL.</p></div>
+          <div class="box"><h4>3. Tout dans Langfuse</h4><p>Chaque prompt, tool call, requête SQL, coût/run, latence + ≥ 1 évaluation métier scorée.</p></div>
+          <div class="box"><h4>4. Backtest held-out</h4><p>Fenêtre non vue mesurée honnêtement avec au moins un <b>honest miss</b> assumé et expliqué.</p></div>
+          <div class="box warn-box"><h4>5. HITL / Sandbox</h4><p>Zéro action réelle non supervisée : ordres, politiques, arrêtés ou PRs mis en pause pour approbation humaine.</p></div>
+          <div class="box good-box"><h4>6. Code préexistant</h4><p>Toute brique préexistante déclarée clairement dans <code>README.md</code> ; zéro secret commité.</p></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- MATRIX -->
+  <section id="matrice">
+    <div class="row-between">
+      <div class="head">
+        <h2>Matrice Comparative — 22 Idées Vérifiées</h2>
+        <p>Filtre par vague ou contrainte temps, puis clique sur n'importe quelle ligne pour ouvrir le blueprint complet ci-dessous.</p>
+      </div>
+      <select id="sortSelect" class="ctrl" aria-label="Trier par">
+        <option value="score">Trier : Score Jury (↓)</option>
+        <option value="feas">Trier : Faisabilité 4h (↓)</option>
+        <option value="ingest">Trier : Ingestion rapide (↑)</option>
+      </select>
+    </div>
+
+    <div class="seg white" id="waveFilters" role="group" aria-label="Filtres de vague"></div>
+
+    <div class="panel" style="padding:18px 22px">
+      <div class="row-between" style="font-size:13px;color:var(--ink2)">
+        <div style="display:flex;gap:14px;flex-wrap:wrap">
+          <span><b style="color:var(--brand)">■</b> Forecast/Backtest (25)</span>
+          <span><b style="color:var(--pos)">■</b> Multi-Agent/HITL (25)</span>
+          <span><b style="color:var(--third)">■</b> Langfuse Eval (20)</span>
+          <span><b style="color:var(--space)">■</b> ClickHouse (15)</span>
+          <span><b style="color:var(--farm)">■</b> Impact (15)</span>
+        </div>
+        <span id="countLabel" class="tnum"></span>
+      </div>
+      <div class="tscroll">
+        <table class="tbl">
+          <thead>
+            <tr>
+              <th>#</th>
+              <th>Projet</th>
+              <th>Vague</th>
+              <th>Source ouverte (zéro-auth)</th>
+              <th class="num">Ingestion</th>
+              <th class="num">Faisab. 4h</th>
+              <th>Détail 100 pts</th>
+              <th class="num">Score Est.</th>
+            </tr>
+          </thead>
+          <tbody id="matrixBody"></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <!-- EXPLORER WORKBENCH -->
+  <section id="explorer">
+    <div class="head">
+      <h2>Explorateur de Blueprints</h2>
+      <p>Courbe de quantiles <code>q10 / q50 / q90</code>, phrase de prescription exacte, veto Critic SQL, eval Langfuse et script de démo en 5 temps.</p>
+    </div>
+    <div class="workbench">
+      <div class="idea-list" id="ideaList"></div>
+      <article class="paper" id="blueprint"></article>
+    </div>
+  </section>
+
+  <!-- BATTLE PLAN -->
+  <section id="plan">
+    <div class="row-between">
+      <div class="head">
+        <h2>Plan Minute par Minute (11h30 → 16h00 · 2 Devs)</h2>
+        <p>Calibré sur le hard stop de 16h00 (slides kick-off) et la clôture d'inscription équipe à 12h30.</p>
+      </div>
+      <div class="seg white" id="planToggle">
+        <button type="button" data-plan="general" aria-pressed="true">Sprint Standard (NAPPE-ZERO / OMORI / SCRUB)</button>
+        <button type="button" data-plan="clickpy" aria-pressed="false">Sprint Zéro-Friction (PATCHLAG ClickPy)</button>
+      </div>
+    </div>
+    <div class="panel" style="padding:18px 22px">
+      <div class="tscroll">
+        <table class="tbl">
+          <thead>
+            <tr>
+              <th style="width:130px">Créneau</th>
+              <th>Dev A — ClickHouse + Timestral + Backtest</th>
+              <th>Dev B — Mistral Large 4 + Langfuse + HITL/UI</th>
+            </tr>
+          </thead>
+          <tbody id="planBody"></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <span>Mistral × ClickHouse — Ahead of Time Hackathon · Paris · 5 décembre 2026</span>
+  <span>Version claire · 22 sources open-data vérifiées · Raccourci clavier : <b>P</b> pour Mode Slides</span>
+</footer>
+
+<!-- SLIDES OVERLAY (STRICTLY LIGHT MODE) -->
+<div class="slides-overlay" id="slidesOverlay" aria-hidden="true">
+  <div class="slides-top">
+    <div style="display:flex;align-items:center;gap:14px">
+      <b style="font-size:15px">AHEAD OF TIME · MODE SLIDES</b>
+      <div class="slide-prog"><i id="slideProgBar" style="width:10%"></i></div>
+      <span id="slideCounter" class="chip tnum">1 / 10</span>
+    </div>
+    <div style="display:flex;gap:8px">
+      <button class="btn quiet" id="prevSlide" type="button">← Précédent</button>
+      <button class="btn soft" id="nextSlide" type="button">Suivant →</button>
+      <button class="btn" id="closeSlides" type="button">Fermer (Esc)</button>
+    </div>
+  </div>
+  <div class="slide-stage">
+    <div class="slide-card" id="slideCard"></div>
+  </div>
+</div>
+
+<script>
+const RUBRIC = [
+  { key:'Forecast & prescription quality', pts:25, color:'#1f4fd8', desc:'Backtest held-out, baseline battue, recommandation expert & honest miss' },
+  { key:'Multi-agent design & HITL', pts:25, color:'#f47230', desc:'Rôles clairs, Critic SQL anti-rubber-stamping, arrêt avant action risquée' },
+  { key:'Observability & Langfuse eval', pts:20, color:'#00b894', desc:'Chaque run tracé, coût + latence visibles, ≥ 1 eval métier scorée' },
+  { key:'ClickHouse at scale', pts:15, color:'#6d28d9', desc:'SQL heavy lifting, grand nombre de séries, forecasts persistés avec run_id' },
+  { key:'Decision & operator impact', pts:15, color:'#15803d', desc:'Prescription actionnable avec incertitude q10/q50/q90 directement dedans' }
+];
+
+const AGENTS = [
+  { k:'01 · Orchestrator', name:'Mistral Large 4', short:'Planifie le périmètre, délègue aux sous-agents et formule la prescription finale.', detail:'Reçoit le trigger opérateur, décide quelles séries amont/aval et tables métier croiser, synthétise les résultats en citant explicitement q10/q50/q90 et déclenche la pause HITL. (25 pts Multi-Agent + 15 pts Impact)' },
+  { k:'02 · Data Agent', name:'ClickHouse SQL', short:'Extrait les séries propres et le contexte métier hors-série.', detail:'Exécute le heavy lifting SQL dans ClickHouse (ASOF JOIN, WITH FILL, corrélations amont→aval) et ramène les règles externes que Timestral ne voit pas (VigiEau, Launch Commit Criteria, OSV breaking changes, CE 1/2005). (15 pts ClickHouse)' },
+  { k:'03 · Forecast Agent', name:'Timestral via SQL', short:'Calcule les quantiles q10/q50/q90 et bat la baseline SQL.', detail:'Appelle Timestral zéro-shot depuis ClickHouse SQL sur les séries cibles + covariables, compare à la baseline analytique (Omori-Utsu, Persistance, Seasonal Naive) et persiste chaque quantile + run_id + langfuse_trace_id. (25 pts Forecast)' },
+  { k:'04 · Critic Agent', name:'Veto SQL & Backtest', short:'Audite la calibration et bloque les pièges métier mortels.', detail:'JAMAIS de rubber-stamping : vérifie en SQL l’erreur de backtest locale, détecte sondes figées ou pièges physiques (aspersion par vent sec, vent sol calme mais Max-Q 200 hPa rouge, houle longue 15 s) et renvoie la boucle si besoin. (Anti-"green infra, wrong decision")' },
+  { k:'05 · Drafter + HITL', name:'Sandbox & Langfuse', short:'Prépare l’ordre à signer et logue l’eval métier scorée.', detail:'Génère l’artefact exact (ordre HOLD, PR Dependabot DRY_RUN, plan tour d’eau, notice Weather-Standby), s’arrête en PENDING_APPROVAL dans ClickHouse et publie coût, latence et score d’eval métier dans Langfuse. (20 pts Observability)' }
+];
+
+const WAVES = {
+  farming:   { label:'🌾 Farming', cls:'farming' },
+  space:     { label:'🚀 Vague Spatiale', cls:'space' },
+  frontier:  { label:'⚡ Frontières', cls:'frontier' },
+  benchmark: { label:'🛡️ Benchmark', cls:'benchmark' }
+};
+
+const IDEAS = [
+  {
+    id:'nappe-zero', name:'NAPPE-ZERO', wave:'farming', score:96, subs:[24,24,19,15,14], feas:8.5, ingest:8,
+    pitch:'Prédire 21 jours avant la préfecture le basculement des nappes phréatiques en arrêté Crise et arbitrer les tours d’eau nocturnes.',
+    source:'Hub’Eau Piézométrie (300–1 700 capteurs TR) + API VigiEau État + Open-Meteo ET₀',
+    url:'https://hubeau.eaufrance.fr/api/v1/niveaux_nappes/chroniques',
+    target:'niveau_nappe_eau (m NGF) à J+21 + covariables ET₀ FAO-56, pluie 7j/30j, humidité sol',
+    backtest:'Crise hydrique 2022–2023 sur les nappes du Roussillon (66) & Poitou-Charentes (79/86) vs seuils Q10 SQL',
+    miss:'Aquifères karstiques réactifs et pics de pompage collectif non télémétrés (-1 m en 48h) — segmentés honnêtement vs nappes inertielles.',
+    evalName:'vigieau_legal_compliance_score',
+    critic:'Interroge api.vigieau.beta.gouv.fr en live (interdiction 10h–20h en alerte renforcée) et bloque toute irrigation diurne à VPD > 1,0 kPa (35% évaporé).',
+    hitl:'Plan de Tour d’Eau OUGC bloqué en AWAITING_OUGC_SIGNATURE dans ClickHouse avant dispatch sandbox.',
+    quote:'Piézomètre 08605X0012/F (Roussillon, seuil Crise 14,20 m) : Timestral prévoit à J+21 14,12 m (q50), q10 = 13,78 m, q90 = 14,45 m (68% risque Crise). VETO Critic VigiEau : 10h–20h interdit. Lissez le maïs de -30% (-42 000 m³/sem) et sanctuarisez 18 mm/sem exclusivement en goutte-à-goutte nocturne 23h–05h pour les vergers.',
+    trap:'Filtrer dès l’ingestion les stations Hub’Eau actives (date_fin >= 2024) et resampler proprement en journalier SQL avant Timestral.',
+    curve:{ hist:[15.3,15.1,14.95,14.8,14.7,14.55], q50:[14.42,14.31,14.21,14.12], q10:[14.25,14.08,13.92,13.78], q90:[14.58,14.52,14.48,14.45], obs:[14.40,14.28,14.05,13.95], unit:'m NGF', threshold:14.20 }
+  },
+  {
+    id:'omori-pulse', name:'OMORI-PULSE', wave:'frontier', score:95, subs:[25,24,19,14,13], feas:9.0, ingest:5,
+    pitch:'Battre la loi analytique d’Omori-Utsu (codée en SQL ClickHouse) sur les séismes USGS temps réel pour décider la réouverture d’hôpitaux et tunnels.',
+    source:'USGS Earthquake FDSN CSV (40 failles actives / 400k séismes densifiés par 6h)',
+    url:'https://earthquake.usgs.gov/fdsnws/event/1/query?format=csv&minmagnitude=2.0',
+    target:'event_count (M>=3.0) & max_mag par tranche de 6h à H+72 + énergie log10, profondeur, b-value',
+    backtest:'Péninsule de Noto (janv. 2024, M7.5) & doublet Turquie-Syrie (fév. 2023) comparés à Omori-Utsu en SQL',
+    miss:'Second choc déclencheur M7.5 sur faille adjacente 9h après le premier — prouve la nécessité de garder le protocole actif tant que q90 >= M5.0.',
+    evalName:'critical_reopening_safety_eval',
+    critic:'Bloque toute réouverture d’hôpital/tunnel si max_mag_q90 >= 5.0, si la profondeur remonte < 10 km ou si Timestral_q50 > 1.5 × Omori_baseline.',
+    hitl:'Directive Sécurité Civile (HOLD REOPENING / RESTRICTED AUDIT) soumise au Préfet / Ingénieur Structures.',
+    quote:'48h après le choc Noto-Est : la loi d’Omori prédit 6 répliques/6h, mais Timestral détecte une persistance d’essaim à 14/6h (q10: 8, q50: 14, q90: 27) avec max_mag q90 = 5,4 ; maintenez la fermeture du tunnel ferroviaire N°3 et des ailes non renforcées de l’hôpital 36h supplémentaires.',
+    trap:'Densifier impérativement les timestamps irréguliers en SQL ClickHouse (WITH FILL STEP toIntervalHour(6)) avant d’appeler Timestral.',
+    curve:{ hist:[48,34,26,21,19,17], q50:[16,15,14.5,14], q10:[11,9.5,8.5,8], q90:[24,25,26,27], obs:[17,15,29,18], unit:'répl./6h', threshold:12 }
+  },
+  {
+    id:'patchlag', name:'PATCHLAG × SLOPSQUAT-ZERO', wave:'frontier', score:95, subs:[23,24,19,15,14], feas:9.5, ingest:2,
+    pitch:'Détourner ClickPy (3,7 trillions de lignes déjà live) + github_events + OSV.dev pour prédire la demi-vie de CVE en CI/CD et bloquer le slopsquatting IA.',
+    source:'ClickPy Live (sql-clickhouse.clickhouse.com, user=demo) + github_events + OSV.dev API',
+    url:'https://api.osv.dev/v1/querybatch',
+    target:'daily_vulnerable_downloads & trafic ci=true / installer=uv à J+14 + days_since_cve, CVSS, breaking',
+    backtest:'30 CVE PyPI réelles passées (urllib3, cryptography, jinja2, aiohttp) coupées à T_cve + 3j',
+    miss:'Images Docker figées recréant un plateau CI chaque lundi malgré le patch ; pic Hacker News exogène à J0 absorbé dès J+1.',
+    evalName:'cve_quarantine_precision',
+    critic:'Empêche un blocage brutal de registry sur breaking change actif (q90 > 20%) ou sur une release GitHub légitime (> 500 stars).',
+    hitl:'Policy Artifactory/Nexus en mode DRY_RUN + PR Dependabot en attente d’approbation CISO.',
+    quote:'CVE urllib3<2.3 : Timestral prévoit encore 1,42M downloads vulnérables/j à J+10 (q10: 1,18M, q50: 1,42M, q90: 1,85M). Ne bloquez PAS le miroir en dur : activez warning proxy + PR sur 14 repos, et mettez en quarantaine sandbox fast-mcp-router (+410% au-dessus q90, 0 repo GitHub, 92% ci=true).',
+    trap:'Matérialiser l’agrégat dans votre ClickHouse Cloud dès la 1ère heure (éviter le quota 200 req/h du playground public).',
+    curve:{ hist:[2.6,2.45,2.3,2.05,1.9,1.72], q50:[1.62,1.54,1.48,1.42], q10:[1.42,1.32,1.24,1.18], q90:[1.95,1.92,1.88,1.85], obs:[1.65,1.50,1.98,1.52], unit:'M dl/j', threshold:1.5 }
+  },
+  {
+    id:'gel-ops', name:'GEL-OPS', wave:'farming', score:94, subs:[24,24,19,13,14], feas:9.0, ingest:3,
+    pitch:'Prédire le gel radiatif au ras du sol à H+48 sur 120 coteaux Grands Crus et arbitrer les bougies antigel (4 000 €/ha) en bloquant l’aspersion évaporative létale.',
+    source:'Open-Meteo ERA5 Archive (345k lignes) + Météo-France AROME 1,5 km + wet_bulb',
+    url:'https://api.open-meteo.com/v1/meteofrance',
+    target:'soil_temperature_0_to_7cm & temperature_2m à H+48 + dew_point, wind_10m, cloud_cover, RH',
+    backtest:'Gel noir historique des 7–8 avril 2021 (~2 Md€ perdus, cutoff 5 avril 18h UTC)',
+    miss:'Cuvettes topographiques de fond de combe (< 200 m) descendant de -2 °C sous la maille ERA5/AROME.',
+    evalName:'frost_physics_safety_score',
+    critic:'Calcule la température humide (Stull en SQL) et met un VETO physique sur l’aspersion si wind > 10 km/h et RH < 65% (congélation évaporative des bourgeons).',
+    hitl:'Ordre de Tir Thermique JSON (bougies/ha + blocage vanne aspersion) soumis au viticulteur avant 22h.',
+    quote:'Chablis Grand Cru Les Clos (4,2 ha fond de combe) : Timestral prévoit à 05h00 -1,4 °C (q50), q10 = -3,1 °C (seuil létal -2,0 °C), q90 = +0,2 °C. VETO Critic aspersion (vent 14 km/h, wet-bulb -4,6 °C). Déployez 350 bougies/ha (16 170 € vs 399 000 € exposés) ; NE PAS allumer sur les 6,8 ha haut de coteau (q10 = -0,8 °C).',
+    trap:'Harmoniser soil_temperature_0_to_7cm (Archive) et soil_temperature_0cm (Forecast) dès l’ingestion SQL.',
+    curve:{ hist:[6.2,4.1,2.3,1.0,0.2,-0.5], q50:[-0.9,-1.2,-1.4,-1.0], q10:[-1.8,-2.5,-3.1,-2.2], q90:[0.4,0.3,0.2,0.8], obs:[-1.1,-1.8,-3.5,-1.3], unit:'°C', threshold:-2.0 }
+  },
+  {
+    id:'harvest-shock', name:'HARVEST-SHOCK', wave:'farming', score:94, subs:[23,24,19,14,14], feas:9.0, ingest:7,
+    pitch:'Prédire à J+42 le stress hydrique/VPD sur 80 bassins vitaux (cacao, café, blé) pour prescrire couvertures à terme et diversification décorrélée.',
+    source:'Open-Meteo Archive (80 bassins × 7 ans) + NASA POWER Agro + FRED Direct CSV',
+    url:'https://fred.stlouisfed.org/graph/fredgraph.csv?id=PCOCOUSDM;PCOFFOTMUSDM;PWHEAMTUSDM;PMAIZMTUSDM',
+    target:'Déficit hydrique cumulé (ET₀-Pluie), soil_moisture_7_to_28cm & VPD à J+42 + tension prix',
+    backtest:'Choc historique du Cacao 2023–2024 (Côte d’Ivoire/Ghana : 3 200 $/t → > 9 500 $/t)',
+    miss:'Amplitude spot > 10 000 $/t amplifiée par des chocs non climatiques (virus Swollen Shoot + short squeeze ICE).',
+    evalName:'phenology_and_correlation_eval',
+    critic:'Vérifie la fenêtre phénologique (floraison/nouaison) et calcule corr() SQL pour interdire une fausse diversification (CI → Ghana corr > 0,85) vers l’Équateur.',
+    hitl:'commodity_hedge_order (> 50 k€) & RFQ fournisseur soumis à validation Direction Achats.',
+    quote:'Ceinture Cacao Afrique de l’Ouest (58% offre mondiale) : déficit J+42 à -118 mm (q50), q10 = -72 mm, q90 = -164 mm en nouaison → tension cacao 6 450 $/t (q50) [q10: 5 100 — q90: 8 200 $/t]. Verrouillez 65% de Q2 via futures (120 t, +210 k€ protégés contre q90) et lancez un RFQ de 25% vers l’Équateur (Guayas q90 = -18 mm).',
+    trap:'Faire tourner le cœur Timestral sur les 80 séries agro journalières (fort volume), puis lier aux prix FRED mensuels.',
+    curve:{ hist:[-24,-38,-52,-68,-84,-95], q50:[-102,-108,-113,-118], q10:[-80,-78,-75,-72], q90:[-126,-140,-152,-164], obs:[-105,-119,-146,-172], unit:'mm', threshold:-110 }
+  },
+  {
+    id:'scrub-guard', name:'SCRUB-GUARD', wave:'space', score:94, subs:[24,24,19,13,14], feas:9.5, ingest:3,
+    pitch:'Prédire le cisaillement jet-stream 200 hPa (Max-Q) et les protons GOES sur 15 spatioports pour décider GO/NO-GO avant remplissage cryogénique.',
+    source:'Open-Meteo Historical Forecast (200/250/300 hPa, 15 spatioports, 260k lignes) + NOAA GOES Protons',
+    url:'https://historical-forecast-api.open-meteo.com/v1/forecast',
+    target:'wind_speed_200hPa, cisaillement |V200-V300|, rafales 10m & CAPE à H+72 + protons GOES',
+    backtest:'30 jours hivernaux held-out sur Cap Canaveral LC-39A & Kourou CSG',
+    miss:'Cellules convectives tropicales isolées à Kourou (CAPE > 2 000 J/kg en < 2h sous la maille horaire).',
+    evalName:'lcc_violation_recall_score',
+    critic:'Applique les Launch Commit Criteria en SQL : veto immédiat si vent sol calme mais jet-stream 200 hPa q90 > 48 m/s ("green ground, blown-up Max-Q").',
+    hitl:'Launch Weather Readiness Brief & ordre HOLD PROPELLANT LOAD soumis au Launch Director.',
+    quote:'Cape Canaveral LC-39A T0 demain 14h UTC : vent sol calme (q50: 6,2 m/s), mais Timestral prévoit un jet-stream 200 hPa de 43 m/s (q10: 34, q50: 43, q90: 54 m/s > limite Max-Q 48 m/s) ; NO-GO remplissage LOX/RP-1 à T-12h et glissement vers J+1 13h35 UTC (q90: 36 m/s).',
+    trap:'Utiliser historical-forecast-api (qui garantit 200/250/300 hPa), pas archive-api ERA5.',
+    curve:{ hist:[24,27,31,34,36,39], q50:[41,43,40,33], q10:[33,34,31,26], q90:[49,54,50,39], obs:[42,51,44,34], unit:'m/s 200hPa', threshold:48 }
+  },
+  {
+    id:'swell-lock', name:'SWELL-LOCK', wave:'frontier', score:94, subs:[24,24,19,13,14], feas:9.0, ingest:10,
+    pitch:'Exploiter le décalage physique de propagation de la houle entre bouées hauturières et côtières (12–36h) pour piloter navires offshore et couverture paramétrique Weather-Standby.',
+    source:'NOAA NDBC (120 bouées Atlantique/Pacifique, 45j temps réel .txt 10m–1h, zéro auth)',
+    url:'https://www.ndbc.noaa.gov/activestations.xml',
+    target:'WVHT (m), DPD (période dominante s), GST & PRES à +48h avec bouées amont en covariables',
+    backtest:'7 derniers jours held-out (coup de vent hivernal côte Est US) sur 50 bouées côtières',
+    miss:'Creusement dépressionnaire côtier local rapide (bombogenesis) sans houle amont préalable.',
+    evalName:'marine_safety_and_period_awareness',
+    critic:'Sanctionne à 0 tout feu vert CTV quand q90(WVHT) > 1,8 m OU houle longue DPD > 13 s (casse les passerelles même à 1,4 m).',
+    hitl:'Annulation rotation CTV (80 k€/j) + pré-notification paramétrique Weather-Standby (+180 k€) en sandbox.',
+    quote:'Annulez la rotation CTV Zone Nord (bouée 44013) demain 06h–22h : la bouée amont 44011 montre une houle longue de 14 s poussant WVHT à 2,1 m (q50) et 2,7 m au q90 — émettez la pré-notification Weather-Standby (+180 k€ protégés). Maintenez Zone Sud (q90: 1,4 m) uniquement de 07h à 13h.',
+    trap:'Nettoyer les marqueurs MM -> NULL dès l’ingestion NDBC et filtrer les bouées à > 90% de complétude.',
+    curve:{ hist:[0.9,1.0,1.2,1.35,1.55,1.75], q50:[1.9,2.1,2.0,1.6], q10:[1.45,1.6,1.5,1.2], q90:[2.4,2.7,2.55,2.05], obs:[2.0,2.5,2.85,1.7], unit:'m WVHT', threshold:1.8 }
+  },
+  {
+    id:'thermo-herd', name:'THERMO-HERD', wave:'farming', score:93, subs:[23,23,19,15,13], feas:9.5, ingest:5,
+    pitch:'Prédire l’indice THI et le seuil légal 30 °C (CE 1/2005) sur 200 bassins d’élevage européens (2,2M lignes en 5 min) pour décaler les convois et activer brumisation.',
+    source:'Open-Meteo Archive & Forecast batch POST (200 bassins NUTS-3 × 15 mois = 2,2M lignes)',
+    url:'https://archive-api.open-meteo.com/v1/archive',
+    target:'thi_index horaire (NRC SQL) & déficit de récupération nocturne (THI >= 68) à H+72',
+    backtest:'Canicules d’août 2023 & août 2025 (France / Vallée du Pô), 10 jours held-out',
+    miss:'Nuit pré-frontale lourde à 26 °C / 92% RH où T < 30 °C mais THI nocturne crève q90.',
+    evalName:'welfare_compliance_eval',
+    critic:'Sanctionne à 0 tout transport autorisé 13h–18h avec T_q90 > 30 °C (Arrêté Canicule / CE 1/2005) ou sans ventilation forcée si nuit sans récupération.',
+    hitl:'Décalage convois abattoir (02h–06h30) & ration électrolytes soumis à validation humaine.',
+    quote:'Bassin Vendée–Deux-Sèvres (420k volailles, 85k bovins) : pic THI demain 16h à 81,4 (q50) [q10: 77,2 — q90: 85,1], min nocturne 71,8 et T_max q90 = 33,6 °C (interdiction 13h–18h). Basculez les 14 convois sur 02h00–06h30, activez brumisation 09h et ration électrolytes 48h (~94 k€ sauvés).',
+    trap:'Faire prévoir directement l’indice composite THI + heures sans récupération nocturne sur les 200 bassins en parallèle.',
+    curve:{ hist:[68,72,75,71,74,77], q50:[79.2,81.4,78.5,74.0], q10:[75.5,77.2,74.2,70.5], q90:[82.8,85.1,82.4,78.0], obs:[80.1,83.5,84.0,75.2], unit:'THI', threshold:78 }
+  },
+  {
+    id:'lasercom-switch', name:'LASERCOM-SWITCH', wave:'space', score:93, subs:[23,23,19,14,14], feas:9.5, ingest:4,
+    pitch:'Prévoir cirrus (cloud_cover_high) et turbulence sur 30 stations LaserCom (ESA/JPL) pour router downlinks 100 Gbps et basculer Optique → SAR.',
+    source:'Open-Meteo Historical Forecast (50 sites / 500k+ lignes) + CelesTrak EO Satellites JSON',
+    url:'https://celestrak.org/NORAD/elements/gp.php?GROUP=resource&FORMAT=JSON',
+    target:'cloud_cover_high (cirrus 1550 nm) & wind_speed_200hPa à H+48 sur 30 stations + 20 cibles EO',
+    backtest:'14 jours held-out réseau optique Europe + Pacifique (100+ passages orbitaux)',
+    miss:'Stratus côtiers matinaux bimodaux (0% ou 100%) où la largeur q90 - q10 devient décisive.',
+    evalName:'link_availability_vs_wasted_pass_score',
+    critic:'Croise fenêtre orbitale CelesTrak et décorrélation site diversity ; bloque tout handover si cloud_cover_high_q90 > 25%.',
+    hitl:'Optical Ground Station Handover Schedule + RE-TASK OPTICAL → SAR-X soumis à Mission Control.',
+    quote:'Passage EO 04h15 UTC (180 Go) : Tenerife OGS prévu à cloud_cover_high 42% (q10: 15%, q50: 42%, q90: 78%, risque coupure > 65%) ; re-routez le downlink 100 Gbps vers Calar Alto (q90: 12%, wind_200hPa q90: 21 m/s) et basculez la cible agricole en SAR.',
+    trap:'Ne jamais oublier cloud_cover_high : 30% de cirrus fins suffit à dégrader un lien laser 1550 nm.',
+    curve:{ hist:[10,14,18,22,28,34], q50:[39,42,35,24], q10:[16,15,12,8], q90:[66,78,62,42], obs:[44,86,32,20], unit:'% cirrus', threshold:30 }
+  },
+  {
+    id:'orbit-drag', name:'ORBIT-DRAG ZERO', wave:'space', score:92, subs:[23,23,18,15,13], feas:8.5, ingest:5,
+    pitch:'Prévoir l’emballement de traînée thermosphérique LEO (200–550 km) pour prescrire reboosts delta-v et mode edge-on avant perte de satellites.',
+    source:'CelesTrak SW-All.csv (1957–2026) + SATCAT (60k objets) + GP Active (10k satellites BSTAR)',
+    url:'https://celestrak.org/SpaceData/SW-All.csv',
+    target:'Ap_avg & taux de rentrées LEO par coquille à J+14 + projection delta-v par BSTAR en SQL',
+    backtest:'Février 2022 held-out : perte historique de 38 Starlink à 210 km lors d’un orage G1/G2',
+    miss:'CME rapide en 48h non visible dans F10.7 sur 81 jours — perce q50 mais sécurisée par la borne q90.',
+    evalName:'orbit_survival_asymmetry_score',
+    critic:'Pénalise 10× un faux négatif sur une coquille < 320 km en déploiement vs un coût ergols minimal.',
+    hitl:'Plan CCSDS OEM/OPM + Hold Deployment / Orbit Raise soumis au Flight Dynamics Officer.',
+    quote:'Coquille 280–340 km sur 72h : Timestral prévoit une hausse de traînée de +38% (q10: +18%, q50: +38%, q90: +82%) ; passez les 14 satellites en mode edge-on, programmez un rehaussement +12 km (0,65 m/s) sur les 6 unités BSTAR > 4e-4 et reportez l’insertion basse de 48h.',
+    trap:'Faire 1 seul téléchargement initial de CelesTrak GP (rate-limit strict 1 req/2h) puis tout servir depuis ClickHouse.',
+    curve:{ hist:[10,12,15,18,24,29], q50:[34,38,31,24], q10:[18,18,14,11], q90:[64,82,60,42], obs:[40,91,52,28], unit:'% drag', threshold:40 }
+  },
+  {
+    id:'oxy-tide', name:'OXY-TIDE', wave:'farming', score:91, subs:[23,23,18,14,13], feas:8.5, ingest:8,
+    pitch:'Prédire à H+72 les chutes mortelles d’oxygène dissous (< 2 mg/L) sur 150 bouées estuariennes USGS pour sauver fermes marines et parcs à huîtres.',
+    source:'USGS NWIS Instantaneous Values (siteType=ES, 150 bouées O₂/T°/Salinité) + Open-Meteo Marine',
+    url:'https://waterservices.usgs.gov/nwis/iv/?format=json&siteType=ES&stateCd=md,va,fl,la,wa&parameterCd=00300,00010,00095',
+    target:'dissolved_oxygen_mg_l horaire à H+72 + water_temp, conductance, vent 10m, irradiance, pluie',
+    backtest:'Août 2025 (pic estival d’hypoxie, 15 jours held-out) vs persistance 24h',
+    miss:'Upwelling / seiche interne après orage convectif nocturne chutant à 1,4 mg/L durant 4h sous q10.',
+    evalName:'aquaculture_asymmetric_utility',
+    critic:'Vérifie la loi de Henry en SQL et rejette immédiatement les alertes issues d’une sonde figée (stddevPop = 0 sur 6h).',
+    hitl:'Récolte anticipée d’urgence (35% poches) & déplacement cages soumis au Directeur de Ferme.',
+    quote:'Station Chesapeake–Choptank (01491000) : O₂ prévu à 04h00 demain à 2,4 mg/L (q50), q10 critique à 1,5 mg/L, q90 à 3,2 mg/L. Activez les aérateurs dès 21h00 (1 800 € vs 420 000 € de biomasse) et soumettez à validation une récolte anticipée de 35% des poches Est.',
+    trap:'Filtrer les stations USGS propres (value > 0, exclure sentinelles -999999) dès l’ingestion.',
+    curve:{ hist:[5.2,4.8,4.3,3.8,3.4,3.0], q50:[2.7,2.4,2.6,3.1], q10:[1.9,1.5,1.7,2.2], q90:[3.5,3.2,3.4,3.9], obs:[2.5,1.3,2.3,3.0], unit:'mg/L O₂', threshold:2.0 }
+  },
+  {
+    id:'spore-intercept', name:'SPORE-INTERCEPT', wave:'farming', score:91, subs:[22,24,19,13,13], feas:9.0, ingest:3,
+    pitch:'Prédire heure par heure à H+72 l’explosion du Mildiou sur 100 vignobles et prescrire le créneau légal sec (divisant par 3 les fongicides).',
+    source:'Open-Meteo ERA5 (Bordeaux juin 2023) + AROME 1,5 km + NASA POWER Agroclimatology',
+    url:'https://power.larc.nasa.gov/api/temporal/hourly/point',
+    target:'Indice Pression Mildiou (Règle 3-10 + humectation SQL) + pluie & RH à H+72',
+    backtest:'Année noire Mildiou Juin 2023 à Bordeaux (10–13 juin 2023 held-out)',
+    miss:'Orages convectifs d’été hyper-localisés (q50 = 0 mm, signal uniquement dans q90).',
+    evalName:'phyto_compliance_and_washoff_score',
+    critic:'VETO légal et physique si vent > 19 km/h (ZNT illégal), pluie q90 < 6h (lessivage) ou cumul cuivre UE > 4 kg/ha/an.',
+    hitl:'Ordonnance Registre Phytosanitaire soumise au Chef de Culture avant export tracteur.',
+    quote:'Saint-Émilion Merlot Nord (12,4 ha, cuivre 1,8/4,0 kg) : Indice Mildiou H+48 à 78/100 (q50), q10 = 54, q90 = 94 (orage q90 = 24 mm). VETO Critic 14h–18h (vent 26 km/h > ZNT). Appliquez 350 g/ha cuivre + biocontrôle demain 05h00–08h30 ; suspendez sur 18 ha Cabernet Sud (q90 = 42).',
+    trap:'Ancrer la cible composite sur la formule agronomique standard 3-10 et les vraies dates documentées de juin 2023.',
+    curve:{ hist:[24,31,38,46,55,64], q50:[71,78,74,62], q10:[50,54,48,40], q90:[88,94,91,78], obs:[74,92,81,60], unit:'idx /100', threshold:70 }
+  },
+  {
+    id:'bio-horizon', name:'BIO-HORIZON (SEWERSIGNAL)', wave:'frontier', score:91, subs:[23,23,18,14,13], feas:9.0, ingest:5,
+    pitch:'Lire la charge virale des eaux usées de 1 500+ villes (Grippe A, RSV, COVID) pour anticiper la saturation hospitalière 10–14 jours avant les urgences.',
+    source:'CDC NWSS Socrata CSV (1 500+ stations, 3 pathogènes) + bonus SUM’Eau France',
+    url:'https://data.cdc.gov/resource/j9g8-acpt.csv',
+    target:'Concentration PCR pondérée par population (Grippe A, RSV, SARS-CoV-2) à S+2/S+4',
+    backtest:'Vague hivernale précédente held-out sur 500 bassins > 100k habitants',
+    miss:'Fortes pluies diluant les réseaux unitaires et bruit PCR massif sur petites stations < 20k hab.',
+    evalName:'surge_triage_clinical_validity',
+    critic:'Distingue RSV (pédiatrie) vs Grippe A (antiviraux/réa) et rejette toute alerte si couverture capteurs < 30%.',
+    hitl:'Plan Blanc Niveau 1 & bon de commande pharmacie centrale en validation Direction Médicale.',
+    quote:'Bassin Métro Nord (82% pop.) : co-accélération RSV (+58% q50, +94% q90 à J+14) et Grippe A. Commandez dès aujourd’hui les antiviraux pour couvrir le q90 et préparez 18 lits pédiatriques (q50), sans déprogrammer la chirurgie élective avant mardi.',
+    trap:'Agréger impérativement en pas hebdomadaire régulier (toStartOfWeek) dans ClickHouse SQL.',
+    curve:{ hist:[100,115,128,142,164,188], q50:[218,252,290,270], q10:[185,205,220,200], q90:[260,315,365,340], obs:[225,270,210,285], unit:'idx viral', threshold:220 }
+  },
+  {
+    id:'negaprice', name:'NEGAPRICE-COMPUTE', wave:'frontier', score:91, subs:[22,23,19,14,13], feas:8.5, ingest:8,
+    pitch:'Prédire à H+48 les cascades de prix électriques négatifs sur 15 pays EU pour migrer des runs d’entraînement GPU IA et charger des batteries BESS.',
+    source:'Fraunhofer ISE Energy-Charts API (15 zones EU) + Open-Meteo irradiation & vent 100m',
+    url:'https://api.energy-charts.info/v2/price?bzn=DE-LU',
+    target:'price_eur_mwh horaire H+48 sur 15 pays EU + soleil, vent 100m, week-end/fériés',
+    backtest:'Week-ends mai–juin 2025 (records historiques prix négatifs jusqu’à -130 €/MWh)',
+    miss:'Plongeon extrême (< -80 €/MWh) lié à une contrainte d’interconnexion transfrontalière hors météo.',
+    evalName:'net_arbitrage_pnl_eval',
+    critic:'Vérifie coût checkpoint/egress vs scénario haut q90 et interdit les bascules whipsaw perdantes.',
+    hitl:'Manifeste Slurm/K8s GPU Job Shift + BESS Charge Schedule en validation FinOps.',
+    quote:'Demain 11h–16h CET : DE-LU prévu à -34 €/MWh (q10: -68, q50: -34, q90: -6 €/MWh) vs +48 €/MWh en IT-North ; checkpointez à 10h45 les 3 runs IA (12 MW) vers Francfort et chargez 40 MWh BESS (gain net 5 400 € même en q90).',
+    trap:'Tirer 1 an entier en 1 seule requête GET par zone (15 requêtes max) pour respecter le rate-limit.',
+    curve:{ hist:[48,32,14,2,-12,-24], q50:[-34,-38,-22,12], q10:[-68,-74,-48,-8], q90:[-6,-10,6,34], obs:[-42,-88,-28,15], unit:'€/MWh', threshold:0 }
+  },
+  {
+    id:'reef-therm', name:'REEF-THERM', wave:'frontier', score:91, subs:[23,23,18,13,14], feas:9.0, ingest:5,
+    pitch:'Prédire à J+14/+28 le stress thermique océanique (DHW 5 km) sur 40 bassins aquacoles et récifs pour déclencher récoltes anticipées et pompage froid.',
+    source:'NOAA CoastWatch ERDDAP Coral Reef Watch 5 km Daily (dhw_5km.csv, 40 sites mondiaux)',
+    url:'https://coastwatch.pfeg.noaa.gov/erddap/griddap/dhw_5km.html',
+    target:'CRW_DHW (°C-semaines) & CRW_SST à J+28 + CRW_HOTSPOT & CRW_SSTANOMALY',
+    backtest:'4e blanchissement mondial 2023–2024 (Floride Keys & Grande Barrière)',
+    miss:'Passage soudain d’un cyclone tropical mélangeant la colonne d’eau en 24h.',
+    evalName:'thermal_threshold_leadtime_eval',
+    critic:'Vérifie ΔDHW/7j et exige >= 7 jours de préavis avant DHW = 4 ou 8 (délai logistique récolte cages).',
+    hitl:'Marine Heatwave Action Brief & ordre de récolte anticipée soumis au Directeur de Ferme.',
+    quote:'Cages côtières Tasmanie / GBR Centre à J+14 : CRW_DHW prévu à 4,6 °C-semaines (q10: 3,4, q50: 4,6, q90: 6,2 > seuil 4,0) ; avancez de 10j la récolte des 120 t en cages < 8 m, activez le pompage profond à J+3 et suspendez le dragage.',
+    trap:'Valider que chaque coordonnée (lat, lon) tombe sur un pixel océanique (non-NaN) et sauter la ligne d’unités CSV.',
+    curve:{ hist:[1.2,1.6,2.1,2.6,3.1,3.5], q50:[4.0,4.6,5.2,5.6], q10:[3.2,3.4,3.8,4.0], q90:[4.9,6.2,7.1,7.8], obs:[4.1,4.8,3.9,3.5], unit:'°C-sem', threshold:4.0 }
+  },
+  {
+    id:'flashcat', name:'FLASHCAT / CRUE J+2', wave:'benchmark', score:91, subs:[24,22,18,14,13], feas:9.5, ingest:15,
+    pitch:'Prédire en multivarié amont→aval les hauteurs de rivières françaises à +24/+48h pour chiffrer l’exposition d’un portefeuille public et déclencher prévention.',
+    source:'Hub’Eau Hydrométrie (3 000 stations TR, 5–60 min) + API Géorisques (ICPE/TRI/GASPAR)',
+    url:'https://hubeau.eaufrance.fr/api/v2/hydrometrie/observations_tr',
+    target:'Hauteur H & débit Q en cascade amont→aval (+24/+48h, q10/q50/q90) + pluie',
+    backtest:'Crue historique récente held-out + scoring live 9h → 17h',
+    miss:'Orage stationnaire méditerranéen sur petit bassin non jaugé en amont.',
+    evalName:'flood_exposure_triage_score',
+    critic:'Distingue hauteur d’eau vs cote réelle de débordement et vérifie la cohérence amont→aval en SQL.',
+    hitl:'Alerte prévention sites exposés & gel temporaire zone inondable soumis à validation opérateur.',
+    quote:'Bassin aval Station X : Timestral prévoit +1,85 m à H+24 (q50), q10 = +1,45 m, q90 = +2,35 m (franchissement vigilance sur 37 sites publics) ; activez la cellule prévention dès q50 et pré-positionnez les protections anti-crue pour le scénario q90.',
+    trap:'L’API temps réel Hub’Eau ne garde que 30 jours glissants : snapshotter immédiatement + débits élaborés.',
+    curve:{ hist:[0.8,0.95,1.15,1.35,1.55,1.72], q50:[1.85,1.98,1.82,1.55], q10:[1.45,1.55,1.42,1.20], q90:[2.35,2.55,2.30,1.95], obs:[1.90,2.15,1.95,1.60], unit:'m H', threshold:1.9 }
+  },
+  {
+    id:'chokepoint', name:'CHOKEPOINT ZERO', wave:'frontier', score:90, subs:[22,23,18,14,13], feas:8.5, ingest:5,
+    pitch:'Anticiper à J+14 comment un choc sur l’un des 28 détroits vitaux (Suez, Bab el-Mandeb, Ormuz, Panama) congestionne les ports d’arrivée.',
+    source:'IMF PortWatch ArcGIS REST API (28 détroits + 2 000 ports + couche Disruptions GDACS)',
+    url:'https://services9.arcgis.com/weJ1QsnbMYJlCHdG/arcgis/rest/services/Daily_Chokepoints_Data/FeatureServer/0/query',
+    target:'n_container & capacity_container à J+14 conditionnés par transits amont laggés + GDACS',
+    backtest:'Crise Mer Rouge / Bab el-Mandeb (déc. 2023–fév. 2024) & Sécheresse Panama',
+    miss:'1ère attaque de missile exogène sort de q10 à J+1, mais la vague de report Cap/Tanger-Med est captée dès J+2.',
+    evalName:'reroute_economic_regret',
+    critic:'Empêche un détour coûteux par le Cap (+400 k$ carburant) déclenché sur une baisse saisonnière (Nouvel An chinois).',
+    hitl:'Ordre de reroutage flotte & réservation créneaux quai soumis au Directeur Supply Chain.',
+    quote:'Chute -48% à Bab el-Mandeb : vague de report prévue sur Tanger-Med à J+11 à 185k DWT/j (q10: 152k, q50: 185k, q90: 238k, +41% capacité quai). Pré-réservez 3 créneaux pour q90, basculez 2 navires pharma/frais sur Algésiras et maintenez les secs sur route standard.',
+    trap:'Filtrer en SQL ArcGIS sur les 28 détroits + top 120 ports stratégiques dès l’extraction.',
+    curve:{ hist:[135,140,142,148,155,164], q50:[174,185,180,168], q10:[148,152,146,140], q90:[210,238,224,200], obs:[168,215,192,174], unit:'k DWT/j', threshold:170 }
+  },
+  {
+    id:'iono-lock', name:'IONO-LOCK', wave:'space', score:89, subs:[22,23,18,13,13], feas:8.5, ingest:8,
+    pitch:'Prédire à H+24 la scintillation ionosphérique (Hp30 / TEC / X-ray) faisant décrocher le GPS-RTK des tracteurs autonomes et drones BVLOS.',
+    source:'GFZ Potsdam Hp30 (30-min) + NOAA SWPC GOES X-ray + GloTEC (5 184 cellules 10-min)',
+    url:'https://www-app3.gfz-potsdam.de/kp_index/Hp30_ap30_complete_series.txt',
+    target:'Hp30 (30-min) & dérive RTK estimée (cm) à H+24 + heure solaire locale, latitude géomagnétique',
+    backtest:'Orages ionosphériques d’octobre 2024 (classes X7–X9) held-out',
+    miss:'Éruptions impulsives classe X (8 min transit lumière) imprévisibles avant déclenchement ; relaxation 6–18h bien captée.',
+    evalName:'gnss_safety_margin_eval',
+    critic:'Interdit semis RTK ou vol BVLOS si q90(erreur_RTK) > 15 cm au pic d’ionisation diurne (11h–16h solaire).',
+    hitl:'NOTAM-style GNSS Advisory & bascule flotte RTK → INS/caméra en validation superviseur.',
+    quote:'13h–19h UTC sur latitudes > 45°N : Hp30 prévu à 5,3 (q10: 3,7, q50: 5,3, q90: 7,0 → dérive RTK jusqu’à 65 cm en q90) ; basculez 42 tracteurs autonomes en guidage caméra/INS à 12h45 UTC et suspendez 3 inspections drones BVLOS.',
+    trap:'Appuyer le backtest long sur GFZ Hp30 multi-années (GOES xrays-7-day ne garde que 7 jours).',
+    curve:{ hist:[2.0,2.3,2.7,3.3,4.0,4.7], q50:[5.1,5.3,4.8,3.9], q10:[3.5,3.7,3.2,2.6], q90:[6.6,7.0,6.3,5.2], obs:[5.4,7.4,5.0,3.8], unit:'Hp30', threshold:5.0 }
+  },
+  {
+    id:'helios-l1', name:'HELIOS-L1', wave:'benchmark', score:89, subs:[22,22,18,14,13], feas:9.0, ingest:15,
+    pitch:'Transformer la sonde DSCOVR au point de Lagrange L1 en pilote de survie pour satellites LEO et transformateurs HT avant l’impact solaire.',
+    source:'NOAA SWPC DSCOVR L1 JSON live (Bt/Bz, vent solaire 1m) + CelesTrak TLE + NASA OMNI',
+    url:'https://services.swpc.noaa.gov/json/rtsw/rtsw_mag_1m.json',
+    target:'Kp, Dst & expansion thermosphérique à +1h/+6h à partir du flux L1 déjà mesuré',
+    backtest:'Tempête géomagnétique G5 historique de mai 2024 held-out',
+    miss:'Ne prédit pas le choc solaire avant L1 (physiquement imprévisible), uniquement l’impact Terre +1h/+6h.',
+    evalName:'space_weather_mitigation_eval',
+    critic:'Vérifie l’orientation sud prolongée de Bz (< -15 nT) avant d’ordonner un délestage HT coûteux.',
+    hitl:'Télécommandes edge-on / safe-mode satellites & alerte GIC réseau soumises à validation opérateur.',
+    quote:'Bz L1 plonge à -28 nT : Timestral prévoit Kp à 7,8 (q50), q10 = 6,6, q90 = 8,9 dans 3h ; basculez les satellites < 450 km en orientation edge-on, placez les charges optiques en safe-mode et pré-alertez les postes HT polaires.',
+    trap:'Toujours cadrer la prédiction sur l’impact Terre à partir du flux L1 déjà mesuré.',
+    curve:{ hist:[3.0,3.6,4.5,5.6,6.4,7.1], q50:[7.5,7.8,7.2,6.1], q10:[6.2,6.6,5.9,4.9], q90:[8.6,8.9,8.4,7.3], obs:[7.8,8.7,7.6,6.0], unit:'Kp', threshold:7.0 }
+  },
+  {
+    id:'bgp-shield', name:'BGP-SHIELD', wave:'frontier', score:87, subs:[21,23,18,13,12], feas:8.0, ingest:12,
+    pitch:'Croiser BGP, Active Ping /24 et Darknet Telescope (IODA) sur 120 ASNs pour anticiper les cascades de câbles sous-marins et préparer le failover BGP.',
+    source:'Georgia Tech IODA API v2 (bgp, ping-slash24, merit-nt 5 min + outages/events) + RIPEstat',
+    url:'https://api.ioda.inetintel.cc.gatech.edu/v2/',
+    target:'Bandes diurnes q10/q50/q90 à H+6 sur 3 vecteurs + trajectoire de dégradation/reprise',
+    backtest:'10 incidents réels extraits de /v2/outages/events (câbles sous-marins & pannes ISP)',
+    miss:'Coupure instantanée par ancre ou kill-switch imprévisible 1h avant ; valeur = détection < q10 sans fausse alarme nocturne.',
+    evalName:'multi_signal_corroboration',
+    critic:'Interdit tout basculement transit payant sur baisse mono-capteur (filtrage ICMP ou panne sonde).',
+    hitl:'Diff ExaBGP local-pref 150→80 en Sandbox Dry-Run exigeant approbation ingénieur NOC.',
+    quote:'Corridor Mer Rouge : les 3 capteurs divergent sous q10 (-34% ping, -19% BGP), projection -55% (q50) / -82% (q10) à H+4. Pré-allouez 40 Gbps via Marseille/Sicile et préparez local-pref 150→80 ; ignorez ASN-6762 (baisse darknet isolée).',
+    trap:'Throttler l’ingestion IODA (2s/req) pour éviter les 429 puis travailler 100% dans ClickHouse.',
+    curve:{ hist:[99,98,96,91,82,74], q50:[61,48,54,68], q10:[38,18,28,44], q90:[79,72,76,86], obs:[58,24,49,66], unit:'% vis.', threshold:70 }
+  },
+  {
+    id:'whitewall', name:'WHITEWALL', wave:'frontier', score:84, subs:[21,22,17,12,12], feas:7.5, ingest:18,
+    pitch:'Exploiter les 180 stations alpines suisses SLF IMIS un 5 décembre pour prédire les plaques à vent à 48h et prescrire tirs GAZEX et fermetures de cols.',
+    source:'WSL/SLF IMIS Public API (180 stations 30 min, CC BY 4.0) + Open-Meteo Archive / EnviDat',
+    url:'https://measurement-api.slf.ch/public/api/imis/stations',
+    target:'ΔHS, vent de crête & surcharge éolienne (ΔHS × wind³) à +24/+48h',
+    backtest:'2 épisodes tempétueux majeurs d’un hiver précédent sur 80 stations > 2 000 m',
+    miss:'Couche fragile enfouie (givre ancien) invisible par les seuls capteurs météo de surface.',
+    evalName:'avalanche_wind_loading_check',
+    critic:'Rejette toute ouverture si un capteur de crête est givré/plat depuis > 6h ou si le transport éolien est ignoré.',
+    hitl:'Ordre PIDA/GAZEX & arrêté de fermeture de col en file d’approbation Nivologue.',
+    quote:'Couloirs Est > 2 400 m (Valais) : Timestral prévoit +28 cm (q50), q10 = +16 cm, q90 = +44 cm avec vent NW 58 km/h ; programmez un tir GAZEX à 05h30 et fermez le col jusqu’à 09h. Gardez le secteur < 1 900 m ouvert (q90: +11 cm).',
+    trap:'L’API live SLF ne garde que quelques jours : coupler dès le début avec Open-Meteo Archive pour le backtest.',
+    curve:{ hist:[4,8,12,16,20,24], q50:[26,28,25,20], q10:[15,16,14,11], q90:[38,44,39,31], obs:[29,46,31,21], unit:'cm ΔHS', threshold:30 }
+  },
+  {
+    id:'plasma-shield', name:'PLASMA SHIELD', wave:'benchmark', score:82, subs:[20,21,17,12,12], feas:6.0, ingest:60,
+    pitch:'Prédire la disruption d’un plasma à 100M °C dans un tokamak 100 ms avant qu’il ne fonde la paroi et déclencher l’injection massive de gaz noble.',
+    source:'FAIR-MAST S3 public (s3://mast/ Zarr + métadonnées Parquet — UKAEA)',
+    url:'https://s3.echo.stfc.ac.uk',
+    target:'Effondrement courant plasma Ip & puissance rayonnée à +50–200 ms',
+    backtest:'Tirs disruptifs historiques MAST rejoués au ralenti',
+    miss:'Crashs secs en 10 ms non captés en zero-shot + forte friction de réalignement Zarr multi-fréquences.',
+    evalName:'tokamak_mitigation_tradeoff_eval',
+    critic:'Arbitre coût d’arrêt d’urgence vs risque de fonte paroi tungstène.',
+    hitl:'Ordre de tir MGI en salle de contrôle sandbox.',
+    quote:'Tir #30421 à t-80 ms : effondrement Ip prévu dans la bande q10–q90 ; armez la séquence MGI gaz noble en salle de contrôle.',
+    trap:'Trop risqué en 4h restantes (parsing Zarr S3 peut manger 1h30–2h).',
+    curve:{ hist:[720,715,710,702,690,665], q50:[620,540,420,260], q10:[540,390,210,80], q90:[675,640,580,460], obs:[610,480,140,40], unit:'kA Ip', threshold:500 }
+  }
+];
+
+const PLANS = {
+  general: [
+    ['11h30 – 11h50','Télécharger Timestral (837 Mo) + créer ClickHouse Cloud + tables (raw, forecasts, agent_runs, sandbox_actions).','Setup Langfuse Cloud + clé Mistral Large 4 + squelette Python @observe avec propagation langfuse_trace_id.'],
+    ['11h50 – 12h15','Ingestion async (100+ séries zéro-auth) + agrégations SQL + baseline analytique en SQL (Omori-Utsu / Persistance).','Implémenter Data, Forecast, Critic, Drafter + schémas JSON structurés imposant q10/q50/q90.'],
+    ['12h15 – 12h30','1er appel Timestral depuis ClickHouse SQL + persistance forecasts (quantiles, horizon, run_id).','⚠️ INSCRIPTION OFFICIELLE ÉQUIPE AVANT 12h30 (fermeture stricte) + déjeuner express.'],
+    ['12h30 – 13h30','Backtest held-out complet vs Baseline (MAE, Pinball q90, coverage) + documenter 1 honest miss en base.','Brancher les 4 agents sur ClickHouse + coder le Critic SQL (check backtest + veto physique/légal).'],
+    ['13h30 – 14h20','Requête SQL vedette live + vues matérialisées de calibration backtest.','Implémenter l’eval scorée Langfuse (incluant un cas piège "green infra, wrong decision") + workflow HITL Sandbox.'],
+    ['14h20 – 15h00','Intégration end-to-end (5 scénarios réels → ClickHouse + Langfuse coût/latence/eval).','UI claire et lisible : courbe q10/q50/q90, tableau backtest, prescription, bouton Approve, lien direct Langfuse.'],
+    ['15h00 – 15h30','CODE FREEZE 15h15 · Répétition chronométrée 5-Beat Demo (3m45) + vérif zéro secret + README.md.','Enregistrer la courte vidéo de démo (livrable obligatoire) avec les vraies traces Langfuse.'],
+    ['15h30 – 16h00','Push final GitHub + vérif accès lien Langfuse + soumission formulaire avant 15h50.','Préparer 3 réponses béton aux questions jury (baseline battue, honest miss, Critic anti-rubber-stamping).']
+  ],
+  clickpy: [
+    ['11h30 – 11h45','Télécharger Timestral (837 Mo) + 1 requête SQL sur sql-clickhouse.clickhouse.com matérialisant 300 packages × versions dans ClickHouse Cloud (2 min !).','Setup Langfuse Cloud + API Mistral Large 4 + client OSV.dev (batch CVE PyPI).'],
+    ['11h45 – 12h15','Joindre github.github_events + OSV.dev en SQL ClickHouse + baseline décroissance exponentielle SQL.','Coder Data, Forecast, Critic (anti-faux-positif GitHub & breaking change) et Drafter (Artifactory DRY_RUN + PR).'],
+    ['12h15 – 12h30','1er appel Timestral depuis ClickHouse SQL sur 20 CVE historiques + persistance forecasts.','⚠️ INSCRIPTION OFFICIELLE ÉQUIPE AVANT 12h30 + déjeuner express.'],
+    ['12h30 – 13h30','Backtest held-out sur 30 CVE PyPI réelles (T_cve + 3j → +17j) + documenter le miss Docker/HN.','Brancher les agents + coder l’eval Langfuse cve_quarantine_precision (scénario breaking change + slopsquatting).'],
+    ['13h30 – 14h30','Ajouter la vue live slopsquatting (ci=true > 85%, 0 repo GitHub, > q90) dans ClickHouse.','Workflow HITL CISO (Approve Quarantine / Prewarm Mirror) + panneau traces Langfuse live.'],
+    ['14h30 – 15h15','Intégration end-to-end 3 cas live (CVE lente, breakout légitime, slopsquatting) → ClickHouse & Langfuse.','Polissage minimal & vérification des chiffres affichés à l’écran (0 hallucination).'],
+    ['15h15 – 16h00','CODE FREEZE 15h15 · Vidéo de démo + push GitHub + soumission avant 15h50.','Répétition du pitch 5-Beat (3m45) et ouverture des onglets Langfuse / ClickHouse.']
+  ]
+};
+
+let state = { wave:'all', sort:'score', selectedId:'nappe-zero', activeAgent:0, plan:'general', slideIdx:0 };
+
+const $ = s => document.querySelector(s);
+
+function highlightQuantiles(text){
+  return text.replace(/(q10|q50|q90)/gi, m => `<span class="qtag ${m.toLowerCase()==='q90'||m.toLowerCase()==='q10'?'hot':''}">${m}</span>`);
+}
+
+function renderPodium(){
+  const picks = [
+    { id:'nappe-zero', badge:'🏆 #1 Global · Farming', note:'Vrais capteurs FR + loi VigiEau' },
+    { id:'omori-pulse', badge:'🏆 #1 Science · SQL', note:'Bat Omori-Utsu en SQL sur USGS' },
+    { id:'patchlag', badge:'🛡️ #1 Zéro Risque', note:'3,7T rows ClickPy · < 2 min' },
+    { id:'scrub-guard', badge:'🚀 #1 Vague Spatiale', note:'Jet-stream 200 hPa · < 3 min' }
+  ];
+  $('#podium').innerHTML = picks.map(p => {
+    const d = IDEAS.find(x => x.id === p.id);
+    return `<div class="podium-card" data-select="${d.id}">
+      <div class="row-between"><span class="chip ${WAVES[d.wave].cls}">${p.badge}</span><span class="chip tnum">${d.ingest} min</span></div>
+      <div class="score-big tnum">${d.score}<small>/100</small></div>
+      <h3>${d.name}</h3>
+      <p class="sub">${p.note}</p>
+    </div>`;
+  }).join('');
+  document.querySelectorAll('[data-select]').forEach(el => {
+    el.addEventListener('click', () => {
+      state.selectedId = el.dataset.select;
+      renderAll();
+      $('#explorer').scrollIntoView({ behavior:'smooth' });
+    });
+  });
+}
+
+function renderAgentChain(){
+  $('#agentChain').innerHTML = AGENTS.map((a, i) => `
+    <div class="link ${i===state.activeAgent?'active':''}" data-agent="${i}">
+      <span class="step-k">${a.k}</span>
+      <b>${a.name}</b>
+      <p>${a.short}</p>
+    </div>`).join('');
+  const cur = AGENTS[state.activeAgent];
+  $('#agentDetail').innerHTML = `<p><b>${cur.name} (${cur.k}) :</b> ${cur.detail}</p><span class="chip frontier">Clique un maillon</span>`;
+  document.querySelectorAll('[data-agent]').forEach(el => {
+    el.addEventListener('click', () => { state.activeAgent = +el.dataset.agent; renderAgentChain(); });
+  });
+}
+
+function renderRubric(){
+  $('#rubricBars').innerHTML = RUBRIC.map(r => `
+    <div class="rubric-row">
+      <div><b style="font-size:14.5px">${r.key}</b><div style="font-size:12.5px;color:var(--ink2)">${r.desc}</div></div>
+      <div class="rubric-track"><div class="rubric-fill" style="width:${r.pts*4}%;background:${r.color}"></div></div>
+      <b class="tnum" style="text-align:right;font-size:16px">${r.pts} pts</b>
+    </div>`).join('');
+}
+
+function renderFilters(){
+  const filters = [
+    { k:'all', label:`Toutes (${IDEAS.length})` },
+    { k:'farming', label:`🌾 Farming (${IDEAS.filter(x=>x.wave==='farming').length})` },
+    { k:'space', label:`🚀 Vague Spatiale (${IDEAS.filter(x=>x.wave==='space').length})` },
+    { k:'frontier', label:`⚡ Frontières (${IDEAS.filter(x=>x.wave==='frontier').length})` },
+    { k:'benchmark', label:`🛡️ Benchmarks (${IDEAS.filter(x=>x.wave==='benchmark').length})` },
+    { k:'top93', label:'Score ≥ 93' },
+    { k:'fast', label:'Ingestion ≤ 5 min' }
+  ];
+  $('#waveFilters').innerHTML = filters.map(f => `<button type="button" data-wave="${f.k}" aria-pressed="${state.wave===f.k}">${f.label}</button>`).join('');
+  document.querySelectorAll('[data-wave]').forEach(btn => {
+    btn.addEventListener('click', () => { state.wave = btn.dataset.wave; renderMatrixAndList(); });
+  });
+}
+
+function getFiltered(){
+  let arr = IDEAS.slice();
+  if(state.wave==='farming'||state.wave==='space'||state.wave==='frontier'||state.wave==='benchmark'){
+    arr = arr.filter(x => x.wave === state.wave);
+  } else if(state.wave==='top93'){
+    arr = arr.filter(x => x.score >= 93);
+  } else if(state.wave==='fast'){
+    arr = arr.filter(x => x.ingest <= 5);
+  }
+  arr.sort((a,b) => {
+    if(state.sort==='feas') return b.feas - a.feas || b.score - a.score;
+    if(state.sort==='ingest') return a.ingest - b.ingest || b.score - a.score;
+    return b.score - a.score || b.feas - a.feas;
+  });
+  return arr;
+}
+
+function renderMatrixAndList(){
+  const rows = getFiltered();
+  $('#countLabel').textContent = `${rows.length} idée${rows.length>1?'s':''} affichée${rows.length>1?'s':''}`;
+  const colors = ['#1f4fd8','#f47230','#00b894','#6d28d9','#15803d'];
+  $('#matrixBody').innerHTML = rows.map((d, idx) => `
+    <tr data-pick="${d.id}" class="${d.id===state.selectedId?'selected':''}">
+      <td class="tnum" style="color:var(--ink3);font-weight:600">${idx+1}</td>
+      <td><b>${d.name}</b><div style="font-size:12.5px;color:var(--ink2);max-width:34ch">${d.pitch}</div></td>
+      <td><span class="chip ${WAVES[d.wave].cls}">${WAVES[d.wave].label}</span></td>
+      <td style="font-size:13px;color:var(--ink2);max-width:28ch">${d.source}</td>
+      <td class="num tnum">${d.ingest} min</td>
+      <td class="num tnum"><b>${d.feas.toFixed(1)}</b>/10</td>
+      <td>
+        <div class="stackbar" title="Forecast ${d.subs[0]}/25 · Agents ${d.subs[1]}/25 · Eval ${d.subs[2]}/20 · CH ${d.subs[3]}/15 · Impact ${d.subs[4]}/15">
+          ${d.subs.map((v,i)=>`<i style="width:${v}%;background:${colors[i]}"></i>`).join('')}
+        </div>
+      </td>
+      <td class="num tnum"><b style="font-size:16px;color:var(--ink)">${d.score}</b><span style="color:var(--ink3)">/100</span></td>
+    </tr>`).join('');
+
+  $('#ideaList').innerHTML = rows.map(d => `
+    <button type="button" class="idea-item ${d.id===state.selectedId?'active':''}" data-pick-list="${d.id}">
+      <div class="top">
+        <b>${d.name}</b>
+        <span class="chip ${WAVES[d.wave].cls} tnum">${d.score}/100</span>
+      </div>
+      <div style="display:flex;gap:6px;flex-wrap:wrap">
+        <span class="chip tnum">${d.ingest} min</span>
+        <span class="chip tnum">${d.feas.toFixed(1)}/10</span>
+      </div>
+      <p>${d.pitch}</p>
+    </button>`).join('');
+
+  document.querySelectorAll('[data-pick]').forEach(tr => {
+    tr.addEventListener('click', () => {
+      state.selectedId = tr.dataset.pick;
+      renderMatrixAndList();
+      renderBlueprint();
+      $('#explorer').scrollIntoView({ behavior:'smooth' });
+    });
+  });
+  document.querySelectorAll('[data-pick-list]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      state.selectedId = btn.dataset.pickList;
+      renderMatrixAndList();
+      renderBlueprint();
+    });
+  });
+}
+
+function buildFanChartSVG(d){
+  const c = d.curve;
+  const W = 580, H = 190, padL = 44, padR = 16, padT = 18, padB = 28;
+  const allVals = [...c.hist, ...c.q10, ...c.q50, ...c.q90, ...c.obs, c.threshold];
+  const minV = Math.min(...allVals), maxV = Math.max(...allVals);
+  const span = (maxV - minV) || 1;
+  const nTotal = c.hist.length + c.q50.length;
+  const x = i => padL + (i / (nTotal - 1)) * (W - padL - padR);
+  const y = v => padT + (1 - (v - minV) / span) * (H - padT - padB);
+  const splitIdx = c.hist.length - 1;
+
+  const histPts = c.hist.map((v,i)=>`${x(i).toFixed(1)},${y(v).toFixed(1)}`).join(' ');
+  const q50Pts = [[splitIdx, c.hist[splitIdx]], ...c.q50.map((v,i)=>[splitIdx+1+i, v])]
+    .map(([i,v])=>`${x(i).toFixed(1)},${y(v).toFixed(1)}`).join(' ');
+  const obsPts = [[splitIdx, c.hist[splitIdx]], ...c.obs.map((v,i)=>[splitIdx+1+i, v])]
+    .map(([i,v])=>`${x(i).toFixed(1)},${y(v).toFixed(1)}`).join(' ');
+
+  const upper = [[splitIdx, c.hist[splitIdx]], ...c.q90.map((v,i)=>[splitIdx+1+i, v])];
+  const lower = [[splitIdx, c.hist[splitIdx]], ...c.q10.map((v,i)=>[splitIdx+1+i, v])].reverse();
+  const poly = [...upper, ...lower].map(([i,v])=>`${x(i).toFixed(1)},${y(v).toFixed(1)}`).join(' ');
+
+  const ty = y(c.threshold);
+  const missIdx = splitIdx + 2;
+  const mx = x(missIdx), my = y(c.obs[1]);
+
+  return `<svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto;background:var(--panel-2);border-radius:18px">
+    <line x1="${padL}" y1="${ty.toFixed(1)}" x2="${W-padR}" y2="${ty.toFixed(1)}" stroke="#f47230" stroke-width="1.5" stroke-dasharray="5 4"/>
+    <text x="${W-padR-2}" y="${(ty-5).toFixed(1)}" text-anchor="end" fill="#b8430b" font-size="11" font-weight="600">Seuil critique (${c.threshold} ${c.unit})</text>
+    <line x1="${x(splitIdx).toFixed(1)}" y1="${padT}" x2="${x(splitIdx).toFixed(1)}" y2="${H-padB}" stroke="#94a3b8" stroke-width="1.2" stroke-dasharray="3 3"/>
+    <text x="${(x(splitIdx)+5).toFixed(1)}" y="${padT+11}" fill="#4f5d7c" font-size="11" font-weight="600">Cutoff held-out → Timestral</text>
+    <polygon points="${poly}" fill="rgba(31,79,216,0.16)"/>
+    <polyline points="${histPts}" fill="none" stroke="#12203f" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+    <polyline points="${q50Pts}" fill="none" stroke="#1f4fd8" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+    <polyline points="${obsPts}" fill="none" stroke="#00b894" stroke-width="2" stroke-dasharray="4 3"/>
+    <circle cx="${mx.toFixed(1)}" cy="${my.toFixed(1)}" r="4.5" fill="#f47230" stroke="#fff" stroke-width="1.5"/>
+    <text x="${padL}" y="${H-8}" fill="#4f5d7c" font-size="11">Historique ClickHouse</text>
+    <text x="${W-padR}" y="${H-8}" text-anchor="end" fill="#4f5d7c" font-size="11">■ Bande q10–q90 · — q50 · -- Observé held-out · ● Point critique / miss</text>
+  </svg>`;
+}
+
+function renderBlueprint(){
+  const d = IDEAS.find(x => x.id === state.selectedId) || IDEAS[0];
+  const labels = ['Forecast/Backtest (25)','Multi-Agent/HITL (25)','Langfuse Eval (20)','ClickHouse (15)','Impact (15)'];
+  const maxes = [25,25,20,15,15];
+  const cols = ['#1f4fd8','#f47230','#00b894','#6d28d9','#15803d'];
+
+  $('#blueprint').innerHTML = `
+    <div class="row-between" style="border-bottom:1px solid var(--line);padding-bottom:18px">
+      <div style="display:grid;gap:8px">
+        <div style="display:flex;gap:8px;flex-wrap:wrap">
+          <span class="chip ${WAVES[d.wave].cls}">${WAVES[d.wave].label}</span>
+          <span class="chip good">Zéro-Auth Vérifié</span>
+          <span class="chip tnum">Ingestion ~${d.ingest} min</span>
+          <span class="chip tnum">Faisabilité 4h : ${d.feas.toFixed(1)}/10</span>
+        </div>
+        <h2>${d.name}</h2>
+        <p class="sub" style="font-size:16px">${d.pitch}</p>
+      </div>
+      <div style="text-align:right">
+        <div class="tnum" style="font-size:42px;font-weight:800;line-height:1;color:var(--brand)">${d.score}<span style="font-size:18px;color:var(--ink3)">/100</span></div>
+        <div style="font-size:13px;color:var(--ink2);font-weight:600">Score Jury Estimé</div>
+      </div>
+    </div>
+
+    <div class="grid g2" style="align-items:start">
+      <div style="display:grid;gap:12px">
+        <h3 style="font-size:16px">Aperçu Schématique · Bande Timestral (q10 / q50 / q90) &amp; Held-Out</h3>
+        ${buildFanChartSVG(d)}
+      </div>
+      <div style="display:grid;gap:10px">
+        <h3 style="font-size:16px">Décomposition sur la grille 100 pts</h3>
+        ${d.subs.map((v,i)=>`
+          <div style="display:grid;grid-template-columns:165px 1fr 48px;gap:10px;align-items:center;font-size:13.5px">
+            <span style="color:var(--ink2);font-weight:580">${labels[i]}</span>
+            <div class="rubric-track" style="height:9px"><div class="rubric-fill" style="width:${(v/maxes[i])*100}%;background:${cols[i]}"></div></div>
+            <b class="tnum" style="text-align:right">${v}/${maxes[i]}</b>
+          </div>`).join('')}
+      </div>
+    </div>
+
+    <div class="abstract">
+      <h4 style="font-size:12.5px;text-transform:uppercase;letter-spacing:.06em;color:var(--brand)">La phrase de prescription exacte (Mistral Large 4 + quantiles + HITL)</h4>
+      <p>« ${highlightQuantiles(d.quote)} »</p>
+    </div>
+
+    <div class="grid g2">
+      <div class="box">
+        <h4>1 · Source Ouverte Vérifiée (Zéro-Auth)</h4>
+        <p><b>${d.source}</b></p>
+        <a class="mono-url" href="${d.url}" target="_blank" rel="noopener">${d.url}</a>
+      </div>
+      <div class="box">
+        <h4>2 · Timestral (SQL) &amp; Backtest Held-Out</h4>
+        <p><b>Cibles :</b> ${d.target}</p>
+        <p><b>Backtest :</b> ${d.backtest}</p>
+      </div>
+      <div class="box">
+        <h4>3 · Critic Agent &amp; Eval Langfuse Métier</h4>
+        <p><span class="chip third" style="font-family:var(--mono);font-size:12px">${d.evalName}</span></p>
+        <p>${d.critic}</p>
+      </div>
+      <div class="box warn-box">
+        <h4>4 · Honest Miss Assumé &amp; Piège à Éviter</h4>
+        <p><b>Honest Miss :</b> ${d.miss}</p>
+        <p><b>Piège terrain :</b> ${d.trap}</p>
+      </div>
+    </div>
+
+    <div class="box good-box">
+      <h4>5 · Action Human-in-the-Loop (Sandbox Strict)</h4>
+      <p>${d.hitl}</p>
+    </div>
+
+    <div style="display:grid;gap:10px;padding-top:4px">
+      <h3>Script de Démo en 5 Temps (3–5 minutes)</h3>
+      <ol class="steps">
+        <li><b>1 · Trigger</b><p>Incident réel ou question opérateur sur ${d.name}.</p></li>
+        <li><b>2 · Plan Large 4</b><p>L’Orchestrator délègue Data → Forecast → Critic → Drafter.</p></li>
+        <li><b>3 · SQL + Timestral</b><p>Requête ClickHouse + quantiles q10/q50/q90 + backtest &amp; honest miss.</p></li>
+        <li class="hot"><b>4 · Décision + HITL</b><p>Prescription chiffrée bloquée en approbation humaine Sandbox.</p></li>
+        <li><b>5 · Trace Langfuse</b><p>Spans SQL/LLM, coût/run, latence &amp; eval <code>${d.evalName}</code>.</p></li>
+      </ol>
+    </div>
+  `;
+}
+
+function renderPlan(){
+  const rows = PLANS[state.plan];
+  $('#planBody').innerHTML = rows.map(r => `
+    <tr>
+      <td class="tnum" style="font-weight:700;color:var(--brand);white-space:nowrap">${r[0]}</td>
+      <td>${r[1]}</td>
+      <td>${r[2]}</td>
+    </tr>`).join('');
+}
+
+function buildSlides(){
+  const cur = IDEAS.find(x=>x.id===state.selectedId) || IDEAS[0];
+  const waveCard = (ids) => `<div class="grid g3">${ids.map(id => {
+    const d = IDEAS.find(x=>x.id===id);
+    return `<div class="box" style="background:var(--panel-2)">
+      <div class="row-between"><b>${d.name}</b><span class="chip ${WAVES[d.wave].cls} tnum">${d.score}/100</span></div>
+      <p style="font-size:13.5px">${d.pitch}</p>
+      <div style="font-size:12.5px;color:var(--ink2)"><b>Eval :</b> <code>${d.evalName}</code> · <b>${d.ingest} min</b></div>
+    </div>`;
+  }).join('')}</div>`;
+
+  return [
+    `<div style="display:grid;gap:16px">
+      <span class="chip frontier" style="width:fit-content">Mistral × ClickHouse · Ahead of Time · Paris · 5 déc. 2026</span>
+      <h1>22 Idées Vérifiées pour Gagner les 100 Points.</h1>
+      <p class="lede">Zéro idée NPC · 100 % données ouvertes zéro-auth · Calibrées pour Timestral SQL, Mistral Large 4 multi-agents, Critic anti-<i>green infra</i>, HITL Sandbox et hard stop à 16h00.</p>
+      <div class="grid g4">${['nappe-zero','omori-pulse','patchlag','scrub-guard'].map(id=>{
+        const d = IDEAS.find(x=>x.id===id);
+        return `<div class="box"><span class="chip ${WAVES[d.wave].cls}">${WAVES[d.wave].label}</span><b>${d.name} (${d.score}/100)</b><p style="font-size:13px">${d.ingest} min · Faisab. ${d.feas}/10</p></div>`;
+      }).join('')}</div>
+    </div>`,
+    `<div style="display:grid;gap:16px">
+      <h2>Grille 100 pts : pourquoi les Agents pèsent 60/100</h2>
+      <p class="sub">Timestral produit l’incertitude (q10/q50/q90). Les 4 agents Mistral Large 4 la transforment en décision vérifiée par le Critic SQL et bloquée par HITL.</p>
+      <div class="chain">${AGENTS.map(a=>`<div class="link active"><span class="step-k">${a.k}</span><b>${a.name}</b><p>${a.short}</p></div>`).join('')}</div>
+      <div class="grid g3">
+        <div class="box"><h4>25 + 25 pts</h4><p>Backtest held-out + honest miss + Multi-Agent &amp; HITL strict.</p></div>
+        <div class="box"><h4>20 pts</h4><p>Langfuse traces + coût/run + ≥ 1 eval métier scorée.</p></div>
+        <div class="box"><h4>15 + 15 pts</h4><p>ClickHouse SQL à l’échelle + prescription avec quantiles.</p></div>
+      </div>
+    </div>`,
+    `<div style="display:grid;gap:16px"><span class="chip farming" style="width:fit-content">🌾 Vague Farming — Top 3</span><h2>Eau, Gel Grands Crus &amp; Chocs Cacao Mondiaux</h2>${waveCard(['nappe-zero','gel-ops','harvest-shock'])}</div>`,
+    `<div style="display:grid;gap:16px"><span class="chip farming" style="width:fit-content">🌾 Vague Farming — Suite</span><h2>Élevage THI (2,2M lignes), Aquaculture &amp; Biocontrôle</h2>${waveCard(['thermo-herd','oxy-tide','spore-intercept'])}</div>`,
+    `<div style="display:grid;gap:16px"><span class="chip space" style="width:fit-content">🚀 Vague Spatiale</span><h2>Tirs Max-Q, LaserCom 100 Gbps &amp; Astromécanique LEO</h2>${waveCard(['scrub-guard','lasercom-switch','orbit-drag'])}<div class="box"><p><b>+ IONO-LOCK (89/100)</b> : scintillation ionosphérique GFZ Hp30 + GloTEC (5 184 cellules) protégeant tracteurs RTK &amp; drones BVLOS.</p></div></div>`,
+    `<div style="display:grid;gap:16px"><span class="chip frontier" style="width:fit-content">⚡ Vague Frontières — Top 3</span><h2>Sismologie vs Omori-Utsu, ClickPy 3,7T &amp; Offshore</h2>${waveCard(['omori-pulse','patchlag','swell-lock'])}</div>`,
+    `<div style="display:grid;gap:16px"><span class="chip frontier" style="width:fit-content">⚡ Vague Frontières — Suite</span><h2>Prix Négatifs GPU IA, Eaux Usées ICU &amp; Détroits</h2>${waveCard(['negaprice','bio-horizon','chokepoint'])}<div class="box"><p><b>+ REEF-THERM (91)</b> · <b>BGP-SHIELD (87)</b> · <b>WHITEWALL (84)</b> · Benchmarks : <b>FLASHCAT (91)</b>, <b>HELIOS-L1 (89)</b>.</p></div></div>`,
+    `<div style="display:grid;gap:14px">
+      <div class="row-between"><span class="chip ${WAVES[cur.wave].cls}">Spotlight · ${cur.name}</span><span class="chip tnum">${cur.score}/100 · ${cur.ingest} min</span></div>
+      <h2>${cur.name}</h2>
+      <div class="abstract"><p>« ${highlightQuantiles(cur.quote)} »</p></div>
+      <div class="grid g2">
+        <div class="box"><h4>Critic &amp; Eval Langfuse</h4><p><code>${cur.evalName}</code> — ${cur.critic}</p></div>
+        <div class="box warn-box"><h4>Honest Miss</h4><p>${cur.miss}</p></div>
+      </div>
+    </div>`,
+    `<div style="display:grid;gap:16px">
+      <h2>Top 5 Finalistes à Trancher Maintenant</h2>
+      <div class="grid g2">
+        <div class="box good-box"><h4>🏆 NAPPE-ZERO (96/100)</h4><p>Vrais capteurs physiques FR (Hub’Eau) + API légale VigiEau + crise 2022–2023.</p></div>
+        <div class="box"><h4>🏆 OMORI-PULSE (95/100)</h4><p>Bat la loi d’Omori-Utsu en SQL sur USGS Noto 2024 + réouverture hôpitaux/tunnels.</p></div>
+        <div class="box"><h4>🛡️ PATCHLAG (95/100)</h4><p>3,7T lignes ClickPy déjà live (< 2 min ingestion), zéro risque data + SecOps IA.</p></div>
+        <div class="box"><h4>🚀 SCRUB-GUARD (94/100) / 🍷 GEL-OPS (94/100)</h4><p>Ingestion 3 min Open-Meteo, veto physique imparable (Max-Q 200 hPa ou aspersion létale).</p></div>
+      </div>
+    </div>`,
+    `<div style="display:grid;gap:16px">
+      <h2>Sprint 11h30 → 16h00 (2 Devs)</h2>
+      <ol class="steps">
+        <li><b>11h30–12h15</b><p>Timestral 837 Mo + ClickHouse Cloud + ingestion + 4 agents JSON.</p></li>
+        <li class="hot"><b>12h30 MAX</b><p>Clôture inscription équipe + 1er forecast Timestral SQL persisté.</p></li>
+        <li><b>12h30–13h30</b><p>Backtest held-out vs baseline + 1 honest miss + Critic SQL.</p></li>
+        <li><b>13h30–15h00</b><p>Eval scorée Langfuse + HITL Sandbox + 5 runs complets + UI claire.</p></li>
+        <li class="hot"><b>15h15–16h00</b><p>Code freeze, vidéo 3m45, push GitHub &amp; soumission avant 15h50.</p></li>
+      </ol>
+    </div>`
+  ];
+}
+
+function renderSlide(){
+  const slides = buildSlides();
+  state.slideIdx = Math.max(0, Math.min(slides.length - 1, state.slideIdx));
+  $('#slideCard').innerHTML = slides[state.slideIdx];
+  $('#slideCounter').textContent = `${state.slideIdx + 1} / ${slides.length}`;
+  $('#slideProgBar').style.width = `${((state.slideIdx + 1) / slides.length) * 100}%`;
+}
+
+function toggleSlides(open){
+  const ov = $('#slidesOverlay');
+  ov.classList.toggle('open', open);
+  ov.setAttribute('aria-hidden', String(!open));
+  if(open) renderSlide();
+}
+
+function renderAll(){
+  renderPodium();
+  renderAgentChain();
+  renderRubric();
+  renderFilters();
+  renderMatrixAndList();
+  renderBlueprint();
+  renderPlan();
+}
+
+$('#sortSelect').addEventListener('change', e => { state.sort = e.target.value; renderMatrixAndList(); });
+document.querySelectorAll('#planToggle button').forEach(btn => {
+  btn.addEventListener('click', () => {
+    state.plan = btn.dataset.plan;
+    document.querySelectorAll('#planToggle button').forEach(b => b.setAttribute('aria-pressed', String(b===btn)));
+    renderPlan();
+  });
+});
+$('#openSlides').addEventListener('click', () => toggleSlides(true));
+$('#closeSlides').addEventListener('click', () => toggleSlides(false));
+$('#prevSlide').addEventListener('click', () => { state.slideIdx--; renderSlide(); });
+$('#nextSlide').addEventListener('click', () => { state.slideIdx++; renderSlide(); });
+document.addEventListener('keydown', e => {
+  const open = $('#slidesOverlay').classList.contains('open');
+  if(e.key.toLowerCase()==='p' && !['INPUT','TEXTAREA','SELECT'].includes(document.activeElement.tagName)){
+    toggleSlides(!open);
+  } else if(open && e.key==='Escape'){ toggleSlides(false); }
+  else if(open && (e.key==='ArrowRight'||e.key===' ')){ e.preventDefault(); state.slideIdx++; renderSlide(); }
+  else if(open && e.key==='ArrowLeft'){ e.preventDefault(); state.slideIdx--; renderSlide(); }
+});
+
+renderAll();
+</script>
+</body>
+</html>
