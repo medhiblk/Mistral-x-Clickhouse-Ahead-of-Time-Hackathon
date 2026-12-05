@@ -174,14 +174,14 @@
     arr/.style={-{Stealth[length=2.4mm]},thick,SlateDark}
   ]
     % Top row
-    \node[orch] (orch) {\textbf{\textcolor{MistralOrange}{1. Orchestrator}}\\Mistral Large 4\\{\tiny Plans \& calls tools}};
+    \node[orch] (orch) {\textbf{\textcolor{MistralOrange}{1. Orchestrator}}\\Mistral Large 4\\{\tiny Multi-turn + ThinkChunk}};
     \node[box,right=0.45cm of orch] (data) {\textbf{2. Data Agent}\\ClickHouse SQL\\{\tiny 8-zone sum \& causal running\_max}};
     \node[box,right=0.45cm of data] (fc) {\textbf{3. Forecast Agent}\\Timestral-209M\\{\tiny 21 quantiles + anomaly flag}};
     \node[veto,right=0.45cm of fc] (critic) {\textbf{\textcolor{VetoRed}{4. Code Critic}}\\100\% Python Rules\\{\tiny Flex 0 SLA, ckpt $\le$15m, hour budget}};
 
     % Bottom row
     \node[hitl,below=0.85cm of critic] (hitl) {\textbf{\textcolor{SafeEmerald}{5. Drafter + HITL}}\\Google SRE L2 Gate\\{\tiny q10/q50/q90 + Red Button (Sandbox)}};
-    \node[store,below=0.85cm of data,xshift=0.3cm] (ch) {\textbf{ClickHouse Cloud} \;\textbullet\; \texttt{ercot} (1.24M) \textbar\; \texttt{forecasts} (21q) \textbar\; \texttt{agent\_outputs}};
+    \node[store,below=0.85cm of data,xshift=0.3cm] (ch) {\textbf{ClickHouse Cloud (:443)} \;\textbullet\; \texttt{ercot} (1.24M) \textbar\; \texttt{forecasts} (21q) \textbar\; \texttt{4CP 2018--2024}};
     \node[store,fill=white,draw=MistralOrange,below=0.25cm of ch] (lf) {\textbf{Langfuse Cloud} \;\textbullet\; End-to-End Trace \textbar\; 3 Code Evals \textbar\; HITL \texttt{ANNOTATION} \textbar\; Cost/Run};
 
     % Arrows
@@ -329,7 +329,7 @@
             \textbf{Deterministic Critic Blocks:}\\
             \textbullet\; \texttt{prod-inference-tier0} (10 MW) — \textbf{Flex 0 SLA}\\
             \textbullet\; \texttt{pretrain-uncheckpointed} (5 MW) — \textbf{ckpt 41m $>$ 15m}\\[3pt]
-            \textbf{Result:} Execution \textbf{HALTED}; orchestrator forced to revise.
+            \textbf{Result:} Execution \textbf{HALTED}; triggers multi-turn Large 4 revision.
           }
         };
       \end{tikzpicture}
