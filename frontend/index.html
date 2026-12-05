@@ -22,9 +22,15 @@
         <h1>OptiMis.tral</h1>
       </header>
 
-      <div class="status" id="status">
-        <span class="dot"></span>
-        <span id="status-text">All systems nominal</span>
+      <div class="panel-top">
+        <nav class="tabs" role="tablist">
+          <button type="button" class="tab on" data-view="live">Live</button>
+          <button type="button" class="tab" data-view="forecast">Forecast</button>
+        </nav>
+        <div class="status" id="status">
+          <span class="dot"></span>
+          <span id="status-text">All systems nominal</span>
+        </div>
       </div>
 
       <div class="cards">
@@ -47,6 +53,12 @@
         </article>
       </div>
 
+      <div class="mini">
+        <div><span class="label">IT load</span><b id="it-load">--</b><small>MW</small></div>
+        <div><span class="label">Curtailed</span><b id="curtailed">0</b><small>MW</small></div>
+        <div><span class="label">CO&#8322; avoided</span><b id="co2">0.0</b><small>t</small></div>
+      </div>
+
       <div class="advice" id="advice">
         <span class="advice-tag">Recommendation</span>
         <p id="advice-text">Keep all workloads running.</p>
@@ -57,16 +69,44 @@
         <button id="btn-curtail" type="button" class="primary">Curtail batch GPUs</button>
       </div>
 
-      <footer class="foot">Simulated live feed · demo mode</footer>
+      <div class="chart-card">
+        <div class="chart-head"><span class="label">Grid load &middot; next 48 h</span><span class="chip" id="mini-p">P(peak) --</span></div>
+        <canvas id="mini-chart"></canvas>
+      </div>
+
+      <footer class="foot">Rack data simulated &middot; grid forecast = real Timestral-209M replay</footer>
     </section>
 
-    <section class="stage">
+    <section class="stage" id="view-live">
       <canvas id="dc" aria-label="Data center hotspot map"></canvas>
       <div class="stage-tag"><span class="live"></span>LIVE · Hall A</div>
       <div class="legend"><span class="ring"></span>Overheating rack &gt; 35 °C</div>
     </section>
+
+    <section class="stage forecast" id="view-forecast" hidden>
+      <div class="fc-head">
+        <div>
+          <span class="label">ERCOT system load &middot; Timestral-209M</span>
+          <h2 id="fc-title">48 h forecast</h2>
+        </div>
+        <div class="kpis">
+          <div><b>2,113</b><small>MW MAE</small></div>
+          <div><b>79.7%</b><small>q10&ndash;q90 coverage, afternoon</small></div>
+          <div><b>5/8</b><small>4CP peaks &middot; 64 h</small></div>
+        </div>
+      </div>
+      <canvas id="big-chart"></canvas>
+      <div class="fc-foot">
+        <span><i class="sw band"></i>q10&ndash;q90</span>
+        <span><i class="sw med"></i>Median</span>
+        <span><i class="sw act"></i>Actual</span>
+        <span><i class="sw thr"></i>Monthly peak threshold</span>
+        <span class="muted">Backtest 2019&ndash;2020, tuned on 2015&ndash;2018 &middot; 2021 untouched</span>
+      </div>
+    </section>
   </main>
 
+  <script>document.write('<script src="' + window.ASSET_BASE + 'forecast_data.js"><\/script>');</script>
   <script>document.write('<script src="' + window.ASSET_BASE + 'app.js"><\/script>');</script>
 </body>
 </html>

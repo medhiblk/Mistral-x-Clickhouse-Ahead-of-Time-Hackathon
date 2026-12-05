@@ -14,6 +14,7 @@
 
   let curtailUntil = 0;
   let savings = 0;
+  let co2 = 0;
 
   // ---------- Simulation (1 tick / second) ----------
   function tick() {
@@ -43,6 +44,12 @@
     $("peak-risk").textContent = risk;
     $("risk-bar").style.width = risk + "%";
     $("savings").textContent = (12 + savings).toFixed(0);
+    const itLoad = racks.reduce((sum, k) => sum + k.load, 0) / racks.length * 100;
+    const shed = curtailed ? 40 * 0.6 : 0;
+    co2 += (shed / 3600) * 0.48 * 60; // demo time runs 60x: 1 s = 1 min, 0.48 tCO2/MWh hypothesis
+    $("it-load").textContent = itLoad.toFixed(0);
+    $("curtailed").textContent = shed.toFixed(0);
+    $("co2").textContent = co2.toFixed(1);
 
     const status = $("status");
     status.className = "status" + (hot >= 3 ? " crit" : hot >= 1 ? " warn" : "");
@@ -177,6 +184,89 @@
     requestAnimationFrame(frame);
   }
 
+
+  // ---------- Forecast charts (REAL Timestral-209M replay, window.FORECAST) ----------
+  const F = window.FORECAST;
+  function drawFan(cv, opts) {
+    if (!F || !cv) return;
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    const r = cv.getBoundingClientRect();
+    if (r.width < 10 || r.height < 10) return;
+    cv.width = r.width * dpr; cv.height = r.height * dpr;
+    const c = cv.getContext("2d");
+    c.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const w = r.width, h = r.height;
+    const padL = opts.axes ? 52 : 4, padR = 8, padT = 8, padB = opts.axes ? 26 : 4;
+    const all = F.q10.concat(F.q90, F.actual.filter(Number.isFinite), [F.threshold]);
+    const lo = Math.min(...all) * 0.985, hi = Math.max(...all) * 1.01;
+    const n = F.q50.length;
+    const X = (i) => padL + (i / (n - 1)) * (w - padL - padR);
+    const Y = (v) => padT + (1 - (v - lo) / (hi - lo)) * (h - padT - padB);
+    if (opts.axes) {
+      c.font = "11px JetBrains Mono, monospace"; c.fillStyle = "#b3a593"; c.textAlign = "right";
+      c.strokeStyle = "rgba(255,196,140,0.08)";
+      for (let k = 0; k <= 4; k++) {
+        const v = lo + (k / 4) * (hi - lo), y = Y(v);
+        c.beginPath(); c.moveTo(padL, y); c.lineTo(w - padR, y); c.stroke();
+        c.fillText((v / 1000).toFixed(0) + " GW", padL - 6, y + 4);
+      }
+      c.textAlign = "center";
+      for (let i = 0; i < n; i += 6) c.fillText(F.labels[i].slice(7, 12) === "00:00" ? F.labels[i].slice(0, 6) : F.labels[i].slice(7, 12), X(i), h - 8);
+    }
+    // band
+    const g = c.createLinearGradient(0, padT, 0, h);
+    g.addColorStop(0, "rgba(250,80,15,0.45)"); g.addColorStop(1, "rgba(255,175,0,0.12)");
+    c.beginPath();
+    F.q90.forEach((v, i) => (i ? c.lineTo(X(i), Y(v)) : c.moveTo(X(i), Y(v))));
+    for (let i = n - 1; i >= 0; i--) c.lineTo(X(i), Y(F.q10[i]));
+    c.closePath(); c.fillStyle = g; c.fill();
+    // threshold
+    c.setLineDash([5, 4]); c.strokeStyle = "#e10500"; c.lineWidth = 1.5;
+    c.beginPath(); c.moveTo(padL, Y(F.threshold)); c.lineTo(w - padR, Y(F.threshold)); c.stroke();
+    c.setLineDash([]);
+    // median
+    c.strokeStyle = "#ffaf00"; c.lineWidth = opts.axes ? 2.5 : 1.8;
+    c.beginPath(); F.q50.forEach((v, i) => (i ? c.lineTo(X(i), Y(v)) : c.moveTo(X(i), Y(v)))); c.stroke();
+    // actual (revealed progressively = replay)
+    const upto = Math.min(n, opts.reveal ?? n);
+    c.strokeStyle = "#fbf5ec"; c.lineWidth = opts.axes ? 2 : 1.4;
+    c.beginPath(); for (let i = 0; i < upto; i++) (i ? c.lineTo(X(i), Y(F.actual[i])) : c.moveTo(X(i), Y(F.actual[i]))); c.stroke();
+    // peak-risk marker
+    const k = F.p_exceed.indexOf(Math.max(...F.p_exceed));
+    const pulse = 1 + 0.25 * Math.sin(performance.now() / 250);
+    c.fillStyle = "rgba(225,5,0,0.25)"; c.beginPath(); c.arc(X(k), Y(F.q90[k]), (opts.axes ? 14 : 8) * pulse, 0, 6.283); c.fill();
+    c.fillStyle = "#e10500"; c.beginPath(); c.arc(X(k), Y(F.q90[k]), opts.axes ? 5 : 3.5, 0, 6.283); c.fill();
+    if (opts.axes) {
+      c.fillStyle = "#fbf5ec"; c.font = "700 12px JetBrains Mono, monospace"; c.textAlign = "left";
+      c.fillText(`Peak risk ${F.labels[k]} · P=${Math.round(F.p_exceed[k] * 100)}%`, Math.min(X(k) + 12, w - 260), Y(F.q90[k]) - 10);
+    }
+  }
+
+  let reveal = 0;
+  let view = "live";
+  function drawCharts() {
+    reveal = (reveal + 0.08) % (F ? F.q50.length + 12 : 1);
+    drawFan($("mini-chart"), { axes: false, reveal });
+    if (view === "forecast") drawFan($("big-chart"), { axes: true, reveal });
+  }
+  if (F) {
+    const k = F.p_exceed.indexOf(Math.max(...F.p_exceed));
+    $("mini-p").textContent = `P(peak) ${Math.round(F.p_exceed[k] * 100)}%`;
+    $("fc-title").textContent = `48 h forecast issued ${F.origin}`;
+  }
+  setInterval(drawCharts, 60);
+
+  document.querySelectorAll(".tab").forEach((t) =>
+    t.addEventListener("click", () => {
+      view = t.dataset.view;
+      document.querySelectorAll(".tab").forEach((x) => x.classList.toggle("on", x === t));
+      $("view-live").hidden = view !== "live";
+      $("view-forecast").hidden = view !== "forecast";
+      if (view === "live") resize();
+    })
+  );
+
+  if (location.hash === "#forecast") document.querySelector('.tab[data-view="forecast"]').click();
   window.addEventListener("resize", resize);
   resize();
   tick();
