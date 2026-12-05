@@ -223,6 +223,23 @@ class TestEndToEndPipeline(unittest.TestCase):
         self.assertTrue(cqr_run["cqr_applied"])
         self.assertGreater(cqr_run["avoided_peaker_tco2"], 0.0)
 
+    def test_exhausted_budget_veto_blocks_pipeline_approval_and_zeroes_co2(self) -> None:
+        # Exact regression test for adversarial repro: Critic VETO CANNOT record APPROVED or CO2 savings!
+        res = run_ercot_4cp_pipeline(
+            as_of_timestamp=datetime(2020, 8, 12, 6, 0),
+            store=InMemoryERCOTStore(),
+            monthly_hours_used=18.0,
+            human_decision="APPROVED",
+            use_live_llm=False,
+            use_live_sql_forecast=False,
+            enable_remote_langfuse=False,
+            persist_local_trace=False,
+        )
+        self.assertEqual(res.final_verdict.verdict, "VETO")
+        self.assertFalse(res.final_verdict.constraints_pass)
+        self.assertEqual(res.human_decision, "REJECTED")
+        self.assertEqual(res.avoided_peaker_tco2, 0.0)
+
 
 if __name__ == "__main__":
     unittest.main()

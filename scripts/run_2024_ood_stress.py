@@ -64,11 +64,13 @@ def main() -> int:
     run_id = f"ood-2024-{uuid.uuid4().hex[:8]}"
 
     # Query 2024 8-zone system load strictly via publication-time SQL view `ercot_hourly_as_of`!
-    # Convert UTC -> US/Central CDT (-5h in Apr-Oct) for Hour-Ending CT alignment with PUCT 4CP.
+    # Fetch both interval_end_ct (CDT = UTC-5) AND published_at_ct so each origin strictly filters
+    # `published_at_ct <= origin` (zero 1-hour publication-lag leakage!).
     rows = client.query(
         """
         SELECT
             subtractHours(interval_end_utc, 5) AS ts_ct,
+            subtractHours(available_at_utc, 5) AS pub_ct,
             system_mw
         FROM ercot_hourly_as_of(
             source = 'EIA-930-ARCHIVE-2024',
@@ -84,12 +86,13 @@ def main() -> int:
         )
 
     timestamps = [r[0].replace(tzinfo=None) for r in rows]
-    values = np.asarray([float(r[1]) for r in rows], dtype=np.float64)
+    published_at = [r[1].replace(tzinfo=None) for r in rows]
+    values = np.asarray([float(r[2]) for r in rows], dtype=np.float64)
     ts_to_idx = {ts: i for i, ts in enumerate(timestamps)}
     actuals_by_ts = {ts: float(v) for ts, v in zip(timestamps, values)}
+    pub_by_ts = {ts: p for ts, p in zip(timestamps, published_at)}
 
-    # Strictly causal 2024 monthly floors: use observed May 2024 max (known before Jun 1) as base floor
-    # and prior-month realized max for Jul/Aug/Sep (zero leakage from future 2024 months!)
+    # Strictly causal 2024 monthly floors: use observed May 2024 max (known before Jun 1)
     may_vals = [v for ts, v in zip(timestamps, values) if ts.year == 2024 and ts.month == 5]
     base_floor = float(np.max(may_vals)) if may_vals else 72_000.0
 
@@ -97,11 +100,16 @@ def main() -> int:
     cur = datetime(2024, 6, 1, 6, 0)
     end = datetime(2024, 9, 30, 6, 0)
     while cur <= end:
-        if cur in ts_to_idx and ts_to_idx[cur] >= 720:
+        # Strict publication-time gate: last available published hour at `cur` is `cur - 1h`
+        last_pub_ts = cur - timedelta(hours=1)
+        if last_pub_ts in ts_to_idx and pub_by_ts[last_pub_ts] <= cur and ts_to_idx[last_pub_ts] >= 720:
             origins.append(cur)
         cur += timedelta(days=1)
 
-    print(f"Running Zero-Shot Timestral-209M OOD Stress Test on {len(origins)} Summer 2024 days...")
+    print(
+        f"Running Zero-Shot Timestral-209M OOD Stress Test on {len(origins)} Summer 2024 days "
+        "(strict published_at <= origin causality)..."
+    )
 
     all_pts: list[ForecastPoint] = []
     all_pts_cqr: list[ForecastPoint] = []
@@ -109,12 +117,15 @@ def main() -> int:
     e80_buf: list[float] = []
     e90_buf: list[float] = []
     origin_recs: list[dict[str, Any]] = []
+    forecasts_by_origin_and_ts: dict[tuple[datetime, datetime], tuple[ForecastPoint, ForecastPoint]] = {}
     infer_ms = 0.0
 
     for origin in origins:
         still: list[tuple[datetime, float, float, float, float]] = []
         for t_ts, q05, q10, q90, q95 in pending_cqr:
-            if t_ts <= origin:
+            # Strict publication-time CQR residual update: ONLY use targets published by `origin`
+            p_t = pub_by_ts.get(t_ts)
+            if p_t is not None and p_t <= origin:
                 y = actuals_by_ts.get(t_ts)
                 if y is not None:
                     e80_buf.append(max(q10 - y, y - q90))
@@ -130,10 +141,12 @@ def main() -> int:
         else:
             d80, d90 = 0.0, 0.0
 
-        end_idx = ts_to_idx[origin] + 1
+        # Context ends strictly at `last_pub_ts = origin - 1h` (so `published_at <= origin`!)
+        last_pub_ts = origin - timedelta(hours=1)
+        end_idx = ts_to_idx[last_pub_ts] + 1
         ctx = values[end_idx - 720 : end_idx]
 
-        # Strictly causal monthly running max + causal prior-month floor
+        # Strictly causal monthly running max + causal prior-month floor (published_at <= origin)
         m_start = origin.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
         m_idx = ts_to_idx.get(m_start, max(0, end_idx - 24))
         raw_rm = float(np.max(values[m_idx:end_idx])) if end_idx > m_idx else float(ctx[-1])
@@ -145,7 +158,7 @@ def main() -> int:
 
         res = forecast_hourly_series(
             ctx,
-            forecast_origin=origin,
+            forecast_origin=last_pub_ts,
             horizon=48,
             run_id=run_id,
             langfuse_trace_id=f"ood-2024-{run_id}",
@@ -169,6 +182,7 @@ def main() -> int:
                 quantiles_21=cq,
             )
             all_pts_cqr.append(cqr_pt)
+            forecasts_by_origin_and_ts[(origin, fp.target_timestamp)] = (fp, cqr_pt)
             if fp.horizon_step <= 24:
                 cqr_day.append(cqr_pt)
 
@@ -253,57 +267,82 @@ def main() -> int:
         he_ts = _hour_ending_for_4cp(dt_ct)
         day_origin = he_ts.replace(hour=6, minute=0, second=0, microsecond=0)
         rec = next((r for r in origin_recs if r["origin"] == day_origin), None)
-        if rec is None:
+        exact_pair = forecasts_by_origin_and_ts.get((day_origin, he_ts))
+        if rec is None or exact_pair is None:
+            peak_audits.append(
+                {
+                    "month": f"{yr}-{mo:02d}",
+                    "day_of_week": dt_ct.strftime("%A"),
+                    "official_4cp_ct": dt_ct.strftime("%Y-%m-%d %H:%M"),
+                    "official_puct_15m_mw": off_mw,
+                    "status": "SKIPPED_MISSING_COMPLETE_8ZONE_HISTORY",
+                    "source_doc": src_doc,
+                }
+            )
             continue
+        fp_exact, cqr_exact = exact_pair
         eia_hourly = actuals_by_ts.get(he_ts)
+        p_raw_exact = round(exceedance_probability_from_quantiles(fp_exact.quantiles_21, rec["eff_threshold_mw"]), 4)
+        p_cqr_exact = round(exceedance_probability_from_quantiles(cqr_exact.quantiles_21, rec["eff_threshold_mw"]), 4)
         peak_audits.append(
             {
                 "month": f"{yr}-{mo:02d}",
                 "day_of_week": dt_ct.strftime("%A"),
                 "official_4cp_ct": dt_ct.strftime("%Y-%m-%d %H:%M"),
+                "official_he_ct": he_ts.strftime("%Y-%m-%d %H:%M"),
                 "official_puct_15m_mw": off_mw,
                 "eia930_hourly_mw": round(eia_hourly, 1) if eia_hourly is not None else None,
                 "causal_threshold_mw": rec["eff_threshold_mw"],
-                "timestral_q50_mw": rec["q50_mw"],
-                "timestral_q90_mw": rec["q90_mw"],
-                "timestral_q90_cqr_mw": rec["q90_cqr_mw"],
-                "p_exceed_raw": rec["p_exc_raw"],
-                "p_exceed_cqr": rec["p_exc_cqr"],
+                "exact_hour_q50_mw": round(fp_exact.q50, 1),
+                "exact_hour_q90_mw": round(fp_exact.q90, 1),
+                "exact_hour_q90_cqr_mw": round(cqr_exact.q90, 1),
+                "inside_exact_hour_q10_q90_cqr": bool(
+                    eia_hourly is not None and cqr_exact.q10 <= eia_hourly <= cqr_exact.q90
+                ),
+                "p_exceed_raw": p_raw_exact,
+                "p_exceed_cqr": p_cqr_exact,
                 "c_star": round(c_star, 4),
-                "q50_fired": rec["q50_mw"] > rec["eff_threshold_mw"],
-                "raw_21q_fired": rec["p_exc_raw"] >= c_star,
-                "cqr_21q_fired": rec["p_exc_cqr"] >= c_star,
+                "q50_fired": fp_exact.q50 > rec["eff_threshold_mw"],
+                "raw_21q_fired": p_raw_exact >= c_star,
+                "cqr_21q_fired": p_cqr_exact >= c_star,
+                "status": "AUDITED",
                 "source_doc": src_doc,
             }
         )
 
+    audited_rows = [p for p in peak_audits if p.get("status") == "AUDITED"]
     out = {
         "run_id": run_id,
         "generated_utc": datetime.now(UTC).isoformat(),
         "source_table": "ercot_observation_revisions -> ercot_hourly_as_of (EIA-930-ARCHIVE-2024)",
+        "publication_lag_enforced": "published_at_utc <= origin_utc (1h lag strictly respected)",
         "origins_evaluated": len(origins),
         "forecasts_stored": len(all_pts),
         "max_2024_system_mw": round(float(np.max(values)), 1),
         "mean_timestral_latency_ms": round(infer_ms / max(1, len(origins)), 1),
         "calibration_raw": cal_raw,
         "calibration_cqr": cal_cqr,
+        "audited_peaks_count": f"{len(audited_rows)}/{len(official_2024)}",
+        "cqr_dispatch_signals_on_audited_peaks": sum(1 for p in audited_rows if p.get("cqr_21q_fired")),
         "official_2024_puct_55999_audit": peak_audits,
         "runtime_s": round(time.perf_counter() - t0, 2),
     }
     OUTPUT_JSON.write_text(json.dumps(out, indent=2), encoding="utf-8")
     print(f"\n=== 2024 OOD ZERO-SHOT STRESS TEST COMPLETE ({out['runtime_s']}s) ===")
-    print(f"Max 2024 EIA-930 Load: {out['max_2024_system_mw']:,.1f} MW | Origins: {len(origins)}")
+    print(f"Max 2024 EIA-930 Load: {out['max_2024_system_mw']:,.1f} MW | Origins: {len(origins)} | Audited peaks: {out['audited_peaks_count']}")
     print(f"Raw 2024 Calibration : {cal_raw}")
     print(f"CQR 2024 Calibration : {cal_cqr}")
-    print("\nVerified 2024 PUCT Docket 55999 4CP Peak Audits:")
+    print(f"CQR dispatch signals on audited 2024 peaks: {out['cqr_dispatch_signals_on_audited_peaks']}/{len(audited_rows)} (honest OOD disclosure)")
     for pa in peak_audits:
-        print(
-            f"  {pa['month']} ({pa['day_of_week']:9s} {pa['official_4cp_ct']}) | "
-            f"PUCT={pa['official_puct_15m_mw']:,.1f} MW | q50={pa['timestral_q50_mw']:,.0f} | "
-            f"q90={pa['timestral_q90_mw']:,.0f} | CQR q90={pa['timestral_q90_cqr_mw']:,.0f} | "
-            f"P_raw={pa['p_exceed_raw']:.1%} | P_cqr={pa['p_exceed_cqr']:.1%} | "
-            f"q50_fire={pa['q50_fired']} | cqr_fire={pa['cqr_21q_fired']}"
-        )
+        if pa.get("status") != "AUDITED":
+            print(f"  {pa['month']} ({pa['official_4cp_ct']}): {pa['status']}")
+        else:
+            print(
+                f"  {pa['month']} ({pa['day_of_week']:9s} {pa['official_4cp_ct']}) | "
+                f"EIA_1h={pa['eia930_hourly_mw']:,.0f} | exact_q50={pa['exact_hour_q50_mw']:,.0f} | "
+                f"exact_q90_cqr={pa['exact_hour_q90_cqr_mw']:,.0f} | in_cqr_80={pa['inside_exact_hour_q10_q90_cqr']} | "
+                f"P_cqr={pa['p_exceed_cqr']:.1%} | cqr_fire={pa['cqr_21q_fired']}"
+            )
     return 0
 
 

@@ -45,6 +45,7 @@ from src.contracts import (
     EconomicConfig,
     ForecastPoint,
     apply_conformal_calibration,
+    compute_dispatch_window,
     exceedance_probability_from_quantiles,
 )
 from src.timestral_engine import compute_timestral_anomaly_score, forecast_hourly_series
@@ -253,18 +254,36 @@ def run_real_backtest(
         if idx_o % 60 == 0 or idx_o == len(origins):
             print(f"  Progress: {idx_o}/{len(origins)} origins ({total_infer_ms/1000:.1f}s Timestral CPU)")
 
-    # 3. Persist ALL 17,568 Timestral forecast rows into ClickHouse Cloud (idempotent)!
+    # 3. Persist BOTH raw ERCOT_SYSTEM (17,568 rows) AND causal Online CQR ERCOT_SYSTEM_CQR (17,568 rows)
+    #    into ClickHouse Cloud cleanly (deduplicated per series_id over 2018-2020 origins)!
     if write_to_clickhouse:
-        existing_fc = int(
-            client.query("SELECT count() FROM forecasts WHERE series_id = 'ERCOT_SYSTEM'").result_rows[0][0]
-        )
-        if existing_fc >= len(all_points):
-            print(f"ClickHouse `forecasts` already holds {existing_fc:,} ERCOT_SYSTEM rows; skipping duplicate insert.")
-        else:
-            print(f"Persisting {len(all_points):,} Timestral-209M forecast rows into ClickHouse Cloud...")
-            batch_size = 5_000
-            for start in range(0, len(all_points), batch_size):
-                insert_forecasts(client, all_points[start : start + batch_size])
+        for s_id, pts in (("ERCOT_SYSTEM", all_points), ("ERCOT_SYSTEM_CQR", all_points_cqr)):
+            existing_origins = int(
+                client.query(
+                    f"""
+                    SELECT uniqExact(forecast_origin)
+                    FROM forecasts
+                    WHERE series_id = '{s_id}'
+                      AND forecast_origin >= toDateTime('2018-06-01 00:00:00')
+                      AND forecast_origin <= toDateTime('2020-10-01 00:00:00')
+                    """
+                ).result_rows[0][0]
+            )
+            if existing_origins >= len(origins):
+                print(
+                    f"ClickHouse `forecasts` already holds all {existing_origins} 2018-2020 origins for {s_id}; skipping."
+                )
+            else:
+                client.command(
+                    f"ALTER TABLE forecasts DELETE WHERE series_id = '{s_id}' "
+                    "AND forecast_origin >= toDateTime('2018-06-01 00:00:00') "
+                    "AND forecast_origin <= toDateTime('2020-10-01 00:00:00') "
+                    "SETTINGS mutations_sync=1"
+                )
+                print(f"Persisting {len(pts):,} Timestral-209M rows for {s_id} into ClickHouse Cloud...")
+                batch_size = 5_000
+                for start in range(0, len(pts), batch_size):
+                    insert_forecasts(client, pts[start : start + batch_size])
 
     # 4. Overall forecast calibration metrics across ALL 17,568 hourly predictions
     p10_losses, p50_losses, p90_losses, abs_errs = [], [], [], []
@@ -390,10 +409,10 @@ def run_real_backtest(
                 center_ts: datetime = rec["peak_ts_q90"]
 
                 if pol == "naive_fixed_16_19":
-                    # Naive rule: fixed HE 17,18,19 (16:00-19:00 CT) whenever raw load > prior floor
+                    # Fair naive rule: fixed afternoon window [16:00-18:00 CT] (HE 17 & 18) when load > prior floor
                     if rec["j7_peak_mw"] >= rec["prior_floor_mw"] * 0.96:
                         fire = True
-                        center_ts = rec["origin"].replace(hour=18, minute=0)
+                        center_ts = rec["origin"].replace(hour=17, minute=0)
                 elif pol == "seasonal_j7":
                     if rec["j7_peak_mw"] > rec["eff_threshold_mw"]:
                         fire = True
@@ -416,14 +435,10 @@ def run_real_backtest(
                 if fire:
                     windows_used += 1
                     triggered_days.append(rec["origin"].strftime("%Y-%m-%d"))
-                    # 2-hour surgical window: peak hour + preceding ramp hour (or centered for >=3h)
-                    if window_hours == 2:
-                        curtailed_hours_set.add(center_ts)
-                        curtailed_hours_set.add(center_ts - timedelta(hours=1))
-                    else:
-                        half = window_hours // 2
-                        for dh in range(-half, window_hours - half):
-                            curtailed_hours_set.add(center_ts + timedelta(hours=dh))
+                    # Single shared ERCOT Hour-Ending dispatch window used identically by backtest & live cockpit
+                    _, _, covered_hes = compute_dispatch_window(center_ts, window_hours)
+                    for he in covered_hes:
+                        curtailed_hours_set.add(he)
 
             hit = target_he in curtailed_hours_set
             n_hours = len(curtailed_hours_set)
@@ -450,9 +465,9 @@ def run_real_backtest(
                     round(m_gross, 2),
                     round(m_cost, 2),
                     round(m_net, 2),
-                    calibration["pinball_q50"],
-                    calibration["pinball_q90"],
-                    calibration["coverage_q10_q90"],
+                    calibration_cqr["pinball_q50"] if "cqr" in pol else calibration["pinball_q50"],
+                    calibration_cqr["pinball_q90"] if "cqr" in pol else calibration["pinball_q90"],
+                    calibration_cqr["coverage_q10_q90"] if "cqr" in pol else calibration["coverage_q10_q90"],
                 ]
             )
             monthly_breakdown.append(
@@ -461,10 +476,12 @@ def run_real_backtest(
                     "year": ym[0],
                     "month": ym[1],
                     "official_4cp_ct": off["interval_end_ct"].strftime("%Y-%m-%d %H:%M"),
+                    "official_target_he": target_he.strftime("%Y-%m-%d %H:%M"),
                     "official_mw": off["official_mw"],
                     "hit": hit,
                     "curtailed_hours": n_hours,
                     "triggered_days": triggered_days,
+                    "curtailed_hour_endings": sorted(ts.strftime("%Y-%m-%d %H:%M") for ts in curtailed_hours_set),
                     "net_value_usd": round(m_net, 2),
                 }
             )
@@ -532,15 +549,11 @@ def run_real_backtest(
             for rec in by_month_origins.get(ym, []):
                 if used_w >= w_max:
                     break
-                if rec["p_exc_eff"] >= c_star:
+                if rec["p_exc_cqr"] >= c_star:
                     used_w += 1
-                    cts = rec["peak_ts_q90"]
-                    if w_h == 2:
-                        curt.add(cts)
-                        curt.add(cts - timedelta(hours=1))
-                    else:
-                        for dh in (-1, 0, 1):
-                            curt.add(cts + timedelta(hours=dh))
+                    _, _, covered_hes = compute_dispatch_window(rec["peak_ts_q90_cqr"], w_h)
+                    for he in covered_hes:
+                        curt.add(he)
             if target_he in curt:
                 w_hits += 1
             w_hours += len(curt)

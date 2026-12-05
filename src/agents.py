@@ -41,6 +41,7 @@ from src.contracts import (
     GpuJob,
     HitlDecision,
     apply_conformal_calibration,
+    compute_dispatch_window,
     exceedance_probability_from_quantiles,
 )
 from src.critic import DEFAULT_SANDBOX_JOBS, evaluate_plan
@@ -347,11 +348,50 @@ def _call_mistral_drafter(
         return fallback_text
 
 
+def _query_causal_cqr_deltas_sql(
+    store: ClickHouseERCOTClient | InMemoryERCOTStore,
+    as_of_timestamp: datetime,
+    lookback_days: int = 30,
+) -> tuple[float, float, int]:
+    """Compute strictly causal Online CQR margins (delta_80, delta_90) inside ClickHouse SQL.
+
+    Uses ONLY past realized forecast-actual pairs with `target_timestamp <= as_of_timestamp`
+    (zero future leakage across any historical replay date). Returns `(0.0, 0.0, 0)` during
+    warm-up (< 24 realized pairs) or in offline fixture mode.
+    """
+    if not isinstance(store, ClickHouseERCOTClient):
+        return 0.0, 0.0, 0
+    as_of_s = as_of_timestamp.strftime("%Y-%m-%d %H:%M:%S")
+    start_s = (as_of_timestamp - timedelta(days=lookback_days)).strftime("%Y-%m-%d %H:%M:%S")
+    try:
+        rows = store.query(
+            "causal_cqr_deltas_sql",
+            f"""
+            SELECT
+                count() AS n_pairs,
+                quantileExact(0.80)(greatest(f.q10 - e.system_mw, e.system_mw - f.q90)) AS delta_80_mw,
+                quantileExact(0.90)(greatest(f.q05 - e.system_mw, e.system_mw - f.q95)) AS delta_90_mw
+            FROM forecasts AS f
+            INNER JOIN ercot_system_hourly AS e
+                ON f.target_timestamp = e.timestamp
+            WHERE f.series_id = 'ERCOT_SYSTEM'
+              AND f.target_timestamp <= toDateTime('{as_of_s}')
+              AND f.forecast_origin >= toDateTime('{start_s}')
+              AND f.forecast_origin < toDateTime('{as_of_s}')
+            """,
+        ).result_rows
+        if rows and int(rows[0][0]) >= 24:
+            return round(float(rows[0][1]), 1), round(float(rows[0][2]), 1), int(rows[0][0])
+    except Exception:  # noqa: BLE001 - safe causal warm-up fallback (0.0 shift, zero leakage)
+        return 0.0, 0.0, 0
+    return 0.0, 0.0, 0
+
+
 def _apply_cqr_to_bundle(
     bundle: ForecastBundle,
     threshold_mw: float,
-    delta_80_mw: float = 487.5,
-    delta_90_mw: float = 626.4,
+    delta_80_mw: float = 0.0,
+    delta_90_mw: float = 0.0,
 ) -> ForecastBundle:
     """Apply strictly causal Online CQR conformal calibration (Romano et al., NeurIPS 2019)."""
     cal_points: list[ForecastPoint] = []
@@ -381,16 +421,13 @@ def _apply_cqr_to_bundle(
         timestral_anomaly_flag=bundle.timestral_anomaly_flag,
         seasonal_j7_peak_mw=bundle.seasonal_j7_peak_mw,
         sql_query=bundle.sql_query,
-        backend=f"{bundle.backend}+CQR",
+        backend=f"{bundle.backend}+CQR({delta_80_mw:+.0f}MW)",
     )
 
 
 def _compute_window(peak_ts: datetime, window_hours: int) -> tuple[datetime, datetime]:
-    if window_hours == 2:
-        return peak_ts - timedelta(hours=1), peak_ts + timedelta(hours=1)
-    half_before = max(1, window_hours // 2)
-    win_start = peak_ts - timedelta(hours=half_before)
-    return win_start, win_start + timedelta(hours=window_hours)
+    win_start, win_end, _ = compute_dispatch_window(peak_ts, window_hours)
+    return win_start, win_end
 
 
 def run_ercot_4cp_pipeline(
@@ -537,10 +574,18 @@ def run_ercot_4cp_pipeline(
                 horizon=state["chosen_horizon"],
             )
         use_cqr = bool(req_cqr or apply_cqr_conformal)
+        cqr_d80, cqr_d90, cqr_n = (0.0, 0.0, 0)
         if use_cqr:
-            bun = _apply_cqr_to_bundle(bun, threshold_mw=snap.monthly_running_max_mw)
+            cqr_d80, cqr_d90, cqr_n = _query_causal_cqr_deltas_sql(store, as_of_timestamp)
+            bun = _apply_cqr_to_bundle(
+                bun,
+                threshold_mw=snap.monthly_running_max_mw,
+                delta_80_mw=cqr_d80,
+                delta_90_mw=cqr_d90,
+            )
         state["bundle"] = bun
         state["cqr_applied"] = use_cqr
+        state["cqr_meta"] = {"delta_80_mw": cqr_d80, "delta_90_mw": cqr_d90, "causal_pairs": cqr_n}
         inserted_rows = store.insert_forecasts(bun.points)
         tracer.log_span(
             name="forecast_agent_timestral_209m",
@@ -870,7 +915,26 @@ def run_ercot_4cp_pipeline(
     initial_plan, initial_verdict = state["critic_calls"][0]
     revised_plan, final_verdict = state["critic_calls"][-1]
     win_start, win_end = revised_plan.window_start, revised_plan.window_end
-    avoided_tco2 = cfg.avoided_peaker_tco2(final_verdict.safe_mw, revised_plan.window_hours)
+
+    # HARD SAFETY INVARIANT: Critic VETO/ABSTAIN CANNOT be overridden by CLI/API human_decision!
+    critic_cleared = bool(final_verdict.verdict == "GO" and final_verdict.constraints_pass)
+    effective_human_decision: HitlDecision = human_decision
+    if not critic_cleared and human_decision in ("APPROVED", "REDUCED"):
+        effective_human_decision = "REJECTED"
+        tracer.log_span(
+            name="critic_veto_blocked_hitl_approval",
+            input_data={"requested_human_decision": human_decision, "final_verdict": final_verdict.verdict},
+            output_data={
+                "enforced_human_decision": effective_human_decision,
+                "reason": "Deterministic Code Critic did not issue GO (constraints_pass=0); approval blocked.",
+            },
+        )
+    # Report avoided peaker CO2 ONLY when Critic issued GO (0.0 when VETO/ABSTAIN blocks dispatch)
+    avoided_tco2 = (
+        cfg.avoided_peaker_tco2(final_verdict.safe_mw, revised_plan.window_hours)
+        if critic_cleared
+        else 0.0
+    )
 
     # --- 3. Drafter (`ministral-14b-latest` with deterministic numeric fidelity guard) ---
     template_prescription = _format_prescription(
@@ -913,7 +977,7 @@ def run_ercot_4cp_pipeline(
     drafter_model = os.getenv("MISTRAL_SUBAGENT_MODEL", "ministral-14b-latest")
     if drafter_model == "ministral-3b-latest":
         drafter_model = "ministral-14b-latest"
-    turns.append({"step": "Drafter + HITL Gate", "model": drafter_model, "output": f"HITL={human_decision}"})
+    turns.append({"step": "Drafter + HITL Gate", "model": drafter_model, "output": f"HITL={effective_human_decision}"})
 
     # --- 4. Deterministic Langfuse Code Evaluators (ZERO LLM-as-a-judge) ---
     tracer.log_score(eval_constraints_pass(initial_verdict, stage="initial_draft"))
@@ -935,11 +999,13 @@ def run_ercot_4cp_pipeline(
     tracer.log_score(cost_eval)
     tracer.log_score(net_eval)
 
-    if human_decision != "PENDING":
-        tracer.record_hitl_annotation(
-            decision=human_decision,
-            operator_note=f"Sandbox HITL action recorded on {final_verdict.safe_mw:.1f} MW.",
+    if effective_human_decision != "PENDING":
+        note = (
+            f"Sandbox HITL action recorded on {final_verdict.safe_mw:.1f} MW."
+            if critic_cleared
+            else f"Requested {human_decision} blocked by deterministic Code Critic ({final_verdict.verdict}); enforced REJECTED."
         )
+        tracer.record_hitl_annotation(decision=effective_human_decision, operator_note=note)
 
     store.insert_agent_output(
         AgentOutputRecord(
@@ -950,14 +1016,14 @@ def run_ercot_4cp_pipeline(
             as_of_timestamp=as_of_timestamp,
             series_id=state["chosen_series"],
             proposed_mw=initial_verdict.proposed_mw,
-            safe_mw=final_verdict.safe_mw,
+            safe_mw=final_verdict.safe_mw if critic_cleared else 0.0,
             window_start=win_start,
             window_end=win_end,
             p_exceed_max=bundle.peak_exceedance_prob,
             cost_threshold=revised_plan.cost_threshold,
             critic_verdict=final_verdict.verdict,
             constraints_pass=final_verdict.constraints_pass,
-            human_decision=human_decision,
+            human_decision=effective_human_decision,
             cost_usd=tracer.total_cost_usd,
             latency_ms=tracer.elapsed_ms,
             payload={
@@ -966,6 +1032,7 @@ def run_ercot_4cp_pipeline(
                 "turns": turns,
                 "avoided_peaker_tco2": avoided_tco2,
                 "cqr_applied": state["cqr_applied"],
+                "cqr_meta": state.get("cqr_meta", {}),
                 "react_tool_calls_executed": state["tool_calls_executed"],
             },
         )
@@ -985,7 +1052,7 @@ def run_ercot_4cp_pipeline(
         revised_plan=revised_plan,
         final_verdict=final_verdict,
         operator_prescription=prescription,
-        human_decision=human_decision,
+        human_decision=effective_human_decision,
         total_cost_usd=tracer.total_cost_usd,
         elapsed_ms=tracer.elapsed_ms,
         orchestrator_mode=str(state["orchestrator_mode"]),

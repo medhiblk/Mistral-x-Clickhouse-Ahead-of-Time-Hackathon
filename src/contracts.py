@@ -7,7 +7,7 @@ Langfuse, Streamlit UI) imports identical field names and economic invariants im
 from __future__ import annotations
 
 from dataclasses import asdict, dataclass, field
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any, Literal
 
 # Native 21 quantile grid emitted by Timestral-209M
@@ -133,6 +133,29 @@ def apply_conformal_calibration(
     for i in range(1, len(adjusted)):
         adjusted[i] = max(adjusted[i], adjusted[i - 1])
     return tuple(adjusted)
+
+
+def compute_dispatch_window(
+    peak_hour_ending: datetime,
+    window_hours: int,
+) -> tuple[datetime, datetime, tuple[datetime, ...]]:
+    """Single authoritative ERCOT Hour-Ending dispatch window used by BOTH backtest and live cockpit.
+
+    ERCOT timestamps are Hour-Ending (HE): HE 17:00 represents wall-clock [16:00, 17:00).
+    - `window_hours == 2`: wall-clock [peak_he - 1h, peak_he + 1h) -> covers HE {peak_he, peak_he + 1h}.
+    - `window_hours >= 3`: centered on `peak_he` -> covers HE {peak_he - floor((w-1)/2) .. peak_he + ceil((w-1)/2)}.
+    Always satisfies: `len(hour_endings) == window_hours`, `win_end == hour_endings[-1]`, and
+    `(win_end - win_start) == timedelta(hours=window_hours)`.
+    """
+    w = max(1, int(window_hours))
+    if w in (1, 2):
+        win_start = peak_hour_ending - timedelta(hours=1)
+    else:
+        before = (w - 1) // 2
+        win_start = peak_hour_ending - timedelta(hours=before + 1)
+    win_end = win_start + timedelta(hours=w)
+    covered_hour_endings = tuple(win_start + timedelta(hours=k) for k in range(1, w + 1))
+    return win_start, win_end, covered_hour_endings
 
 
 def exceedance_probability_from_quantiles(

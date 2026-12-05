@@ -79,6 +79,7 @@ def main() -> int:
             },
             expected_output={
                 "official_4cp_ct": row["official_4cp_ct"],
+                "official_target_he": row.get("official_target_he", row["official_4cp_ct"]),
                 "official_mw": row["official_mw"],
                 "is_slide13_median_blindspot": ym in slide13_months,
             },
@@ -124,45 +125,48 @@ def main() -> int:
                 inp = _field(item, "input") or {}
                 ym = str(inp.get("month", ""))
                 row = rows_map[ym]
-                hit = bool(row["hit"])
-                hours = int(row["curtailed_hours"])
-                gross = 700_000.0 if hit else 0.0
-                cost = float(hours) * 10_000.0
+                curtailed_hes = list(row.get("curtailed_hour_endings") or [])
+                hours = len(curtailed_hes) if curtailed_hes else int(row["curtailed_hours"])
                 return {
                     "policy": p_key,
                     "month": ym,
-                    "hit": hit,
                     "curtailed_hours": hours,
                     "triggered_days": list(row["triggered_days"]),
-                    "gross_savings_usd": gross,
-                    "curtailment_cost_usd": cost,
-                    "net_value_usd": float(row["net_value_usd"]),
+                    "curtailed_hour_endings": curtailed_hes,
                 }
 
             return task
 
+        def _compute_independent_hit_and_net(
+            output: dict[str, Any], expected_output: dict[str, Any]
+        ) -> tuple[bool, float, float, float]:
+            """Independently score official 4CP Hour-Ending coverage and economics from raw dispatch hours."""
+            target_he = str(expected_output["official_target_he"])
+            curtailed_hes = set(output.get("curtailed_hour_endings") or [])
+            hit = target_he in curtailed_hes
+            hours = len(curtailed_hes)
+            gross = 700_000.0 if hit else 0.0
+            cost = float(hours) * 10_000.0
+            return hit, gross, cost, gross - cost
+
         def eval_official_hit(*, output: dict[str, Any], expected_output: dict[str, Any], **kwargs: Any) -> Evaluation:
-            official_day = str(expected_output["official_4cp_ct"])[:10]
-            day_dispatched = official_day in list(output.get("triggered_days") or [])
-            # Verify both day-level dispatch against expected official 4CP date AND 2h window coverage
-            hit = bool(output["hit"]) and day_dispatched
+            hit, _, _, _ = _compute_independent_hit_and_net(output, expected_output)
             return Evaluation(
                 name="official_4cp_hit",
                 value=1.0 if hit else 0.0,
                 data_type="BOOLEAN",
                 comment=(
-                    f"{output['month']} official 4CP={expected_output['official_4cp_ct']} "
-                    f"({expected_output['official_mw']:,.0f} MW) | day_dispatched={day_dispatched} "
-                    f"| days={output['triggered_days']}"
+                    f"{output['month']} target_he={expected_output['official_target_he']} "
+                    f"({expected_output['official_mw']:,.0f} MW) | independent_he_hit={hit} "
+                    f"| curtailed_hours={output['curtailed_hours']}"
                 ),
             )
 
         def eval_slide13_blind_miss(
             *, output: dict[str, Any], expected_output: dict[str, Any], **kwargs: Any
         ) -> Evaluation:
-            is_blind_miss = (not bool(output["hit"])) and bool(
-                expected_output.get("is_slide13_median_blindspot", False)
-            )
+            hit, _, _, _ = _compute_independent_hit_and_net(output, expected_output)
+            is_blind_miss = (not hit) and bool(expected_output.get("is_slide13_median_blindspot", False))
             return Evaluation(
                 name="no_slide13_green_trace_miss",
                 value=0.0 if is_blind_miss else 1.0,
@@ -174,27 +178,34 @@ def main() -> int:
                 ),
             )
 
-        def eval_net_value(*, output: dict[str, Any], **kwargs: Any) -> Evaluation:
+        def eval_net_value(*, output: dict[str, Any], expected_output: dict[str, Any], **kwargs: Any) -> Evaluation:
+            _, gross, cost, net = _compute_independent_hit_and_net(output, expected_output)
             return Evaluation(
                 name="net_value_usd",
-                value=float(output["net_value_usd"]),
+                value=float(net),
                 data_type="NUMERIC",
-                comment=(
-                    f"Gross ${output['gross_savings_usd']:,.0f} - "
-                    f"Curtailment ${output['curtailment_cost_usd']:,.0f} ({output['curtailed_hours']}h)"
-                ),
+                comment=f"Independent score: Gross ${gross:,.0f} - Curtailment ${cost:,.0f} ({output['curtailed_hours']}h)",
             )
 
         def eval_run_aggregate(*, item_results: list[Any], **kwargs: Any) -> list[Evaluation]:
-            hits = sum(1 for r in item_results if r.output and r.output.get("hit"))
-            net = sum(float(r.output.get("net_value_usd", 0.0)) for r in item_results if r.output)
-            hours = sum(int(r.output.get("curtailed_hours", 0)) for r in item_results if r.output)
+            hits = 0
+            net = 0.0
+            hours = 0
+            for r in item_results:
+                if not r.output:
+                    continue
+                for ev in r.evaluations:
+                    if ev.name == "official_4cp_hit" and ev.value == 1.0:
+                        hits += 1
+                    elif ev.name == "net_value_usd":
+                        net += float(ev.value)
+                hours += int(r.output.get("curtailed_hours", 0))
             return [
                 Evaluation(
                     name="hit_rate_12_peaks",
                     value=round(hits / max(len(item_results), 1), 4),
                     data_type="NUMERIC",
-                    comment=f"{hits}/{len(item_results)} official 4CP peaks hit (2018-2020)",
+                    comment=f"{hits}/{len(item_results)} official 4CP peaks hit (independent HE verification)",
                 ),
                 Evaluation(
                     name="total_3yr_net_value_usd",
@@ -218,8 +229,18 @@ def main() -> int:
                 "equal_monthly_cap_hours": 18,
             },
         )
-        hits = sum(1 for r in result.item_results if r.output and r.output.get("hit"))
-        net_sum = sum(float(r.output.get("net_value_usd", 0.0)) for r in result.item_results if r.output)
+        hits = sum(
+            1
+            for r in result.item_results
+            for ev in r.evaluations
+            if ev.name == "official_4cp_hit" and ev.value == 1.0
+        )
+        net_sum = sum(
+            float(ev.value)
+            for r in result.item_results
+            for ev in r.evaluations
+            if ev.name == "net_value_usd"
+        )
         exp_url = getattr(result, "experiment_url", None)
         summary_rows.append(
             {"run_name": run_name, "policy": policy_key, "hits": hits, "net_usd": net_sum, "url": exp_url}
