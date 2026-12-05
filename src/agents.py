@@ -446,6 +446,7 @@ def run_ercot_4cp_pipeline(
     realized_peak_mw: float | None = None,
     persist_local_trace: bool = True,
     apply_cqr_conformal: bool = False,
+    context_hours: int = 720,
 ) -> PipelineRunResult:
     """Execute the full multi-turn ReAct 5-agent ERCOT 4CP decision pipeline with Critic VETO & Langfuse evals."""
     cfg = config or EconomicConfig()
@@ -459,6 +460,7 @@ def run_ercot_4cp_pipeline(
             "as_of_timestamp": as_of_timestamp.isoformat(),
             "series_id": series_id,
             "horizon": horizon,
+            "context_hours": context_hours,
             "apply_cqr_conformal": apply_cqr_conformal,
         },
         enable_remote=enable_remote_langfuse,
@@ -482,11 +484,17 @@ def run_ercot_4cp_pipeline(
     c_star = max(cfg.critical_probability_threshold(window_hours=float(window_hours)), 0.25)
 
     # --- Real Executable Tool Handlers invoked directly by Mistral Large 4 (or offline fallback) ---
-    def exec_query_ercot_state(req_series: str = series_id, history_hours: int = 720) -> dict[str, Any]:
-        del history_hours  # ClickHouse client uses standard 720h lookback window
+    def exec_query_ercot_state(req_series: str = series_id, history_hours: int = context_hours) -> dict[str, Any]:
+        eff_history_hours = max(168, min(2880, int(history_hours or context_hours)))
+        if context_hours > 720:
+            eff_history_hours = max(eff_history_hours, context_hours)
         state["chosen_series"] = req_series or series_id
         t_data = time.perf_counter()
-        snap = store.query_ercot_state(as_of_timestamp=as_of_timestamp, series_id=state["chosen_series"])
+        snap = store.query_ercot_state(
+            as_of_timestamp=as_of_timestamp,
+            history_hours=eff_history_hours,
+            series_id=state["chosen_series"],
+        )
         state["snapshot"] = snap
         tracer.log_span(
             name="data_agent_clickhouse_sql",

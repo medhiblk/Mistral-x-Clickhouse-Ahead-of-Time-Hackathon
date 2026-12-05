@@ -14,6 +14,7 @@ from src.agents import run_ercot_4cp_pipeline
 from src.api import (
     SCENARIO_PRESETS,
     execute_run_payload,
+    execute_timestral_udf_payload,
     get_backtest_payload,
     get_ood_2024_payload,
     get_timestral_ablation_payload,
@@ -320,6 +321,31 @@ class TestEndToEndPipeline(unittest.TestCase):
         self.assertFalse(abstain_res.final_verdict.constraints_pass)
         self.assertEqual(abstain_res.human_decision, "REJECTED")
         self.assertEqual(abstain_res.avoided_peaker_tco2, 0.0)
+
+        # Verify ClickHouse url() SQL UDF HTTP bridge & CO2 pending semantics
+        udf_out = execute_timestral_udf_payload(
+            {
+                "series_id": "ERCOT_SYSTEM",
+                "forecast_origin": "2020-06-08T06:00:00",
+                "horizon": 6,
+                "history": [50_000.0 + i * 100.0 for i in range(48)],
+                "dry_run": True,
+            }
+        )
+        self.assertEqual(len(udf_out["rows"]), 6)
+        self.assertEqual(len(udf_out["rows"][0]["quantiles_21"]), 21)
+
+        run_ctx = execute_run_payload(
+            {
+                "as_of": "2020-08-12T06:00:00",
+                "horizon": 24,
+                "context_hours": 2880,
+                "dry_run": True,
+            }
+        )
+        self.assertEqual(run_ctx["context_hours"], 2880)
+        self.assertEqual(run_ctx["co2_status"], "projected_pending_hitl")
+        self.assertAlmostEqual(run_ctx["projected_peaker_tco2"], run_ctx["avoided_peaker_tco2"])
 
 
 if __name__ == "__main__":

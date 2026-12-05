@@ -72,11 +72,15 @@ LEFT JOIN ercot_monthly_peaks AS m
 WHERE o.year BETWEEN 2018 AND 2020
 ORDER BY o.year, o.month;
 
--- 5. Raw Timestral-209M vs Causal Online CQR Calibration Lift computed 100% in ClickHouse SQL
+-- 5. Raw Timestral-209M (720h) vs Causal Online CQR (720h) vs Native Long-Context (2,880h) in ClickHouse SQL
 CREATE OR REPLACE VIEW v_ercot_cqr_vs_raw_sql AS
 SELECT
     f.series_id,
-    if(f.series_id = 'ERCOT_SYSTEM_CQR', 'Causal Online CQR (Romano 2019)', 'Raw Timestral-209M (21q)') AS calibration_mode,
+    multiIf(
+        f.series_id = 'ERCOT_SYSTEM_2880H', 'Native 4-Month Long Context (2,880h · 10/12)',
+        f.series_id = 'ERCOT_SYSTEM_CQR',   'Causal Online CQR 720h (Romano 2019 · 9/12)',
+        'Raw Timestral-209M 720h (21q · 8/12)'
+    )                                                                        AS calibration_mode,
     count()                                                                  AS matched_hours,
     uniqExact(f.forecast_origin)                                             AS origins_evaluated,
     round(avg(abs(a.system_mw - f.q50)), 1)                                  AS mae_q50_mw,
@@ -88,11 +92,11 @@ SELECT
 FROM forecasts AS f
 INNER JOIN ercot_system_hourly AS a
     ON f.target_timestamp = a.timestamp
-WHERE f.series_id IN ('ERCOT_SYSTEM', 'ERCOT_SYSTEM_CQR')
+WHERE f.series_id IN ('ERCOT_SYSTEM', 'ERCOT_SYSTEM_CQR', 'ERCOT_SYSTEM_2880H')
   AND f.forecast_origin >= toDateTime('2018-06-01 00:00:00')
   AND f.forecast_origin <= toDateTime('2020-10-01 00:00:00')
 GROUP BY f.series_id
-ORDER BY f.series_id;
+ORDER BY mae_q50_mw ASC;
 
 -- 6. Summer 2024 Out-Of-Distribution Zero-Shot Calibration computed 100% in ClickHouse SQL
 CREATE OR REPLACE VIEW v_ercot_2024_ood_sql AS

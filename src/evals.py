@@ -81,17 +81,18 @@ def eval_missed_4cp_green_trace(
     realized_broke_max = realized_peak_mw is not None and realized_peak_mw > monthly_running_max_mw
 
     if (not median_triggers) and (tail_triggers or realized_broke_max):
-        detail = (
-            f"realized={realized_peak_mw:,.0f} MW > max={monthly_running_max_mw:,.0f} MW"
-            if realized_broke_max and realized_peak_mw is not None
-            else f"P(exceed)={p_exceed_monthly_max:.1%} >= c*={cost_threshold:.1%}"
-        )
+        if realized_broke_max and realized_peak_mw is not None:
+            detail = f"verified realized peak={realized_peak_mw:,.0f} MW > max={monthly_running_max_mw:,.0f} MW"
+            prefix = "SLIDE-13 VERIFIED MISS"
+        else:
+            detail = f"forecast-only tail divergence: P(exceed)={p_exceed_monthly_max:.1%} >= c*={cost_threshold:.1%}"
+            prefix = "SLIDE-13 TAIL-OVER-MEDIAN ALERT"
         return CodeEvalResult(
             name="missed_4cp_green_trace",
             value=0.0,
             data_type="BOOLEAN",
             comment=(
-                f"SLIDE-13 FLAG: HTTP 200 median q50={median_q50_mw:,.0f} MW missed tail peak "
+                f"{prefix}: HTTP 200 median q50={median_q50_mw:,.0f} MW <= threshold "
                 f"(q90={upper_q90_mw:,.0f} MW, {detail}). Quantile rule prevented blind miss."
             ),
         )

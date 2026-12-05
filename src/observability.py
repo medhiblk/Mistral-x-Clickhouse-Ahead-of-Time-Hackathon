@@ -266,6 +266,11 @@ class RunTracer:
             value=score.value,
             data_type="NUMERIC",
             comment=comment,
+            metadata={
+                "score_source": "ANNOTATION",
+                "hitl_decision": decision,
+                "operator_note": operator_note,
+            },
         )
         return score
 
@@ -276,18 +281,22 @@ class RunTracer:
         value: float,
         data_type: str,
         comment: str,
+        metadata: dict[str, Any] | None = None,
     ) -> None:
         if self._langfuse is None:
             return
         try:
             if hasattr(self._langfuse, "create_score"):
-                self._langfuse.create_score(
-                    trace_id=trace_id,
-                    name=name,
-                    value=value,
-                    data_type=data_type,
-                    comment=comment,
-                )
+                kwargs: dict[str, Any] = {
+                    "trace_id": trace_id,
+                    "name": name,
+                    "value": value,
+                    "data_type": data_type,
+                    "comment": comment,
+                }
+                if metadata:
+                    kwargs["metadata"] = metadata
+                self._langfuse.create_score(**kwargs)
             elif hasattr(self._langfuse, "score"):
                 self._langfuse.score(
                     trace_id=trace_id,

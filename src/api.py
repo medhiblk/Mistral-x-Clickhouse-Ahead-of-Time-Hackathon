@@ -376,6 +376,7 @@ def execute_run_payload(body: dict[str, Any]) -> dict[str, Any]:
     dry_run = bool(body.get("dry_run", False))
     series_id = str(body.get("series_id", "ERCOT_SYSTEM"))
     apply_cqr = bool(body.get("apply_cqr_conformal", False))
+    context_hours = max(168, min(2880, int(body.get("context_hours", 720))))
 
     cfg = EconomicConfig(
         tariff_4cp_usd_per_mw_year=float(body.get("tariff_4cp_usd_per_mw_year", 70_000.0)),
@@ -422,6 +423,7 @@ def execute_run_payload(body: dict[str, Any]) -> dict[str, Any]:
         enable_remote_langfuse=not dry_run,
         human_decision="PENDING",
         apply_cqr_conformal=apply_cqr,
+        context_hours=context_hours,
     )
 
     zone_forecasts, joint_zonal_ms = _build_joint_zone_forecasts(
@@ -466,7 +468,14 @@ def execute_run_payload(body: dict[str, Any]) -> dict[str, Any]:
         "human_decision": res.human_decision,
         "total_cost_usd": res.total_cost_usd,
         "elapsed_ms": res.elapsed_ms,
+        "context_hours": context_hours,
         "avoided_peaker_tco2": res.avoided_peaker_tco2,
+        "projected_peaker_tco2": res.avoided_peaker_tco2,
+        "co2_status": (
+            "projected_pending_hitl"
+            if (res.final_verdict.verdict == "GO" and res.final_verdict.constraints_pass and res.human_decision == "PENDING")
+            else ("confirmed" if (res.final_verdict.verdict == "GO" and res.human_decision in ("APPROVED", "REDUCED")) else "none")
+        ),
         "cqr_applied": res.cqr_applied,
         "agent_turns": list(res.agent_turns),
         "zonal_stress": list(res.zonal_stress),
@@ -604,6 +613,73 @@ def record_hitl_payload(body: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def execute_timestral_udf_payload(body: dict[str, Any]) -> dict[str, Any]:
+    """ClickHouse Cloud `url()` / ngrok HTTP UDF bridge for live Timestral-209M 21-quantile inference.
+
+    Allows ClickHouse Cloud SQL (`SELECT * FROM url('https://<tunnel>/api/timestral-udf', 'JSONEachRow', ...)`)
+    to invoke the local Timestral-209M 21-quantile model directly when ClickHouse Cloud has no native UDF.
+    """
+    from src.timestral_engine import forecast_hourly_series
+
+    series_id = str(body.get("series_id", "ERCOT_SYSTEM"))
+    horizon = max(1, min(168, int(body.get("horizon", 48))))
+    as_of = datetime.fromisoformat(str(body.get("forecast_origin", "2020-06-08T06:00:00")))
+    history = body.get("history")
+    if not isinstance(history, list) or len(history) < 24:
+        raise ValueError("`history` must be a numeric list of >= 24 hourly load values.")
+    values = [float(x) for x in history]
+    dry_run = bool(body.get("dry_run", False))
+
+    if dry_run:
+        last_v = values[-1]
+        rows = [
+            {
+                "series_id": series_id,
+                "forecast_origin": as_of.isoformat(),
+                "target_timestamp": (as_of + timedelta(hours=h)).isoformat(),
+                "horizon_step": h,
+                "q10": round(last_v * 0.96, 1),
+                "q50": round(last_v, 1),
+                "q90": round(last_v * 1.05, 1),
+                "quantiles_21": [round(last_v * (0.94 + 0.006 * i), 1) for i in range(21)],
+            }
+            for h in range(1, horizon + 1)
+        ]
+        return {"backend": "dry_run_udf", "latency_ms": 0.1, "series_id": series_id, "rows": rows}
+
+    fc_res = forecast_hourly_series(
+        values,
+        forecast_origin=as_of,
+        horizon=horizon,
+        run_id=f"ch-udf-{series_id}",
+        langfuse_trace_id="clickhouse-url-udf",
+        series_id=series_id,
+        local_files_only=True,
+    )
+    rows = [
+        {
+            "series_id": p.series_id,
+            "forecast_origin": p.forecast_origin.isoformat(),
+            "target_timestamp": p.target_timestamp.isoformat(),
+            "horizon_step": p.horizon_step,
+            "q05": round(p.q05, 1),
+            "q10": round(p.q10, 1),
+            "q50": round(p.q50, 1),
+            "q90": round(p.q90, 1),
+            "q95": round(p.q95, 1),
+            "quantiles_21": [round(q, 1) for q in p.quantiles_21],
+        }
+        for p in fc_res.points
+    ]
+    return {
+        "backend": fc_res.backend,
+        "latency_ms": fc_res.latency_ms,
+        "series_id": series_id,
+        "context_length": fc_res.context_length,
+        "rows": rows,
+    }
+
+
 class ErcotApiHandler(BaseHTTPRequestHandler):
     """Minimal CORS-enabled JSON API handler for any frontend."""
 
@@ -677,6 +753,8 @@ class ErcotApiHandler(BaseHTTPRequestHandler):
                 self._send_json(HTTPStatus.OK, execute_run_payload(body))
             elif path == "/api/hitl":
                 self._send_json(HTTPStatus.OK, record_hitl_payload(body))
+            elif path == "/api/timestral-udf":
+                self._send_json(HTTPStatus.OK, execute_timestral_udf_payload(body))
             else:
                 self._send_json(HTTPStatus.NOT_FOUND, {"error": f"Unknown POST route: {path}"})
         except ValueError as exc:
