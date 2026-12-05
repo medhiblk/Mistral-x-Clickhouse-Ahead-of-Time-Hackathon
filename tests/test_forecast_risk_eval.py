@@ -187,3 +187,22 @@ class TestImprovementHelpers(unittest.TestCase):
         r = brier_and_logloss(np.array([1.0, 0.0, 0.5]), np.array([1.0, 0.0, 1.0]))
         self.assertAlmostEqual(r["brier"], round(((1e-4) ** 2 * 2 + 0.25) / 3, 5), places=4)
         self.assertEqual(r["n"], 3)
+
+
+class TestRecalibrateHandoff(unittest.TestCase):
+    def test_recalibrate_points_uses_group_shifts_and_stays_monotone(self) -> None:
+        from src.risk import load_latest_level_shifts, recalibrate_points
+
+        origin = datetime(2020, 8, 13, 6)
+        pts = [
+            ForecastPoint("r", "", origin, origin + timedelta(hours=s), s, "ERCOT_SYSTEM", LINEAR_Q)
+            for s in (1, 11, 30, 35)
+        ]
+        shifts = [[float(g)] * len(LEVELS) for g in range(4)]
+        out = recalibrate_points(pts, shifts)
+        self.assertAlmostEqual(out[0].q50 - pts[0].q50, 0.0)  # 07:00, step 1 -> group 0
+        self.assertAlmostEqual(out[1].q50 - pts[1].q50, 1.0)  # 17:00, step 11 -> group 1
+        self.assertAlmostEqual(out[2].q50 - pts[2].q50, 2.0)  # 12:00 next day, step 30 -> group 2
+        self.assertAlmostEqual(out[3].q50 - pts[3].q50, 3.0)  # 17:00 next day, step 35 -> group 3
+        shipped = load_latest_level_shifts()
+        self.assertEqual((len(shipped), len(shipped[0])), (4, len(LEVELS)))

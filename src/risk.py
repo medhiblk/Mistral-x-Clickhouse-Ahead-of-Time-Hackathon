@@ -29,6 +29,7 @@ import math
 from collections.abc import Sequence
 from dataclasses import asdict, dataclass
 from datetime import datetime
+from pathlib import Path
 from typing import Any
 
 from src.contracts import TIMESTRAL_QUANTILE_LEVELS, EconomicConfig, ForecastPoint
@@ -203,3 +204,35 @@ def assess_exceedance_risk(
 
 def _iso(ts: datetime) -> str:
     return ts.isoformat()
+
+
+CALIBRATION_FILE = Path(__file__).resolve().parents[1] / "outputs" / "forecasting" / "improvement_study.json"
+
+
+def load_latest_level_shifts(path: Any = None) -> list[list[float]]:
+    """Per-group (4) x per-level (21) MW shifts fitted on the most recent prior summers.
+
+    Groups: 0 = steps 1-24 non-afternoon, 1 = steps 1-24 target hour 13-20,
+            2 = steps 25-48 non-afternoon, 3 = steps 25-48 target hour 13-20.
+    """
+    import json
+
+    data = json.loads((path or CALIBRATION_FILE).read_text(encoding="utf-8"))
+    by_year = data["recalibration"]["shifts_by_year_group_level_mw"]
+    latest = max(by_year, key=int)
+    return by_year[latest]
+
+
+def recalibrate_points(
+    points: Sequence[ForecastPoint], shifts: list[list[float]] | None = None
+) -> list[ForecastPoint]:
+    """Apply the validated per-level recalibration (report §11) to raw Timestral points."""
+    from dataclasses import replace
+
+    sh = shifts if shifts is not None else load_latest_level_shifts()
+    out: list[ForecastPoint] = []
+    for p in points:
+        group = (2 if p.horizon_step > 24 else 0) + int(13 <= p.target_timestamp.hour <= 20)
+        adj = [q + float(s) for q, s in zip(p.quantiles_21, sh[group], strict=True)]
+        out.append(replace(p, quantiles_21=tuple(monotone_quantiles(adj))))
+    return out
