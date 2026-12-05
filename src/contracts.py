@@ -43,12 +43,13 @@ SlaTier = Literal["batch_checkpointed", "flexible_training", "strict_realtime"]
 
 @dataclass(frozen=True)
 class EconomicConfig:
-    """Editable Oncor/ERCOT 4CP tariff and GPU campus parameters.
+    """Editable ERCOT 4CP/12CP tariff and GPU campus hypothesis parameters.
 
-    Defaults reflect verified physical/tariff orders of magnitude:
-    - Oncor 4CP transmission rider: ~$6.26/kW-mo (~$70,000-$75,000/MW-yr)
-    - 100 MW AI campus ~= 70,000 GPUs; 40 MW flexible batch ~= 28,000 GPUs
-    - Each of the 4 summer peaks (Jun-Sep) accounts for 1/4 of annual 4CP billing
+    All financial inputs are explicit editable UI parameters (per RESEARCH_4CP.md §7.1):
+    - Default tariff hypothesis: $70,000/MW-yr (~$5.83/kW-mo; adjustable to e.g. $75k/MW-yr)
+    - Campus order of magnitude (~1.4 kW/GPU all-in): 100 MW ~= 70k GPUs; 40 MW flex ~= 28k GPUs
+    - Batch deferral hypothesis: $250/MWh (editable $100-$2,000/MWh in UI)
+    - Regime parameter: `peaks_per_year=4` (current ERCOT 4CP) or `12` (proposed PUCT Project 58000 12CP)
     """
 
     tariff_4cp_usd_per_mw_year: float = 70_000.0

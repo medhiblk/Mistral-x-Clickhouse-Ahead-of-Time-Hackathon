@@ -110,14 +110,29 @@ class ClickHouseERCOTClient:
         if self._client is None:
             import clickhouse_connect  # type: ignore[import-not-found]
 
-            self._client = clickhouse_connect.get_client(
-                host=self.host,
-                port=self.port,
-                username=self.username,
-                password=self.password,
-                database=self.database,
-                secure=self.secure,
-            )
+            try:
+                self._client = clickhouse_connect.get_client(
+                    host=self.host,
+                    port=self.port,
+                    username=self.username,
+                    password=self.password,
+                    database=self.database,
+                    secure=self.secure,
+                    connect_timeout=8,
+                )
+            except Exception:  # noqa: BLE001 - venue Wi-Fi often blocks 8443; ClickHouse Cloud serves 443
+                if self.secure and self.port == 8443:
+                    self._client = clickhouse_connect.get_client(
+                        host=self.host,
+                        port=443,
+                        username=self.username,
+                        password=self.password,
+                        database=self.database,
+                        secure=True,
+                        connect_timeout=15,
+                    )
+                else:
+                    raise
         return self._client
 
     def _execute(self, operation: str, method: str, *args: Any, **kwargs: Any) -> Any:

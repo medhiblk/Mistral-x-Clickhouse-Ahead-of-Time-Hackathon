@@ -174,16 +174,31 @@ def load_shared_config() -> ClickHouseConnConfig | None:
 
 
 def connect_clickhouse(cfg: ClickHouseConnConfig, timeout_s: int = 15) -> Client:
-    return clickhouse_connect.get_client(
-        host=cfg.host,
-        port=cfg.port,
-        username=cfg.username,
-        password=cfg.password,
-        database=cfg.database,
-        secure=cfg.secure,
-        connect_timeout=timeout_s,
-        send_receive_timeout=max(30, timeout_s),
-    )
+    """Connect to ClickHouse Cloud; auto-fallback 8443 -> 443 when venue Wi-Fi blocks 8443."""
+    try:
+        return clickhouse_connect.get_client(
+            host=cfg.host,
+            port=cfg.port,
+            username=cfg.username,
+            password=cfg.password,
+            database=cfg.database,
+            secure=cfg.secure,
+            connect_timeout=min(timeout_s, 8),
+            send_receive_timeout=max(30, timeout_s),
+        )
+    except Exception:  # noqa: BLE001 - retry on standard HTTPS port 443 for ClickHouse Cloud
+        if cfg.secure and cfg.port == 8443:
+            return clickhouse_connect.get_client(
+                host=cfg.host,
+                port=443,
+                username=cfg.username,
+                password=cfg.password,
+                database=cfg.database,
+                secure=True,
+                connect_timeout=timeout_s,
+                send_receive_timeout=max(30, timeout_s),
+            )
+        raise
 
 
 def get_write_client(timeout_s: int = 15) -> Client:
@@ -237,10 +252,15 @@ def init_write_schema(client: Client) -> dict[str, Any]:
 
 
 def seed_official_4cp(client: Client, force_reseed: bool = False) -> int:
-    """Idempotently seed 2018-2021 official ERCOT 4CP peak intervals (CT wall-clock aligned)."""
+    """Idempotently seed 2018-2021 + verified 2024 PUCT Docket 55999 ERCOT 4CP peaks (CT wall-clock)."""
+    rows_to_seed = list(OFFICIAL_ERCOT_4CP_2018_2021) + [
+        (2024, 6, datetime(2024, 6, 30, 17, 45, tzinfo=UTC), 79_749.85, "PUCT Docket 55999 item 84 (verified)"),
+        (2024, 7, datetime(2024, 7, 1, 17, 0, tzinfo=UTC), 81_184.39, "PUCT Docket 55999 item 84 (verified)"),
+        (2024, 8, datetime(2024, 8, 20, 17, 0, tzinfo=UTC), 85_357.56, "PUCT Docket 55999 item 84 (verified)"),
+        (2024, 9, datetime(2024, 9, 20, 16, 0, tzinfo=UTC), 77_878.82, "PUCT Docket 55999 item 84 (verified)"),
+    ]
     existing = client.query("SELECT count() FROM ercot_official_4cp").result_rows[0][0]
-    if not force_reseed and existing >= len(OFFICIAL_ERCOT_4CP_2018_2021):
-        # Verify alignment (Sep 1, 2020 should be 14:30, not shifted 12:30)
+    if not force_reseed and existing >= len(rows_to_seed):
         chk = client.query(
             "SELECT toHour(interval_end_ct) FROM ercot_official_4cp WHERE year = 2020 AND month = 9 LIMIT 1"
         ).result_rows
@@ -250,10 +270,10 @@ def seed_official_4cp(client: Client, force_reseed: bool = False) -> int:
     client.command("TRUNCATE TABLE IF EXISTS ercot_official_4cp")
     client.insert(
         "ercot_official_4cp",
-        data=[list(row) for row in OFFICIAL_ERCOT_4CP_2018_2021],
+        data=[list(row) for row in rows_to_seed],
         column_names=["year", "month", "interval_end_ct", "official_mw", "source_doc"],
     )
-    return len(OFFICIAL_ERCOT_4CP_2018_2021)
+    return len(rows_to_seed)
 
 
 def query_prior_month_max_floor(
