@@ -72,13 +72,15 @@ LEFT JOIN ercot_monthly_peaks AS m
 WHERE o.year BETWEEN 2018 AND 2020
 ORDER BY o.year, o.month;
 
--- 5. Raw Timestral-209M (720h) vs Causal Online CQR (720h) vs Native Long-Context (2,880h) in ClickHouse SQL
+-- 5. Raw 720h vs Causal Online CQR vs Native 2,880h vs 2,880h + NASA ASOF JOIN in ClickHouse SQL
 CREATE OR REPLACE VIEW v_ercot_cqr_vs_raw_sql AS
 SELECT
     f.series_id,
     multiIf(
-        f.series_id = 'ERCOT_SYSTEM_2880H', 'Native 4-Month Long Context (2,880h · 10/12)',
-        f.series_id = 'ERCOT_SYSTEM_CQR',   'Causal Online CQR 720h (Romano 2019 · 9/12)',
+        f.series_id = 'ERCOT_SYSTEM_2880H_NASA',     '2,880h + NASA POWER past_covariates (100% causal)',
+        f.series_id = 'ERCOT_SYSTEM_2880H_NASA_CAL', '2,880h + NASA past_cov + Calendar known_cov (100% causal)',
+        f.series_id = 'ERCOT_SYSTEM_2880H',          'Native 4-Month Long Context (2,880h · 10/12)',
+        f.series_id = 'ERCOT_SYSTEM_CQR',            'Causal Online CQR 720h (Romano 2019 · 9/12)',
         'Raw Timestral-209M 720h (21q · 8/12)'
     )                                                                        AS calibration_mode,
     count()                                                                  AS matched_hours,
@@ -92,7 +94,13 @@ SELECT
 FROM forecasts AS f
 INNER JOIN ercot_system_hourly AS a
     ON f.target_timestamp = a.timestamp
-WHERE f.series_id IN ('ERCOT_SYSTEM', 'ERCOT_SYSTEM_CQR', 'ERCOT_SYSTEM_2880H')
+WHERE f.series_id IN (
+    'ERCOT_SYSTEM',
+    'ERCOT_SYSTEM_CQR',
+    'ERCOT_SYSTEM_2880H',
+    'ERCOT_SYSTEM_2880H_NASA',
+    'ERCOT_SYSTEM_2880H_NASA_CAL'
+)
   AND f.forecast_origin >= toDateTime('2018-06-01 00:00:00')
   AND f.forecast_origin <= toDateTime('2020-10-01 00:00:00')
 GROUP BY f.series_id
@@ -129,5 +137,6 @@ SELECT
 FROM forecasts AS f
 INNER JOIN eia2024 AS e
     ON f.target_timestamp = e.ts_ct
-WHERE f.series_id = 'ERCOT_SYSTEM_2024_OOD'
-GROUP BY f.series_id;
+WHERE f.series_id IN ('ERCOT_SYSTEM_2024_OOD', 'ERCOT_SYSTEM_2024_OOD_NASA')
+GROUP BY f.series_id
+ORDER BY mae_q50_mw ASC;
