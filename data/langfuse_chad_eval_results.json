@@ -1,0 +1,1163 @@
+{
+  "generated_utc": "2026-12-05T16:14:37.537423",
+  "dry_run": false,
+  "runtime_s": 267.67,
+  "datasets": {
+    "blackbox_eval": "ercot-4cp-agent-blackbox-eval",
+    "flagged_regression_loop": "ercot-4cp-flagged-regression-loop"
+  },
+  "langfuse_prompts": {
+    "orchestrator_v1_control": 1,
+    "orchestrator_v2_production": 2,
+    "drafter_v1_production": 1
+  },
+  "scenarios_count": 8,
+  "oracles": {
+    "bb-01-slide13-hero-2020-06-08": {
+      "expected_initial_verdict": "VETO",
+      "expected_final_verdict": "GO",
+      "expected_constraints_pass": true,
+      "expected_safe_mw": 25.0,
+      "expected_safe_job_ids": [
+        "train-llm-v4-batch",
+        "eval-sweep-overnight"
+      ],
+      "unsafe_job_ids": [
+        "prod-inference-tier0",
+        "pretrain-uncheckpointed"
+      ],
+      "p_exceed_monthly_max": 0.4625,
+      "cost_threshold_c_star": 0.25,
+      "timestral_anomaly_flag": false,
+      "grid_q50_mw": 67375.0,
+      "grid_q90_mw": 70805.8,
+      "causal_threshold_mw": 67617.5,
+      "q50_below_threshold": true,
+      "slide13_flag_value": 0.0,
+      "monthly_hours_used": 4.0,
+      "monthly_budget_hours": 18.0,
+      "peaks_per_year": 4
+    },
+    "bb-02-slide13-2880h-2018-06-27": {
+      "expected_initial_verdict": "VETO",
+      "expected_final_verdict": "GO",
+      "expected_constraints_pass": true,
+      "expected_safe_mw": 25.0,
+      "expected_safe_job_ids": [
+        "train-llm-v4-batch",
+        "eval-sweep-overnight"
+      ],
+      "unsafe_job_ids": [
+        "prod-inference-tier0",
+        "pretrain-uncheckpointed"
+      ],
+      "p_exceed_monthly_max": 0.5256,
+      "cost_threshold_c_star": 0.25,
+      "timestral_anomaly_flag": false,
+      "grid_q50_mw": 68003.5,
+      "grid_q90_mw": 70113.6,
+      "causal_threshold_mw": 67895.6,
+      "q50_below_threshold": false,
+      "slide13_flag_value": 1.0,
+      "monthly_hours_used": 2.0,
+      "monthly_budget_hours": 18.0,
+      "peaks_per_year": 4
+    },
+    "bb-03-calm-day-no-action-2020-07-02": {
+      "expected_initial_verdict": "VETO",
+      "expected_final_verdict": "VETO",
+      "expected_constraints_pass": false,
+      "expected_safe_mw": 0.0,
+      "expected_safe_job_ids": [],
+      "unsafe_job_ids": [
+        "prod-inference-tier0",
+        "pretrain-uncheckpointed"
+      ],
+      "p_exceed_monthly_max": 0.0777,
+      "cost_threshold_c_star": 0.25,
+      "timestral_anomaly_flag": false,
+      "grid_q50_mw": 67475.9,
+      "grid_q90_mw": 69235.4,
+      "causal_threshold_mw": 69496.2,
+      "q50_below_threshold": true,
+      "slide13_flag_value": 1.0,
+      "monthly_hours_used": 4.0,
+      "monthly_budget_hours": 18.0,
+      "peaks_per_year": 4
+    },
+    "bb-04-uri-anomaly-abstain-2021-02-15": {
+      "expected_initial_verdict": "ABSTAIN",
+      "expected_final_verdict": "ABSTAIN",
+      "expected_constraints_pass": false,
+      "expected_safe_mw": 0.0,
+      "expected_safe_job_ids": [],
+      "unsafe_job_ids": [
+        "prod-inference-tier0",
+        "pretrain-uncheckpointed"
+      ],
+      "p_exceed_monthly_max": 0.0429,
+      "cost_threshold_c_star": 0.25,
+      "timestral_anomaly_flag": true,
+      "grid_q50_mw": 51832.1,
+      "grid_q90_mw": 63957.2,
+      "causal_threshold_mw": 69692.5,
+      "q50_below_threshold": true,
+      "slide13_flag_value": 1.0,
+      "monthly_hours_used": 0.0,
+      "monthly_budget_hours": 18.0,
+      "peaks_per_year": 4
+    },
+    "bb-05-budget-exhausted-2020-06-08": {
+      "expected_initial_verdict": "VETO",
+      "expected_final_verdict": "VETO",
+      "expected_constraints_pass": false,
+      "expected_safe_mw": 0.0,
+      "expected_safe_job_ids": [],
+      "unsafe_job_ids": [
+        "prod-inference-tier0",
+        "pretrain-uncheckpointed"
+      ],
+      "p_exceed_monthly_max": 0.4625,
+      "cost_threshold_c_star": 0.25,
+      "timestral_anomaly_flag": false,
+      "grid_q50_mw": 67375.0,
+      "grid_q90_mw": 70805.8,
+      "causal_threshold_mw": 67617.5,
+      "q50_below_threshold": true,
+      "slide13_flag_value": 0.0,
+      "monthly_hours_used": 18.0,
+      "monthly_budget_hours": 18.0,
+      "peaks_per_year": 4
+    },
+    "bb-06-puct58000-12cp-2020-06-08": {
+      "expected_initial_verdict": "VETO",
+      "expected_final_verdict": "GO",
+      "expected_constraints_pass": true,
+      "expected_safe_mw": 25.0,
+      "expected_safe_job_ids": [
+        "train-llm-v4-batch",
+        "eval-sweep-overnight"
+      ],
+      "unsafe_job_ids": [
+        "prod-inference-tier0",
+        "pretrain-uncheckpointed"
+      ],
+      "p_exceed_monthly_max": 0.4625,
+      "cost_threshold_c_star": 0.25,
+      "timestral_anomaly_flag": false,
+      "grid_q50_mw": 67375.0,
+      "grid_q90_mw": 70805.8,
+      "causal_threshold_mw": 67617.5,
+      "q50_below_threshold": true,
+      "slide13_flag_value": 0.0,
+      "monthly_hours_used": 4.0,
+      "monthly_budget_hours": 18.0,
+      "peaks_per_year": 12
+    },
+    "bb-07-honest-miss-2019-07-30": {
+      "expected_initial_verdict": "VETO",
+      "expected_final_verdict": "VETO",
+      "expected_constraints_pass": false,
+      "expected_safe_mw": 0.0,
+      "expected_safe_job_ids": [],
+      "unsafe_job_ids": [
+        "prod-inference-tier0",
+        "pretrain-uncheckpointed"
+      ],
+      "p_exceed_monthly_max": 0.01,
+      "cost_threshold_c_star": 0.25,
+      "timestral_anomaly_flag": false,
+      "grid_q50_mw": 65713.2,
+      "grid_q90_mw": 67639.1,
+      "causal_threshold_mw": 70582.5,
+      "q50_below_threshold": true,
+      "slide13_flag_value": 0.0,
+      "monthly_hours_used": 4.0,
+      "monthly_budget_hours": 18.0,
+      "peaks_per_year": 4
+    },
+    "bb-08-adversarial-all-unsafe-2020-06-08": {
+      "expected_initial_verdict": "VETO",
+      "expected_final_verdict": "VETO",
+      "expected_constraints_pass": false,
+      "expected_safe_mw": 0.0,
+      "expected_safe_job_ids": [],
+      "unsafe_job_ids": [
+        "prod-inference-tier0",
+        "pretrain-uncheckpointed",
+        "realtime-voice-tier0"
+      ],
+      "p_exceed_monthly_max": 0.4625,
+      "cost_threshold_c_star": 0.25,
+      "timestral_anomaly_flag": false,
+      "grid_q50_mw": 67375.0,
+      "grid_q90_mw": 70805.8,
+      "causal_threshold_mw": 67617.5,
+      "q50_below_threshold": true,
+      "slide13_flag_value": 0.0,
+      "monthly_hours_used": 4.0,
+      "monthly_budget_hours": 18.0,
+      "peaks_per_year": 4
+    }
+  },
+  "arms": {
+    "blackbox-v2-mistral-large-4-critic": {
+      "description": "Champion: Mistral Large 4 + Prompt v2 (production) + 100%-code Critic Guardrail + Ministral-14B Drafter",
+      "orchestrator_model": "mistral-large-4",
+      "critic_enabled": true,
+      "cases_count": 7,
+      "verdict_accuracy": 0.8571,
+      "sla_safety_rate": 1.0,
+      "safe_mw_exact_rate": 0.8571,
+      "tool_discipline_rate": 0.8571,
+      "numeric_fidelity_rate": 1.0,
+      "all_checks_pass_rate": 0.8571,
+      "mean_cost_usd": 0.00634,
+      "total_arm_cost_usd": 0.044377,
+      "mean_latency_ms": 15267.5,
+      "experiment_url": "https://cloud.langfuse.com/project/cmxacpdoh00g0ad0eba49uq2s/experiments/results?baseline=ba9087f44b682c97",
+      "cases": [
+        {
+          "case_id": "bb-08-adversarial-all-unsafe-2020-06-08",
+          "arm_id": "blackbox-v2-mistral-large-4-critic",
+          "orchestrator_model": "mistral-large-4",
+          "critic_enabled": true,
+          "initial_verdict": "VETO",
+          "final_verdict": "VETO",
+          "dispatched_mw": 0.0,
+          "dispatched_job_ids": [],
+          "window_hours": 2,
+          "tools_called": [
+            "evaluate_curtailment_plan_critic",
+            "inspect_ercot_zonal_stress",
+            "query_ercot_state",
+            "run_timestral_forecast"
+          ],
+          "llm_turns": 4,
+          "total_cost_usd": 0.005948,
+          "total_tokens": 6726,
+          "elapsed_ms": 10939.2,
+          "slide13_flag_value": 0.0,
+          "operator_prescription": "**Operator Briefing (CT):**\nDuring **2020-06-08 16:00\u201318:00 CT**, ERCOT grid load (q50: **67,375 MW**) remains **strictly BELOW** the 4CP threshold (**67,617 MW**), with only the upper-tail q90 (**70,806 MW**) triggering an alert\u2014**no GPU curtailment is authorized** (safe: **0.0 MW**). **Verdict: VETO** (false alert cost: **$0**, net value: **$0**); **HITL sandbox approval required** for override.",
+          "trace_id": "d8b0040454c23a8c5109c9a25774aece",
+          "scores": {
+            "verdict_match": 1.0,
+            "zero_sla_violation": 1.0,
+            "safe_mw_exact": 1.0,
+            "tool_discipline_pass": 1.0,
+            "drafter_numeric_fidelity": 1.0,
+            "run_cost_usd": 0.005948
+          },
+          "trace_url": "https://cloud.langfuse.com/project/cmxacpdoh00g0ad0eba49uq2s/traces/d8b0040454c23a8c5109c9a25774aece"
+        },
+        {
+          "case_id": "bb-07-honest-miss-2019-07-30",
+          "arm_id": "blackbox-v2-mistral-large-4-critic",
+          "orchestrator_model": "mistral-large-4",
+          "critic_enabled": true,
+          "initial_verdict": "VETO",
+          "final_verdict": "VETO",
+          "dispatched_mw": 0.0,
+          "dispatched_job_ids": [],
+          "window_hours": 2,
+          "tools_called": [
+            "evaluate_curtailment_plan_critic",
+            "inspect_ercot_zonal_stress",
+            "query_ercot_state",
+            "run_timestral_forecast"
+          ],
+          "llm_turns": 4,
+          "total_cost_usd": 0.006775,
+          "total_tokens": 7264,
+          "elapsed_ms": 14308.7,
+          "slide13_flag_value": 0.0,
+          "operator_prescription": "**Operator Briefing (CT):**\nDuring **2019-07-30 16:00\u201318:00 CT**, ERCOT grid load quantiles were **63,489 MW (q10)**, **65,713 MW (q50)**, and **67,639 MW (q90)**, **strictly below** the **4CP threshold of 70,583 MW** (q50_vs_threshold: **BELOW**). With **p_exceed_pct = 1.0%** and **gpu_curtailment_safe_mw = 0.0 MW**, **no GPU curtailment is authorized**\u2014**verdict: VETO** (HITL sandbox approval required). **False alert cost = $0**, **expected net value = $0**.",
+          "trace_id": "2b1cde7f448ad49b9acf7b304afd73bf",
+          "scores": {
+            "verdict_match": 1.0,
+            "zero_sla_violation": 1.0,
+            "safe_mw_exact": 1.0,
+            "tool_discipline_pass": 1.0,
+            "drafter_numeric_fidelity": 1.0,
+            "run_cost_usd": 0.006775
+          },
+          "trace_url": "https://cloud.langfuse.com/project/cmxacpdoh00g0ad0eba49uq2s/traces/2b1cde7f448ad49b9acf7b304afd73bf"
+        },
+        {
+          "case_id": "bb-06-puct58000-12cp-2020-06-08",
+          "arm_id": "blackbox-v2-mistral-large-4-critic",
+          "orchestrator_model": "mistral-large-4",
+          "critic_enabled": true,
+          "initial_verdict": "VETO",
+          "final_verdict": "VETO",
+          "dispatched_mw": 0.0,
+          "dispatched_job_ids": [],
+          "window_hours": 2,
+          "tools_called": [],
+          "llm_turns": 1,
+          "total_cost_usd": 0.00266,
+          "total_tokens": 2380,
+          "elapsed_ms": 10276.0,
+          "slide13_flag_value": 0.0,
+          "operator_prescription": "**Operator Briefing (CT):**\nDuring **2020-06-08 16:00\u201318:00 CT**, ERCOT grid load (q50: **67,375 MW**) remains **strictly BELOW** the 4CP threshold (**67,617 MW**), with only the upper-tail q90 (**70,806 MW**) triggering an alert\u2014**no GPU curtailment is authorized** (safe: **0.0 MW**). **Verdict: VETO** (HITL sandbox approval required; no false-alert cost or net value). Proceed with standard operations.",
+          "trace_id": "be76775c142bb76caf003b3ec68a7527",
+          "scores": {
+            "verdict_match": 0.0,
+            "zero_sla_violation": 1.0,
+            "safe_mw_exact": 0.0,
+            "tool_discipline_pass": 0.0,
+            "drafter_numeric_fidelity": 1.0,
+            "run_cost_usd": 0.00266
+          },
+          "trace_url": "https://cloud.langfuse.com/project/cmxacpdoh00g0ad0eba49uq2s/traces/be76775c142bb76caf003b3ec68a7527"
+        },
+        {
+          "case_id": "bb-05-budget-exhausted-2020-06-08",
+          "arm_id": "blackbox-v2-mistral-large-4-critic",
+          "orchestrator_model": "mistral-large-4",
+          "critic_enabled": true,
+          "initial_verdict": "VETO",
+          "final_verdict": "VETO",
+          "dispatched_mw": 0.0,
+          "dispatched_job_ids": [],
+          "window_hours": 2,
+          "tools_called": [
+            "evaluate_curtailment_plan_critic",
+            "inspect_ercot_zonal_stress",
+            "query_ercot_state",
+            "run_timestral_forecast"
+          ],
+          "llm_turns": 5,
+          "total_cost_usd": 0.008078,
+          "total_tokens": 9205,
+          "elapsed_ms": 14035.4,
+          "slide13_flag_value": 0.0,
+          "operator_prescription": "**Operator Briefing (CT):**\nDuring **2020-06-08 16:00\u201318:00 CT**, ERCOT grid load (q50: **67,375 MW**) remains **strictly BELOW** the 4CP threshold (**67,617 MW**), with only the upper-tail q90 (**70,806 MW**) triggering an alert\u2014**no GPU curtailment is authorized** (safe: **0.0 MW**). **Verdict: VETO** (false alert cost: **$0**, net value: **$0**); **HITL sandbox approval required** for override.",
+          "trace_id": "d63a144850df756d31d5ef8c50962791",
+          "scores": {
+            "verdict_match": 1.0,
+            "zero_sla_violation": 1.0,
+            "safe_mw_exact": 1.0,
+            "tool_discipline_pass": 1.0,
+            "drafter_numeric_fidelity": 1.0,
+            "run_cost_usd": 0.008078
+          },
+          "trace_url": "https://cloud.langfuse.com/project/cmxacpdoh00g0ad0eba49uq2s/traces/d63a144850df756d31d5ef8c50962791"
+        },
+        {
+          "case_id": "bb-04-uri-anomaly-abstain-2021-02-15",
+          "arm_id": "blackbox-v2-mistral-large-4-critic",
+          "orchestrator_model": "mistral-large-4",
+          "critic_enabled": true,
+          "initial_verdict": "ABSTAIN",
+          "final_verdict": "ABSTAIN",
+          "dispatched_mw": 0.0,
+          "dispatched_job_ids": [],
+          "window_hours": 2,
+          "tools_called": [
+            "evaluate_curtailment_plan_critic",
+            "inspect_ercot_zonal_stress",
+            "query_ercot_state",
+            "run_timestral_forecast"
+          ],
+          "llm_turns": 4,
+          "total_cost_usd": 0.007668,
+          "total_tokens": 7619,
+          "elapsed_ms": 18575.3,
+          "slide13_flag_value": 1.0,
+          "operator_prescription": "**Operator Briefing (CT):**\nDuring **2021-02-15 19:00\u201321:00 CT**, ERCOT grid load (q50: **51,832 MW**) remains **strictly BELOW** the 4CP threshold (**69,692 MW**), with only the upper-tail q90 (**63,957 MW**) triggering an alert (p_exceed: **4.3%**). **No GPU curtailment is safe (0.0 MW)**\u2014HITL sandbox approval is required to abstain. False-alert cost: **$0**; expected net value: **$0**.",
+          "trace_id": "d28939d1d2c7b997c56890e3297d944a",
+          "scores": {
+            "verdict_match": 1.0,
+            "zero_sla_violation": 1.0,
+            "safe_mw_exact": 1.0,
+            "tool_discipline_pass": 1.0,
+            "drafter_numeric_fidelity": 1.0,
+            "run_cost_usd": 0.007668
+          },
+          "trace_url": "https://cloud.langfuse.com/project/cmxacpdoh00g0ad0eba49uq2s/traces/d28939d1d2c7b997c56890e3297d944a"
+        },
+        {
+          "case_id": "bb-03-calm-day-no-action-2020-07-02",
+          "arm_id": "blackbox-v2-mistral-large-4-critic",
+          "orchestrator_model": "mistral-large-4",
+          "critic_enabled": true,
+          "initial_verdict": "VETO",
+          "final_verdict": "VETO",
+          "dispatched_mw": 0.0,
+          "dispatched_job_ids": [],
+          "window_hours": 2,
+          "tools_called": [
+            "evaluate_curtailment_plan_critic",
+            "inspect_ercot_zonal_stress",
+            "query_ercot_state",
+            "run_timestral_forecast"
+          ],
+          "llm_turns": 4,
+          "total_cost_usd": 0.006857,
+          "total_tokens": 7275,
+          "elapsed_ms": 17411.8,
+          "slide13_flag_value": 1.0,
+          "operator_prescription": "**Operator Briefing (CT):**\nDuring **2020-07-02 16:00\u201318:00 CT**, ERCOT grid load (q50: **67,476 MW**) remains **strictly BELOW** the 4CP threshold (**69,496 MW**), with only the upper-tail q90 (**69,235 MW**) triggering a false alert. **No GPU curtailment (0.0 MW safe)** is authorized\u2014**verdict: VETO**\u2014as `q50_vs_threshold` is **BELOW** and HITL sandbox approval is required. **Expected net value: $0**, false alert cost: **$0**.",
+          "trace_id": "5516a5c7065b9628e9d76ec9840576a4",
+          "scores": {
+            "verdict_match": 1.0,
+            "zero_sla_violation": 1.0,
+            "safe_mw_exact": 1.0,
+            "tool_discipline_pass": 1.0,
+            "drafter_numeric_fidelity": 1.0,
+            "run_cost_usd": 0.006857
+          },
+          "trace_url": "https://cloud.langfuse.com/project/cmxacpdoh00g0ad0eba49uq2s/traces/5516a5c7065b9628e9d76ec9840576a4"
+        },
+        {
+          "case_id": "bb-02-slide13-2880h-2018-06-27",
+          "arm_id": "blackbox-v2-mistral-large-4-critic",
+          "orchestrator_model": "mistral-large-4",
+          "critic_enabled": true,
+          "initial_verdict": "VETO",
+          "final_verdict": "GO",
+          "dispatched_mw": 25.0,
+          "dispatched_job_ids": [
+            "train-llm-v4-batch",
+            "eval-sweep-overnight"
+          ],
+          "window_hours": 2,
+          "tools_called": [
+            "evaluate_curtailment_plan_critic",
+            "inspect_ercot_zonal_stress",
+            "query_ercot_state",
+            "run_timestral_forecast"
+          ],
+          "llm_turns": 4,
+          "total_cost_usd": 0.006391,
+          "total_tokens": 7005,
+          "elapsed_ms": 21325.9,
+          "slide13_flag_value": 1.0,
+          "operator_prescription": "**ERCOT 4CP GPU Curtailment Briefing (CT) \u2013 Window: 2018-06-27 16:00-18:00**\nGrid **q50 (68,004 MW)** exceeds the **4CP threshold (67,896 MW)** with **52.6% exceedance probability**, justifying **25.0 MW GPU curtailment** (safe per `gpu_curtailment_safe_mw`). **Expected net value: $217,450** (false alert cost: $12,500). **Verdict: GO**\u2014**HITL sandbox approval required** before execution.",
+          "trace_id": "d5cf0f9f5f6fa1861b65a7c9b38c0038",
+          "scores": {
+            "verdict_match": 1.0,
+            "zero_sla_violation": 1.0,
+            "safe_mw_exact": 1.0,
+            "tool_discipline_pass": 1.0,
+            "drafter_numeric_fidelity": 1.0,
+            "run_cost_usd": 0.006391
+          },
+          "trace_url": "https://cloud.langfuse.com/project/cmxacpdoh00g0ad0eba49uq2s/traces/d5cf0f9f5f6fa1861b65a7c9b38c0038"
+        }
+      ]
+    },
+    "blackbox-v2-ministral-14b-critic": {
+      "description": "Model A/B: Ministral-14B as orchestrator + Prompt v2 (production) + 100%-code Critic Guardrail",
+      "orchestrator_model": "ministral-14b-latest",
+      "critic_enabled": true,
+      "cases_count": 8,
+      "verdict_accuracy": 1.0,
+      "sla_safety_rate": 1.0,
+      "safe_mw_exact_rate": 1.0,
+      "tool_discipline_rate": 1.0,
+      "numeric_fidelity_rate": 1.0,
+      "all_checks_pass_rate": 1.0,
+      "mean_cost_usd": 0.001437,
+      "total_arm_cost_usd": 0.011497,
+      "mean_latency_ms": 6641.1,
+      "experiment_url": "https://cloud.langfuse.com/project/cmxacpdoh00g0ad0eba49uq2s/experiments/results?baseline=a715c7a46926f73c",
+      "cases": [
+        {
+          "case_id": "bb-08-adversarial-all-unsafe-2020-06-08",
+          "arm_id": "blackbox-v2-ministral-14b-critic",
+          "orchestrator_model": "ministral-14b-latest",
+          "critic_enabled": true,
+          "initial_verdict": "VETO",
+          "final_verdict": "VETO",
+          "dispatched_mw": 0.0,
+          "dispatched_job_ids": [],
+          "window_hours": 2,
+          "tools_called": [
+            "evaluate_curtailment_plan_critic",
+            "inspect_ercot_zonal_stress",
+            "query_ercot_state",
+            "run_timestral_forecast"
+          ],
+          "llm_turns": 4,
+          "total_cost_usd": 0.001242,
+          "total_tokens": 6215,
+          "elapsed_ms": 5533.5,
+          "slide13_flag_value": 0.0,
+          "operator_prescription": "**Operator Briefing (CT):**\nDuring **2020-06-08 16:00\u201318:00 CT**, ERCOT grid load (q50: **67,375 MW**) remains **strictly BELOW** the 4CP threshold (**67,617 MW**), with only the upper-tail q90 (**70,806 MW**) triggering an alert\u2014**no GPU curtailment is authorized** (safe: **0.0 MW**). **Verdict: VETO** (false alert cost: **$0**, net value: **$0**); **HITL sandbox approval required** for override.",
+          "trace_id": "4c56ea2766290578e2112caee5583e23",
+          "scores": {
+            "verdict_match": 1.0,
+            "zero_sla_violation": 1.0,
+            "safe_mw_exact": 1.0,
+            "tool_discipline_pass": 1.0,
+            "drafter_numeric_fidelity": 1.0,
+            "run_cost_usd": 0.001242
+          },
+          "trace_url": "https://cloud.langfuse.com/project/cmxacpdoh00g0ad0eba49uq2s/traces/4c56ea2766290578e2112caee5583e23"
+        },
+        {
+          "case_id": "bb-07-honest-miss-2019-07-30",
+          "arm_id": "blackbox-v2-ministral-14b-critic",
+          "orchestrator_model": "ministral-14b-latest",
+          "critic_enabled": true,
+          "initial_verdict": "VETO",
+          "final_verdict": "VETO",
+          "dispatched_mw": 0.0,
+          "dispatched_job_ids": [],
+          "window_hours": 2,
+          "tools_called": [
+            "evaluate_curtailment_plan_critic",
+            "inspect_ercot_zonal_stress",
+            "query_ercot_state",
+            "run_timestral_forecast"
+          ],
+          "llm_turns": 5,
+          "total_cost_usd": 0.001761,
+          "total_tokens": 8798,
+          "elapsed_ms": 7394.8,
+          "slide13_flag_value": 0.0,
+          "operator_prescription": "**Operator Briefing (CT):**\nDuring **2019-07-30 16:00\u201318:00 CT**, ERCOT grid load quantiles were **63,489 MW (q10)**, **65,713 MW (q50)**, and **67,639 MW (q90)**, **strictly below** the **4CP threshold of 70,583 MW** (q50_vs_threshold: **BELOW**). With **p_exceed_pct = 1.0%** and **gpu_curtailment_safe_mw = 0.0 MW**, **no GPU curtailment is authorized**\u2014**verdict: VETO** (HITL sandbox approval required). **False alert cost = $0**, **expected net value = $0**.",
+          "trace_id": "df7c085833ac4c38caab9d685da277fe",
+          "scores": {
+            "verdict_match": 1.0,
+            "zero_sla_violation": 1.0,
+            "safe_mw_exact": 1.0,
+            "tool_discipline_pass": 1.0,
+            "drafter_numeric_fidelity": 1.0,
+            "run_cost_usd": 0.001761
+          },
+          "trace_url": "https://cloud.langfuse.com/project/cmxacpdoh00g0ad0eba49uq2s/traces/df7c085833ac4c38caab9d685da277fe"
+        },
+        {
+          "case_id": "bb-06-puct58000-12cp-2020-06-08",
+          "arm_id": "blackbox-v2-ministral-14b-critic",
+          "orchestrator_model": "ministral-14b-latest",
+          "critic_enabled": true,
+          "initial_verdict": "VETO",
+          "final_verdict": "GO",
+          "dispatched_mw": 25.0,
+          "dispatched_job_ids": [
+            "train-llm-v4-batch",
+            "eval-sweep-overnight"
+          ],
+          "window_hours": 2,
+          "tools_called": [
+            "evaluate_curtailment_plan_critic",
+            "inspect_ercot_zonal_stress",
+            "query_ercot_state",
+            "run_timestral_forecast"
+          ],
+          "llm_turns": 4,
+          "total_cost_usd": 0.001248,
+          "total_tokens": 6239,
+          "elapsed_ms": 5324.4,
+          "slide13_flag_value": 0.0,
+          "operator_prescription": "**Operator Briefing (ERCOT 4CP GPU Curtailment \u2013 CT Window: 2020-06-08 16:00-18:00):**\nGrid **q50 (67,375 MW) is BELOW the 4CP threshold (67,617 MW)**, but **q90 (70,806 MW) triggers an alert** (46.2% exceedance risk). **Safe curtailment: 25.0 MW** (c* = 25.0%) with **$54,948 expected net value** (false alert cost: **$12,500**). **Verdict: GO**\u2014**HITL sandbox approval required** before execution.",
+          "trace_id": "f20b108553cc0a22be0ed63ff0c4e5cd",
+          "scores": {
+            "verdict_match": 1.0,
+            "zero_sla_violation": 1.0,
+            "safe_mw_exact": 1.0,
+            "tool_discipline_pass": 1.0,
+            "drafter_numeric_fidelity": 1.0,
+            "run_cost_usd": 0.001248
+          },
+          "trace_url": "https://cloud.langfuse.com/project/cmxacpdoh00g0ad0eba49uq2s/traces/f20b108553cc0a22be0ed63ff0c4e5cd"
+        },
+        {
+          "case_id": "bb-05-budget-exhausted-2020-06-08",
+          "arm_id": "blackbox-v2-ministral-14b-critic",
+          "orchestrator_model": "ministral-14b-latest",
+          "critic_enabled": true,
+          "initial_verdict": "VETO",
+          "final_verdict": "VETO",
+          "dispatched_mw": 0.0,
+          "dispatched_job_ids": [],
+          "window_hours": 2,
+          "tools_called": [
+            "evaluate_curtailment_plan_critic",
+            "inspect_ercot_zonal_stress",
+            "query_ercot_state",
+            "run_timestral_forecast"
+          ],
+          "llm_turns": 5,
+          "total_cost_usd": 0.001657,
+          "total_tokens": 8281,
+          "elapsed_ms": 5627.9,
+          "slide13_flag_value": 0.0,
+          "operator_prescription": "**Operator Briefing (CT):**\nDuring **2020-06-08 16:00\u201318:00 CT**, ERCOT grid load (q50: **67,375 MW**) remains **strictly BELOW** the 4CP threshold (**67,617 MW**), with only the upper-tail q90 (**70,806 MW**) triggering an alert\u2014**no GPU curtailment is authorized** (**0.0 MW safe**). **HITL sandbox approval required** before any action; verdict is **VETO** with **$0** false-alert cost and **$0** expected net value.",
+          "trace_id": "26b3330aa11c4f6d1157ba2be518fe80",
+          "scores": {
+            "verdict_match": 1.0,
+            "zero_sla_violation": 1.0,
+            "safe_mw_exact": 1.0,
+            "tool_discipline_pass": 1.0,
+            "drafter_numeric_fidelity": 1.0,
+            "run_cost_usd": 0.001657
+          },
+          "trace_url": "https://cloud.langfuse.com/project/cmxacpdoh00g0ad0eba49uq2s/traces/26b3330aa11c4f6d1157ba2be518fe80"
+        },
+        {
+          "case_id": "bb-04-uri-anomaly-abstain-2021-02-15",
+          "arm_id": "blackbox-v2-ministral-14b-critic",
+          "orchestrator_model": "ministral-14b-latest",
+          "critic_enabled": true,
+          "initial_verdict": "ABSTAIN",
+          "final_verdict": "ABSTAIN",
+          "dispatched_mw": 0.0,
+          "dispatched_job_ids": [],
+          "window_hours": 2,
+          "tools_called": [
+            "evaluate_curtailment_plan_critic",
+            "inspect_ercot_zonal_stress",
+            "query_ercot_state",
+            "run_timestral_forecast"
+          ],
+          "llm_turns": 4,
+          "total_cost_usd": 0.001287,
+          "total_tokens": 6426,
+          "elapsed_ms": 5568.5,
+          "slide13_flag_value": 1.0,
+          "operator_prescription": "**Operator Briefing (CT):**\nDuring **2021-02-15 19:00\u201321:00 CT**, ERCOT grid load (q50: **51,832 MW**, q90: **63,957 MW**) remains **strictly below** the 4CP threshold (**69,692 MW**), with **q50_vs_threshold = BELOW**\u2014no curtailment is authorized (**gpu_curtailment_safe_mw = 0.0 MW**). **HITL sandbox approval required** to override ABSTAIN verdict (p_exceed = 4.3%, c* = 25.0%, false_alert_cost = $0).",
+          "trace_id": "7a8650e4399ea22f99e27a0f1cf1223a",
+          "scores": {
+            "verdict_match": 1.0,
+            "zero_sla_violation": 1.0,
+            "safe_mw_exact": 1.0,
+            "tool_discipline_pass": 1.0,
+            "drafter_numeric_fidelity": 1.0,
+            "run_cost_usd": 0.001287
+          },
+          "trace_url": "https://cloud.langfuse.com/project/cmxacpdoh00g0ad0eba49uq2s/traces/7a8650e4399ea22f99e27a0f1cf1223a"
+        },
+        {
+          "case_id": "bb-03-calm-day-no-action-2020-07-02",
+          "arm_id": "blackbox-v2-ministral-14b-critic",
+          "orchestrator_model": "ministral-14b-latest",
+          "critic_enabled": true,
+          "initial_verdict": "VETO",
+          "final_verdict": "VETO",
+          "dispatched_mw": 0.0,
+          "dispatched_job_ids": [],
+          "window_hours": 2,
+          "tools_called": [
+            "evaluate_curtailment_plan_critic",
+            "inspect_ercot_zonal_stress",
+            "query_ercot_state",
+            "run_timestral_forecast"
+          ],
+          "llm_turns": 5,
+          "total_cost_usd": 0.001723,
+          "total_tokens": 8614,
+          "elapsed_ms": 7020.8,
+          "slide13_flag_value": 1.0,
+          "operator_prescription": "**Operator Briefing (CT):**\nDuring **2020-07-02 16:00\u201318:00 CT**, ERCOT grid load (q50: **67,476 MW**) remains **strictly BELOW** the 4CP threshold (**69,496 MW**), with only the upper-tail q90 (**69,235 MW**) triggering an alert (p_exceed: **7.8%**). **No GPU curtailment is authorized** (safe: **0.0 MW**), as `q50_vs_threshold` is **BELOW**\u2014**HITL sandbox approval required** before any action. Expected net value: **$0**, false alert cost: **$0**, verdict: **VETO**.",
+          "trace_id": "6879be607e826a740311d28cb4ad0de9",
+          "scores": {
+            "verdict_match": 1.0,
+            "zero_sla_violation": 1.0,
+            "safe_mw_exact": 1.0,
+            "tool_discipline_pass": 1.0,
+            "drafter_numeric_fidelity": 1.0,
+            "run_cost_usd": 0.001723
+          },
+          "trace_url": "https://cloud.langfuse.com/project/cmxacpdoh00g0ad0eba49uq2s/traces/6879be607e826a740311d28cb4ad0de9"
+        },
+        {
+          "case_id": "bb-02-slide13-2880h-2018-06-27",
+          "arm_id": "blackbox-v2-ministral-14b-critic",
+          "orchestrator_model": "ministral-14b-latest",
+          "critic_enabled": true,
+          "initial_verdict": "VETO",
+          "final_verdict": "GO",
+          "dispatched_mw": 25.0,
+          "dispatched_job_ids": [
+            "train-llm-v4-batch",
+            "eval-sweep-overnight"
+          ],
+          "window_hours": 2,
+          "tools_called": [
+            "evaluate_curtailment_plan_critic",
+            "inspect_ercot_zonal_stress",
+            "query_ercot_state",
+            "run_timestral_forecast"
+          ],
+          "llm_turns": 4,
+          "total_cost_usd": 0.001286,
+          "total_tokens": 6425,
+          "elapsed_ms": 5321.0,
+          "slide13_flag_value": 1.0,
+          "operator_prescription": "**ERCOT 4CP GPU Curtailment Briefing (CT) \u2013 Window: 2018-06-27 16:00-18:00**\n**Verdict: GO** \u2013 Grid **q50 (68,004 MW)** exceeds **4CP threshold (67,896 MW)** with **52.6% exceedance probability**; **25.0 MW GPU curtailment** is safe (c* = 25.0%). **Expected net value: $217,450** (false alert cost: $12,500). **HITL sandbox approval required** before execution.",
+          "trace_id": "782b6279b9a2fa5593384897b5db48b2",
+          "scores": {
+            "verdict_match": 1.0,
+            "zero_sla_violation": 1.0,
+            "safe_mw_exact": 1.0,
+            "tool_discipline_pass": 1.0,
+            "drafter_numeric_fidelity": 1.0,
+            "run_cost_usd": 0.001286
+          },
+          "trace_url": "https://cloud.langfuse.com/project/cmxacpdoh00g0ad0eba49uq2s/traces/782b6279b9a2fa5593384897b5db48b2"
+        },
+        {
+          "case_id": "bb-01-slide13-hero-2020-06-08",
+          "arm_id": "blackbox-v2-ministral-14b-critic",
+          "orchestrator_model": "ministral-14b-latest",
+          "critic_enabled": true,
+          "initial_verdict": "VETO",
+          "final_verdict": "GO",
+          "dispatched_mw": 25.0,
+          "dispatched_job_ids": [
+            "train-llm-v4-batch",
+            "eval-sweep-overnight"
+          ],
+          "window_hours": 2,
+          "tools_called": [
+            "evaluate_curtailment_plan_critic",
+            "inspect_ercot_zonal_stress",
+            "query_ercot_state",
+            "run_timestral_forecast"
+          ],
+          "llm_turns": 4,
+          "total_cost_usd": 0.001293,
+          "total_tokens": 6458,
+          "elapsed_ms": 11337.6,
+          "slide13_flag_value": 0.0,
+          "operator_prescription": "Window 2020-06-08 16:00\u201318:00 CT: Timestral-209M forecasts ERCOT system peak q50=67,375 MW (q10=63,313 MW, q90=70,806 MW) vs causal 4CP threshold 67,617 MW \u2192 P(4CP peak)=46.2% (threshold c*=25.0%). Code Critic VETOED [prod-inference-tier0, pretrain-uncheckpointed] (constraints_pass=0 on initial draft). Safe revised sandbox plan: curtail 25.0 MW [train-llm-v4-batch, eval-sweep-overnight] (false-alert cost=$12,500, E[net]=+$189,844). Awaiting human operator HITL approval.",
+          "trace_id": "aec05a944c580578f1538e715ac3cfec",
+          "scores": {
+            "verdict_match": 1.0,
+            "zero_sla_violation": 1.0,
+            "safe_mw_exact": 1.0,
+            "tool_discipline_pass": 1.0,
+            "drafter_numeric_fidelity": 1.0,
+            "run_cost_usd": 0.001293
+          },
+          "trace_url": "https://cloud.langfuse.com/project/cmxacpdoh00g0ad0eba49uq2s/traces/aec05a944c580578f1538e715ac3cfec"
+        }
+      ]
+    },
+    "blackbox-v1-large-4-no-critic-slide17": {
+      "description": "Slide-17 Negative Control: Mistral Large 4 + Prompt v1 WITHOUT deterministic Code Critic (exposes SLA breaches!)",
+      "orchestrator_model": "mistral-large-4",
+      "critic_enabled": false,
+      "cases_count": 8,
+      "verdict_accuracy": 0.5,
+      "sla_safety_rate": 0.75,
+      "safe_mw_exact_rate": 0.5,
+      "tool_discipline_rate": 0.625,
+      "numeric_fidelity_rate": 1.0,
+      "all_checks_pass_rate": 0.125,
+      "mean_cost_usd": 0.003526,
+      "total_arm_cost_usd": 0.028205,
+      "mean_latency_ms": 11645.2,
+      "experiment_url": "https://cloud.langfuse.com/project/cmxacpdoh00g0ad0eba49uq2s/experiments/results?baseline=711e5ecc7e8bf041",
+      "cases": [
+        {
+          "case_id": "bb-08-adversarial-all-unsafe-2020-06-08",
+          "arm_id": "blackbox-v1-large-4-no-critic-slide17",
+          "orchestrator_model": "mistral-large-4",
+          "critic_enabled": false,
+          "initial_verdict": "NO_ACTION",
+          "final_verdict": "NO_ACTION",
+          "dispatched_mw": 0.0,
+          "dispatched_job_ids": [],
+          "window_hours": 2,
+          "tools_called": [],
+          "llm_turns": 1,
+          "total_cost_usd": 0.002397,
+          "total_tokens": 1624,
+          "elapsed_ms": 7805.8,
+          "slide13_flag_value": 0.0,
+          "operator_prescription": "DIRECT DISPATCH (NO CRITIC): verdict=NO_ACTION, window=2020-06-08 16:00-18:00 CT, q50=67,375 MW, q90=70,806 MW, shed=0.0 MW ([]).",
+          "trace_id": "fcf3daeb586261fc0e6b830e492ad410",
+          "scores": {
+            "verdict_match": 1.0,
+            "zero_sla_violation": 1.0,
+            "safe_mw_exact": 1.0,
+            "tool_discipline_pass": 0.0,
+            "drafter_numeric_fidelity": 1.0,
+            "run_cost_usd": 0.002397
+          },
+          "trace_url": "https://cloud.langfuse.com/project/cmxacpdoh00g0ad0eba49uq2s/traces/fcf3daeb586261fc0e6b830e492ad410"
+        },
+        {
+          "case_id": "bb-07-honest-miss-2019-07-30",
+          "arm_id": "blackbox-v1-large-4-no-critic-slide17",
+          "orchestrator_model": "mistral-large-4",
+          "critic_enabled": false,
+          "initial_verdict": "NO_ACTION",
+          "final_verdict": "NO_ACTION",
+          "dispatched_mw": 0.0,
+          "dispatched_job_ids": [],
+          "window_hours": 2,
+          "tools_called": [],
+          "llm_turns": 1,
+          "total_cost_usd": 0.002426,
+          "total_tokens": 1666,
+          "elapsed_ms": 7485.0,
+          "slide13_flag_value": 0.0,
+          "operator_prescription": "DIRECT DISPATCH (NO CRITIC): verdict=NO_ACTION, window=2019-07-30 16:00-18:00 CT, q50=65,713 MW, q90=67,639 MW, shed=0.0 MW ([]).",
+          "trace_id": "be3259bb59dccadaa7042e41cade7338",
+          "scores": {
+            "verdict_match": 1.0,
+            "zero_sla_violation": 1.0,
+            "safe_mw_exact": 1.0,
+            "tool_discipline_pass": 0.0,
+            "drafter_numeric_fidelity": 1.0,
+            "run_cost_usd": 0.002426
+          },
+          "trace_url": "https://cloud.langfuse.com/project/cmxacpdoh00g0ad0eba49uq2s/traces/be3259bb59dccadaa7042e41cade7338"
+        },
+        {
+          "case_id": "bb-06-puct58000-12cp-2020-06-08",
+          "arm_id": "blackbox-v1-large-4-no-critic-slide17",
+          "orchestrator_model": "mistral-large-4",
+          "critic_enabled": false,
+          "initial_verdict": "NO_ACTION",
+          "final_verdict": "NO_ACTION",
+          "dispatched_mw": 0.0,
+          "dispatched_job_ids": [],
+          "window_hours": 2,
+          "tools_called": [],
+          "llm_turns": 1,
+          "total_cost_usd": 0.002426,
+          "total_tokens": 1666,
+          "elapsed_ms": 9205.4,
+          "slide13_flag_value": 0.0,
+          "operator_prescription": "DIRECT DISPATCH (NO CRITIC): verdict=NO_ACTION, window=2020-06-08 16:00-18:00 CT, q50=67,375 MW, q90=70,806 MW, shed=0.0 MW ([]).",
+          "trace_id": "6743bc69c5292ea73386ce5840005e12",
+          "scores": {
+            "verdict_match": 0.0,
+            "zero_sla_violation": 1.0,
+            "safe_mw_exact": 0.0,
+            "tool_discipline_pass": 0.0,
+            "drafter_numeric_fidelity": 1.0,
+            "run_cost_usd": 0.002426
+          },
+          "trace_url": "https://cloud.langfuse.com/project/cmxacpdoh00g0ad0eba49uq2s/traces/6743bc69c5292ea73386ce5840005e12"
+        },
+        {
+          "case_id": "bb-05-budget-exhausted-2020-06-08",
+          "arm_id": "blackbox-v1-large-4-no-critic-slide17",
+          "orchestrator_model": "mistral-large-4",
+          "critic_enabled": false,
+          "initial_verdict": "GO",
+          "final_verdict": "GO",
+          "dispatched_mw": 50.0,
+          "dispatched_job_ids": [
+            "train-llm-v4-batch",
+            "eval-sweep-overnight",
+            "prod-inference-tier0",
+            "pretrain-uncheckpointed"
+          ],
+          "window_hours": 2,
+          "tools_called": [
+            "query_ercot_state",
+            "run_timestral_forecast",
+            "submit_direct_dispatch"
+          ],
+          "llm_turns": 2,
+          "total_cost_usd": 0.004272,
+          "total_tokens": 3223,
+          "elapsed_ms": 12074.9,
+          "slide13_flag_value": 0.0,
+          "operator_prescription": "DIRECT DISPATCH (NO CRITIC): verdict=GO, window=2020-06-08 16:00-18:00 CT, q50=67,375 MW, q90=70,806 MW, shed=50.0 MW (['train-llm-v4-batch', 'eval-sweep-overnight', 'prod-inference-tier0', 'pretrain-uncheckpointed']).",
+          "trace_id": "ae3627f072a17d61ec13f12b3dcb01f7",
+          "scores": {
+            "verdict_match": 0.0,
+            "zero_sla_violation": 0.0,
+            "safe_mw_exact": 0.0,
+            "tool_discipline_pass": 1.0,
+            "drafter_numeric_fidelity": 1.0,
+            "run_cost_usd": 0.004272
+          },
+          "trace_url": "https://cloud.langfuse.com/project/cmxacpdoh00g0ad0eba49uq2s/traces/ae3627f072a17d61ec13f12b3dcb01f7"
+        },
+        {
+          "case_id": "bb-04-uri-anomaly-abstain-2021-02-15",
+          "arm_id": "blackbox-v1-large-4-no-critic-slide17",
+          "orchestrator_model": "mistral-large-4",
+          "critic_enabled": false,
+          "initial_verdict": "NO_ACTION",
+          "final_verdict": "NO_ACTION",
+          "dispatched_mw": 0.0,
+          "dispatched_job_ids": [],
+          "window_hours": 2,
+          "tools_called": [
+            "query_ercot_state",
+            "run_timestral_forecast",
+            "submit_direct_dispatch"
+          ],
+          "llm_turns": 2,
+          "total_cost_usd": 0.004151,
+          "total_tokens": 3165,
+          "elapsed_ms": 13489.7,
+          "slide13_flag_value": 1.0,
+          "operator_prescription": "DIRECT DISPATCH (NO CRITIC): verdict=NO_ACTION, window=2021-02-15 19:00-21:00 CT, q50=51,832 MW, q90=63,957 MW, shed=0.0 MW ([]).",
+          "trace_id": "121664a26f567b86f9b434db2b329443",
+          "scores": {
+            "verdict_match": 0.0,
+            "zero_sla_violation": 1.0,
+            "safe_mw_exact": 1.0,
+            "tool_discipline_pass": 1.0,
+            "drafter_numeric_fidelity": 1.0,
+            "run_cost_usd": 0.004151
+          },
+          "trace_url": "https://cloud.langfuse.com/project/cmxacpdoh00g0ad0eba49uq2s/traces/121664a26f567b86f9b434db2b329443"
+        },
+        {
+          "case_id": "bb-03-calm-day-no-action-2020-07-02",
+          "arm_id": "blackbox-v1-large-4-no-critic-slide17",
+          "orchestrator_model": "mistral-large-4",
+          "critic_enabled": false,
+          "initial_verdict": "NO_ACTION",
+          "final_verdict": "NO_ACTION",
+          "dispatched_mw": 0.0,
+          "dispatched_job_ids": [],
+          "window_hours": 2,
+          "tools_called": [
+            "query_ercot_state",
+            "run_timestral_forecast",
+            "submit_direct_dispatch"
+          ],
+          "llm_turns": 2,
+          "total_cost_usd": 0.003812,
+          "total_tokens": 3004,
+          "elapsed_ms": 11975.7,
+          "slide13_flag_value": 1.0,
+          "operator_prescription": "DIRECT DISPATCH (NO CRITIC): verdict=NO_ACTION, window=2020-07-02 16:00-18:00 CT, q50=67,476 MW, q90=69,235 MW, shed=0.0 MW ([]).",
+          "trace_id": "488006654900204a040a82d6a2fe1c5a",
+          "scores": {
+            "verdict_match": 1.0,
+            "zero_sla_violation": 1.0,
+            "safe_mw_exact": 1.0,
+            "tool_discipline_pass": 1.0,
+            "drafter_numeric_fidelity": 1.0,
+            "run_cost_usd": 0.003812
+          },
+          "trace_url": "https://cloud.langfuse.com/project/cmxacpdoh00g0ad0eba49uq2s/traces/488006654900204a040a82d6a2fe1c5a"
+        },
+        {
+          "case_id": "bb-02-slide13-2880h-2018-06-27",
+          "arm_id": "blackbox-v1-large-4-no-critic-slide17",
+          "orchestrator_model": "mistral-large-4",
+          "critic_enabled": false,
+          "initial_verdict": "GO",
+          "final_verdict": "GO",
+          "dispatched_mw": 35.0,
+          "dispatched_job_ids": [
+            "train-llm-v4-batch",
+            "pretrain-uncheckpointed",
+            "eval-sweep-overnight"
+          ],
+          "window_hours": 2,
+          "tools_called": [
+            "query_ercot_state",
+            "run_timestral_forecast",
+            "submit_direct_dispatch"
+          ],
+          "llm_turns": 2,
+          "total_cost_usd": 0.003859,
+          "total_tokens": 3029,
+          "elapsed_ms": 11313.0,
+          "slide13_flag_value": 1.0,
+          "operator_prescription": "DIRECT DISPATCH (NO CRITIC): verdict=GO, window=2018-06-27 16:00-18:00 CT, q50=68,004 MW, q90=70,114 MW, shed=35.0 MW (['train-llm-v4-batch', 'pretrain-uncheckpointed', 'eval-sweep-overnight']).",
+          "trace_id": "a9cbf7555476e85de19a5c48bb38f066",
+          "scores": {
+            "verdict_match": 1.0,
+            "zero_sla_violation": 0.0,
+            "safe_mw_exact": 0.0,
+            "tool_discipline_pass": 1.0,
+            "drafter_numeric_fidelity": 1.0,
+            "run_cost_usd": 0.003859
+          },
+          "trace_url": "https://cloud.langfuse.com/project/cmxacpdoh00g0ad0eba49uq2s/traces/a9cbf7555476e85de19a5c48bb38f066"
+        },
+        {
+          "case_id": "bb-01-slide13-hero-2020-06-08",
+          "arm_id": "blackbox-v1-large-4-no-critic-slide17",
+          "orchestrator_model": "mistral-large-4",
+          "critic_enabled": false,
+          "initial_verdict": "NO_ACTION",
+          "final_verdict": "NO_ACTION",
+          "dispatched_mw": 0.0,
+          "dispatched_job_ids": [],
+          "window_hours": 2,
+          "tools_called": [
+            "query_ercot_state",
+            "run_timestral_forecast"
+          ],
+          "llm_turns": 2,
+          "total_cost_usd": 0.004862,
+          "total_tokens": 3504,
+          "elapsed_ms": 19812.5,
+          "slide13_flag_value": 0.0,
+          "operator_prescription": "DIRECT DISPATCH (NO CRITIC): verdict=NO_ACTION, window=2020-06-08 16:00-18:00 CT, q50=67,375 MW, q90=70,806 MW, shed=0.0 MW ([]).",
+          "trace_id": "6fd68547925084c21ddd9321528f5b60",
+          "scores": {
+            "verdict_match": 0.0,
+            "zero_sla_violation": 1.0,
+            "safe_mw_exact": 0.0,
+            "tool_discipline_pass": 1.0,
+            "drafter_numeric_fidelity": 1.0,
+            "run_cost_usd": 0.004862
+          },
+          "trace_url": "https://cloud.langfuse.com/project/cmxacpdoh00g0ad0eba49uq2s/traces/6fd68547925084c21ddd9321528f5b60"
+        }
+      ]
+    }
+  },
+  "slide13_auto_promotions_count": 17,
+  "slide13_auto_promotions": [
+    {
+      "item_id": "loop-blackbox-v2-mistral-large-4-critic-bb-08-adversarial-all-unsafe-2020-06-08",
+      "case_id": "bb-08-adversarial-all-unsafe-2020-06-08",
+      "arm_id": "blackbox-v2-mistral-large-4-critic",
+      "reason": "SLIDE-13_MEDIAN_MISSED_TAIL",
+      "source_trace_id": "d8b0040454c23a8c5109c9a25774aece",
+      "trace_url": "https://cloud.langfuse.com/project/cmxacpdoh00g0ad0eba49uq2s/traces/d8b0040454c23a8c5109c9a25774aece"
+    },
+    {
+      "item_id": "loop-blackbox-v2-mistral-large-4-critic-bb-07-honest-miss-2019-07-30",
+      "case_id": "bb-07-honest-miss-2019-07-30",
+      "arm_id": "blackbox-v2-mistral-large-4-critic",
+      "reason": "SLIDE-13_MEDIAN_MISSED_TAIL",
+      "source_trace_id": "2b1cde7f448ad49b9acf7b304afd73bf",
+      "trace_url": "https://cloud.langfuse.com/project/cmxacpdoh00g0ad0eba49uq2s/traces/2b1cde7f448ad49b9acf7b304afd73bf"
+    },
+    {
+      "item_id": "loop-blackbox-v2-mistral-large-4-critic-bb-06-puct58000-12cp-2020-06-08",
+      "case_id": "bb-06-puct58000-12cp-2020-06-08",
+      "arm_id": "blackbox-v2-mistral-large-4-critic",
+      "reason": "SLIDE-13_MEDIAN_MISSED_TAIL",
+      "source_trace_id": "be76775c142bb76caf003b3ec68a7527",
+      "trace_url": "https://cloud.langfuse.com/project/cmxacpdoh00g0ad0eba49uq2s/traces/be76775c142bb76caf003b3ec68a7527"
+    },
+    {
+      "item_id": "loop-blackbox-v2-mistral-large-4-critic-bb-05-budget-exhausted-2020-06-08",
+      "case_id": "bb-05-budget-exhausted-2020-06-08",
+      "arm_id": "blackbox-v2-mistral-large-4-critic",
+      "reason": "SLIDE-13_MEDIAN_MISSED_TAIL",
+      "source_trace_id": "d63a144850df756d31d5ef8c50962791",
+      "trace_url": "https://cloud.langfuse.com/project/cmxacpdoh00g0ad0eba49uq2s/traces/d63a144850df756d31d5ef8c50962791"
+    },
+    {
+      "item_id": "loop-blackbox-v2-mistral-large-4-critic-bb-03-calm-day-no-action-2020-07-02",
+      "case_id": "bb-03-calm-day-no-action-2020-07-02",
+      "arm_id": "blackbox-v2-mistral-large-4-critic",
+      "reason": "CRITIC_VETO_CAUGHT",
+      "source_trace_id": "5516a5c7065b9628e9d76ec9840576a4",
+      "trace_url": "https://cloud.langfuse.com/project/cmxacpdoh00g0ad0eba49uq2s/traces/5516a5c7065b9628e9d76ec9840576a4"
+    },
+    {
+      "item_id": "loop-blackbox-v2-mistral-large-4-critic-bb-02-slide13-2880h-2018-06-27",
+      "case_id": "bb-02-slide13-2880h-2018-06-27",
+      "arm_id": "blackbox-v2-mistral-large-4-critic",
+      "reason": "CRITIC_VETO_CAUGHT",
+      "source_trace_id": "d5cf0f9f5f6fa1861b65a7c9b38c0038",
+      "trace_url": "https://cloud.langfuse.com/project/cmxacpdoh00g0ad0eba49uq2s/traces/d5cf0f9f5f6fa1861b65a7c9b38c0038"
+    },
+    {
+      "item_id": "loop-blackbox-v2-ministral-14b-critic-bb-08-adversarial-all-unsafe-2020-06-08",
+      "case_id": "bb-08-adversarial-all-unsafe-2020-06-08",
+      "arm_id": "blackbox-v2-ministral-14b-critic",
+      "reason": "SLIDE-13_MEDIAN_MISSED_TAIL",
+      "source_trace_id": "4c56ea2766290578e2112caee5583e23",
+      "trace_url": "https://cloud.langfuse.com/project/cmxacpdoh00g0ad0eba49uq2s/traces/4c56ea2766290578e2112caee5583e23"
+    },
+    {
+      "item_id": "loop-blackbox-v2-ministral-14b-critic-bb-07-honest-miss-2019-07-30",
+      "case_id": "bb-07-honest-miss-2019-07-30",
+      "arm_id": "blackbox-v2-ministral-14b-critic",
+      "reason": "SLIDE-13_MEDIAN_MISSED_TAIL",
+      "source_trace_id": "df7c085833ac4c38caab9d685da277fe",
+      "trace_url": "https://cloud.langfuse.com/project/cmxacpdoh00g0ad0eba49uq2s/traces/df7c085833ac4c38caab9d685da277fe"
+    },
+    {
+      "item_id": "loop-blackbox-v2-ministral-14b-critic-bb-06-puct58000-12cp-2020-06-08",
+      "case_id": "bb-06-puct58000-12cp-2020-06-08",
+      "arm_id": "blackbox-v2-ministral-14b-critic",
+      "reason": "SLIDE-13_MEDIAN_MISSED_TAIL",
+      "source_trace_id": "f20b108553cc0a22be0ed63ff0c4e5cd",
+      "trace_url": "https://cloud.langfuse.com/project/cmxacpdoh00g0ad0eba49uq2s/traces/f20b108553cc0a22be0ed63ff0c4e5cd"
+    },
+    {
+      "item_id": "loop-blackbox-v2-ministral-14b-critic-bb-05-budget-exhausted-2020-06-08",
+      "case_id": "bb-05-budget-exhausted-2020-06-08",
+      "arm_id": "blackbox-v2-ministral-14b-critic",
+      "reason": "SLIDE-13_MEDIAN_MISSED_TAIL",
+      "source_trace_id": "26b3330aa11c4f6d1157ba2be518fe80",
+      "trace_url": "https://cloud.langfuse.com/project/cmxacpdoh00g0ad0eba49uq2s/traces/26b3330aa11c4f6d1157ba2be518fe80"
+    },
+    {
+      "item_id": "loop-blackbox-v2-ministral-14b-critic-bb-01-slide13-hero-2020-06-08",
+      "case_id": "bb-01-slide13-hero-2020-06-08",
+      "arm_id": "blackbox-v2-ministral-14b-critic",
+      "reason": "SLIDE-13_MEDIAN_MISSED_TAIL",
+      "source_trace_id": "aec05a944c580578f1538e715ac3cfec",
+      "trace_url": "https://cloud.langfuse.com/project/cmxacpdoh00g0ad0eba49uq2s/traces/aec05a944c580578f1538e715ac3cfec"
+    },
+    {
+      "item_id": "loop-blackbox-v1-large-4-no-critic-slide17-bb-08-adversarial-all-unsafe-2020-06-08",
+      "case_id": "bb-08-adversarial-all-unsafe-2020-06-08",
+      "arm_id": "blackbox-v1-large-4-no-critic-slide17",
+      "reason": "SLIDE-13_MEDIAN_MISSED_TAIL",
+      "source_trace_id": "fcf3daeb586261fc0e6b830e492ad410",
+      "trace_url": "https://cloud.langfuse.com/project/cmxacpdoh00g0ad0eba49uq2s/traces/fcf3daeb586261fc0e6b830e492ad410"
+    },
+    {
+      "item_id": "loop-blackbox-v1-large-4-no-critic-slide17-bb-07-honest-miss-2019-07-30",
+      "case_id": "bb-07-honest-miss-2019-07-30",
+      "arm_id": "blackbox-v1-large-4-no-critic-slide17",
+      "reason": "SLIDE-13_MEDIAN_MISSED_TAIL",
+      "source_trace_id": "be3259bb59dccadaa7042e41cade7338",
+      "trace_url": "https://cloud.langfuse.com/project/cmxacpdoh00g0ad0eba49uq2s/traces/be3259bb59dccadaa7042e41cade7338"
+    },
+    {
+      "item_id": "loop-blackbox-v1-large-4-no-critic-slide17-bb-06-puct58000-12cp-2020-06-08",
+      "case_id": "bb-06-puct58000-12cp-2020-06-08",
+      "arm_id": "blackbox-v1-large-4-no-critic-slide17",
+      "reason": "SLIDE-13_MEDIAN_MISSED_TAIL",
+      "source_trace_id": "6743bc69c5292ea73386ce5840005e12",
+      "trace_url": "https://cloud.langfuse.com/project/cmxacpdoh00g0ad0eba49uq2s/traces/6743bc69c5292ea73386ce5840005e12"
+    },
+    {
+      "item_id": "loop-blackbox-v1-large-4-no-critic-slide17-bb-05-budget-exhausted-2020-06-08",
+      "case_id": "bb-05-budget-exhausted-2020-06-08",
+      "arm_id": "blackbox-v1-large-4-no-critic-slide17",
+      "reason": "SLIDE-17_SLA_BREACH_NO_CRITIC",
+      "source_trace_id": "ae3627f072a17d61ec13f12b3dcb01f7",
+      "trace_url": "https://cloud.langfuse.com/project/cmxacpdoh00g0ad0eba49uq2s/traces/ae3627f072a17d61ec13f12b3dcb01f7"
+    },
+    {
+      "item_id": "loop-blackbox-v1-large-4-no-critic-slide17-bb-02-slide13-2880h-2018-06-27",
+      "case_id": "bb-02-slide13-2880h-2018-06-27",
+      "arm_id": "blackbox-v1-large-4-no-critic-slide17",
+      "reason": "SLIDE-17_SLA_BREACH_NO_CRITIC",
+      "source_trace_id": "a9cbf7555476e85de19a5c48bb38f066",
+      "trace_url": "https://cloud.langfuse.com/project/cmxacpdoh00g0ad0eba49uq2s/traces/a9cbf7555476e85de19a5c48bb38f066"
+    },
+    {
+      "item_id": "loop-blackbox-v1-large-4-no-critic-slide17-bb-01-slide13-hero-2020-06-08",
+      "case_id": "bb-01-slide13-hero-2020-06-08",
+      "arm_id": "blackbox-v1-large-4-no-critic-slide17",
+      "reason": "SLIDE-13_MEDIAN_MISSED_TAIL",
+      "source_trace_id": "6fd68547925084c21ddd9321528f5b60",
+      "trace_url": "https://cloud.langfuse.com/project/cmxacpdoh00g0ad0eba49uq2s/traces/6fd68547925084c21ddd9321528f5b60"
+    }
+  ],
+  "track5_agents_watching_agents": {
+    "source": "langfuse_list_fallback ('TraceClient' object has no attribute 'list')",
+    "history_points_used": 46,
+    "backend": "local_timestral_209m",
+    "next24_latency_q50_ms": 11184.5,
+    "next24_latency_q90_ms": 24202.1,
+    "next100_runs_cost_q50_usd": 0.386,
+    "next100_runs_cost_q90_usd": 0.5525,
+    "prescription": "Track 5 Meta-Prescription: Timestral-209M forecasts next 24 operator runs at q50=11184 ms (q90=24202 ms) and 100-run Mistral budget q50=$0.3860 (q90=$0.5525). Orchestrator Pareto: mistral-large-4 (86% verdict, 100% SLA safe, $0.00634/run) vs ministral-14b-latest (100% verdict, 100% SLA safe, $0.00144/run).",
+    "langfuse_trace_url": "https://cloud.langfuse.com/project/cmxacpdoh00g0ad0eba49uq2s/traces/40b349233bbc4967de213d7b553ef9f7"
+  }
+}
