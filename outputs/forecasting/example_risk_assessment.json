@@ -1,0 +1,474 @@
+{
+  "series_id": "ERCOT_SYSTEM",
+  "run_id": "s2-eval-5b39468b",
+  "langfuse_trace_id": "",
+  "forecast_origin": "2020-09-01T06:00:00",
+  "model": "timestral-209m",
+  "threshold_mw": 64606.3,
+  "threshold_source": "max(month_to_date_max, prior_5y_median_month_max)",
+  "cost_threshold_c_star_1h": 0.0143,
+  "hourly": [
+    {
+      "target_timestamp": "2020-09-01T07:00:00",
+      "horizon_step": 1,
+      "q10_mw": 50456.5,
+      "q50_mw": 50739.3,
+      "q90_mw": 51013.1,
+      "q99_mw": 51329.0,
+      "p_exceed": 0.0
+    },
+    {
+      "target_timestamp": "2020-09-01T08:00:00",
+      "horizon_step": 2,
+      "q10_mw": 51257.4,
+      "q50_mw": 51804.1,
+      "q90_mw": 52343.3,
+      "q99_mw": 52911.2,
+      "p_exceed": 0.0
+    },
+    {
+      "target_timestamp": "2020-09-01T09:00:00",
+      "horizon_step": 3,
+      "q10_mw": 53159.8,
+      "q50_mw": 54078.0,
+      "q90_mw": 54925.6,
+      "q99_mw": 55849.4,
+      "p_exceed": 0.0
+    },
+    {
+      "target_timestamp": "2020-09-01T10:00:00",
+      "horizon_step": 4,
+      "q10_mw": 56532.3,
+      "q50_mw": 57805.8,
+      "q90_mw": 58994.9,
+      "q99_mw": 60170.8,
+      "p_exceed": 0.0
+    },
+    {
+      "target_timestamp": "2020-09-01T11:00:00",
+      "horizon_step": 5,
+      "q10_mw": 60343.5,
+      "q50_mw": 62015.4,
+      "q90_mw": 63524.4,
+      "q99_mw": 64950.2,
+      "p_exceed": 0.0239
+    },
+    {
+      "target_timestamp": "2020-09-01T12:00:00",
+      "horizon_step": 6,
+      "q10_mw": 64261.0,
+      "q50_mw": 66252.5,
+      "q90_mw": 67984.9,
+      "q99_mw": 69573.0,
+      "p_exceed": 0.8591
+    },
+    {
+      "target_timestamp": "2020-09-01T13:00:00",
+      "horizon_step": 7,
+      "q10_mw": 67612.2,
+      "q50_mw": 69882.5,
+      "q90_mw": 71868.6,
+      "q99_mw": 73941.8,
+      "p_exceed": 0.9913
+    },
+    {
+      "target_timestamp": "2020-09-01T14:00:00",
+      "horizon_step": 8,
+      "q10_mw": 70306.3,
+      "q50_mw": 72789.0,
+      "q90_mw": 74928.9,
+      "q99_mw": 77219.8,
+      "p_exceed": 1.0
+    },
+    {
+      "target_timestamp": "2020-09-01T15:00:00",
+      "horizon_step": 9,
+      "q10_mw": 71962.0,
+      "q50_mw": 74550.5,
+      "q90_mw": 76805.3,
+      "q99_mw": 79029.0,
+      "p_exceed": 1.0
+    },
+    {
+      "target_timestamp": "2020-09-01T16:00:00",
+      "horizon_step": 10,
+      "q10_mw": 72749.1,
+      "q50_mw": 75331.8,
+      "q90_mw": 77663.8,
+      "q99_mw": 79961.7,
+      "p_exceed": 1.0
+    },
+    {
+      "target_timestamp": "2020-09-01T17:00:00",
+      "horizon_step": 11,
+      "q10_mw": 72777.6,
+      "q50_mw": 75484.5,
+      "q90_mw": 77859.4,
+      "q99_mw": 80368.9,
+      "p_exceed": 1.0
+    },
+    {
+      "target_timestamp": "2020-09-01T18:00:00",
+      "horizon_step": 12,
+      "q10_mw": 72221.9,
+      "q50_mw": 74950.5,
+      "q90_mw": 77378.3,
+      "q99_mw": 80050.5,
+      "p_exceed": 1.0
+    },
+    {
+      "target_timestamp": "2020-09-01T19:00:00",
+      "horizon_step": 13,
+      "q10_mw": 70503.8,
+      "q50_mw": 73129.3,
+      "q90_mw": 75527.7,
+      "q99_mw": 77969.7,
+      "p_exceed": 1.0
+    },
+    {
+      "target_timestamp": "2020-09-01T20:00:00",
+      "horizon_step": 14,
+      "q10_mw": 67950.5,
+      "q50_mw": 70610.2,
+      "q90_mw": 72929.7,
+      "q99_mw": 75302.9,
+      "p_exceed": 0.9821
+    },
+    {
+      "target_timestamp": "2020-09-01T21:00:00",
+      "horizon_step": 15,
+      "q10_mw": 65647.6,
+      "q50_mw": 68285.3,
+      "q90_mw": 70536.9,
+      "q99_mw": 72789.3,
+      "p_exceed": 0.9503
+    },
+    {
+      "target_timestamp": "2020-09-01T22:00:00",
+      "horizon_step": 16,
+      "q10_mw": 62934.2,
+      "q50_mw": 65500.1,
+      "q90_mw": 67745.3,
+      "q99_mw": 70079.4,
+      "p_exceed": 0.6865
+    },
+    {
+      "target_timestamp": "2020-09-01T23:00:00",
+      "horizon_step": 17,
+      "q10_mw": 59143.3,
+      "q50_mw": 61703.6,
+      "q90_mw": 64047.8,
+      "q99_mw": 66384.5,
+      "p_exceed": 0.0618
+    },
+    {
+      "target_timestamp": "2020-09-02T00:00:00",
+      "horizon_step": 18,
+      "q10_mw": 55307.9,
+      "q50_mw": 57832.0,
+      "q90_mw": 60198.6,
+      "q99_mw": 62635.6,
+      "p_exceed": 0.0
+    },
+    {
+      "target_timestamp": "2020-09-02T01:00:00",
+      "horizon_step": 19,
+      "q10_mw": 52040.2,
+      "q50_mw": 54568.9,
+      "q90_mw": 56973.6,
+      "q99_mw": 59489.6,
+      "p_exceed": 0.0
+    },
+    {
+      "target_timestamp": "2020-09-02T02:00:00",
+      "horizon_step": 20,
+      "q10_mw": 49497.1,
+      "q50_mw": 51997.8,
+      "q90_mw": 54556.3,
+      "q99_mw": 57261.7,
+      "p_exceed": 0.0
+    },
+    {
+      "target_timestamp": "2020-09-02T03:00:00",
+      "horizon_step": 21,
+      "q10_mw": 47636.7,
+      "q50_mw": 50202.5,
+      "q90_mw": 52830.7,
+      "q99_mw": 55735.1,
+      "p_exceed": 0.0
+    },
+    {
+      "target_timestamp": "2020-09-02T04:00:00",
+      "horizon_step": 22,
+      "q10_mw": 46436.9,
+      "q50_mw": 49019.2,
+      "q90_mw": 51676.6,
+      "q99_mw": 54694.0,
+      "p_exceed": 0.0
+    },
+    {
+      "target_timestamp": "2020-09-02T05:00:00",
+      "horizon_step": 23,
+      "q10_mw": 45894.5,
+      "q50_mw": 48620.6,
+      "q90_mw": 51293.5,
+      "q99_mw": 54349.4,
+      "p_exceed": 0.0
+    },
+    {
+      "target_timestamp": "2020-09-02T06:00:00",
+      "horizon_step": 24,
+      "q10_mw": 46545.3,
+      "q50_mw": 49354.2,
+      "q90_mw": 52128.6,
+      "q99_mw": 55349.8,
+      "p_exceed": 0.0
+    },
+    {
+      "target_timestamp": "2020-09-02T07:00:00",
+      "horizon_step": 25,
+      "q10_mw": 47505.9,
+      "q50_mw": 50501.6,
+      "q90_mw": 53382.7,
+      "q99_mw": 56560.5,
+      "p_exceed": 0.0
+    },
+    {
+      "target_timestamp": "2020-09-02T08:00:00",
+      "horizon_step": 26,
+      "q10_mw": 48308.9,
+      "q50_mw": 51334.3,
+      "q90_mw": 54236.5,
+      "q99_mw": 57419.2,
+      "p_exceed": 0.0
+    },
+    {
+      "target_timestamp": "2020-09-02T09:00:00",
+      "horizon_step": 27,
+      "q10_mw": 50303.1,
+      "q50_mw": 53530.3,
+      "q90_mw": 56602.9,
+      "q99_mw": 59911.6,
+      "p_exceed": 0.0
+    },
+    {
+      "target_timestamp": "2020-09-02T10:00:00",
+      "horizon_step": 28,
+      "q10_mw": 53689.4,
+      "q50_mw": 57274.1,
+      "q90_mw": 60421.0,
+      "q99_mw": 63752.5,
+      "p_exceed": 0.0
+    },
+    {
+      "target_timestamp": "2020-09-02T11:00:00",
+      "horizon_step": 29,
+      "q10_mw": 57678.0,
+      "q50_mw": 61540.9,
+      "q90_mw": 64709.8,
+      "q99_mw": 67926.6,
+      "p_exceed": 0.1081
+    },
+    {
+      "target_timestamp": "2020-09-02T12:00:00",
+      "horizon_step": 30,
+      "q10_mw": 61775.5,
+      "q50_mw": 65874.1,
+      "q90_mw": 69241.1,
+      "q99_mw": 72245.7,
+      "p_exceed": 0.6745
+    },
+    {
+      "target_timestamp": "2020-09-02T13:00:00",
+      "horizon_step": 31,
+      "q10_mw": 65211.6,
+      "q50_mw": 69506.0,
+      "q90_mw": 73025.2,
+      "q99_mw": 76626.5,
+      "p_exceed": 0.9191
+    },
+    {
+      "target_timestamp": "2020-09-02T14:00:00",
+      "horizon_step": 32,
+      "q10_mw": 68043.3,
+      "q50_mw": 72496.7,
+      "q90_mw": 76226.6,
+      "q99_mw": 80060.4,
+      "p_exceed": 0.9645
+    },
+    {
+      "target_timestamp": "2020-09-02T15:00:00",
+      "horizon_step": 33,
+      "q10_mw": 69686.1,
+      "q50_mw": 74198.6,
+      "q90_mw": 77821.7,
+      "q99_mw": 82150.7,
+      "p_exceed": 0.9772
+    },
+    {
+      "target_timestamp": "2020-09-02T16:00:00",
+      "horizon_step": 34,
+      "q10_mw": 70340.2,
+      "q50_mw": 74997.7,
+      "q90_mw": 78719.2,
+      "q99_mw": 83032.9,
+      "p_exceed": 0.9851
+    },
+    {
+      "target_timestamp": "2020-09-02T17:00:00",
+      "horizon_step": 35,
+      "q10_mw": 70515.4,
+      "q50_mw": 75186.3,
+      "q90_mw": 78797.2,
+      "q99_mw": 82892.5,
+      "p_exceed": 0.9863
+    },
+    {
+      "target_timestamp": "2020-09-02T18:00:00",
+      "horizon_step": 36,
+      "q10_mw": 70038.2,
+      "q50_mw": 74679.0,
+      "q90_mw": 78495.2,
+      "q99_mw": 82659.3,
+      "p_exceed": 0.9795
+    },
+    {
+      "target_timestamp": "2020-09-02T19:00:00",
+      "horizon_step": 37,
+      "q10_mw": 68265.4,
+      "q50_mw": 72891.6,
+      "q90_mw": 76569.5,
+      "q99_mw": 80489.7,
+      "p_exceed": 0.9661
+    },
+    {
+      "target_timestamp": "2020-09-02T20:00:00",
+      "horizon_step": 38,
+      "q10_mw": 65526.8,
+      "q50_mw": 70134.8,
+      "q90_mw": 73885.9,
+      "q99_mw": 77729.0,
+      "p_exceed": 0.9262
+    },
+    {
+      "target_timestamp": "2020-09-02T21:00:00",
+      "horizon_step": 39,
+      "q10_mw": 63329.9,
+      "q50_mw": 67829.6,
+      "q90_mw": 71464.9,
+      "q99_mw": 75613.5,
+      "p_exceed": 0.8327
+    },
+    {
+      "target_timestamp": "2020-09-02T22:00:00",
+      "horizon_step": 40,
+      "q10_mw": 60554.2,
+      "q50_mw": 64934.4,
+      "q90_mw": 68636.2,
+      "q99_mw": 72637.2,
+      "p_exceed": 0.5435
+    },
+    {
+      "target_timestamp": "2020-09-02T23:00:00",
+      "horizon_step": 41,
+      "q10_mw": 57035.3,
+      "q50_mw": 61316.6,
+      "q90_mw": 64994.7,
+      "q99_mw": 69222.9,
+      "p_exceed": 0.1259
+    },
+    {
+      "target_timestamp": "2020-09-03T00:00:00",
+      "horizon_step": 42,
+      "q10_mw": 53156.9,
+      "q50_mw": 57313.5,
+      "q90_mw": 61154.7,
+      "q99_mw": 65263.3,
+      "p_exceed": 0.0191
+    },
+    {
+      "target_timestamp": "2020-09-03T01:00:00",
+      "horizon_step": 43,
+      "q10_mw": 49921.0,
+      "q50_mw": 53925.1,
+      "q90_mw": 57897.7,
+      "q99_mw": 62232.5,
+      "p_exceed": 0.0
+    },
+    {
+      "target_timestamp": "2020-09-03T02:00:00",
+      "horizon_step": 44,
+      "q10_mw": 47425.2,
+      "q50_mw": 51388.8,
+      "q90_mw": 55489.2,
+      "q99_mw": 59797.7,
+      "p_exceed": 0.0
+    },
+    {
+      "target_timestamp": "2020-09-03T03:00:00",
+      "horizon_step": 45,
+      "q10_mw": 45631.5,
+      "q50_mw": 49639.9,
+      "q90_mw": 53729.8,
+      "q99_mw": 58406.9,
+      "p_exceed": 0.0
+    },
+    {
+      "target_timestamp": "2020-09-03T04:00:00",
+      "horizon_step": 46,
+      "q10_mw": 44391.4,
+      "q50_mw": 48351.9,
+      "q90_mw": 52440.0,
+      "q99_mw": 57193.3,
+      "p_exceed": 0.0
+    },
+    {
+      "target_timestamp": "2020-09-03T05:00:00",
+      "horizon_step": 47,
+      "q10_mw": 43839.6,
+      "q50_mw": 47822.9,
+      "q90_mw": 51897.0,
+      "q99_mw": 56596.3,
+      "p_exceed": 0.0
+    },
+    {
+      "target_timestamp": "2020-09-03T06:00:00",
+      "horizon_step": 48,
+      "q10_mw": 44345.3,
+      "q50_mw": 48520.5,
+      "q90_mw": 52686.4,
+      "q99_mw": 57411.3,
+      "p_exceed": 0.0
+    }
+  ],
+  "window_48h": {
+    "lower_comonotone": 1.0,
+    "upper_independent": 1.0,
+    "upper_boole": 1.0
+  },
+  "window_next_24h": {
+    "lower_comonotone": 1.0,
+    "upper_independent": 1.0,
+    "upper_boole": 1.0
+  },
+  "top_risk_hours": [
+    "2020-09-01T17:00:00",
+    "2020-09-01T16:00:00",
+    "2020-09-01T18:00:00",
+    "2020-09-01T15:00:00",
+    "2020-09-01T19:00:00",
+    "2020-09-01T14:00:00"
+  ],
+  "peak_hour_q90": "2020-09-02T17:00:00",
+  "peak_hour_p_exceed": 0.9863,
+  "hours_above_c_star": 27,
+  "data_quality": {
+    "zones_present": 8,
+    "context_hours": 720
+  },
+  "caveats": [
+    "Hourly average load is a proxy: official 4CP is a 15-minute settlement interval fixed only after month end; a 15-minute spike can exceed the hourly mean.",
+    "p_exceed is a marginal per-hour probability; the window probability is only bracketed because Timestral emits marginal quantiles, not joint sample paths.",
+    "Tail probabilities beyond q01/q99 use linear CDF extrapolation and are low-confidence."
+  ]
+}

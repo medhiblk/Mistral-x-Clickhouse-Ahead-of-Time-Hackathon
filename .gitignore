@@ -34,3 +34,5 @@ logs/
 .vscode/
 .idea/
 *.log
+data/cache/
+outputs/forecasting/*.parquet
