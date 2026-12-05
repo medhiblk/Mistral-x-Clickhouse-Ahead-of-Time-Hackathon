@@ -208,13 +208,14 @@ def main() -> int:
             }
         )
 
-    # Persist 5,856 zero-shot 2024 forecast rows into ClickHouse Cloud (idempotent)
-    existing_2024 = int(
-        client.query("SELECT count() FROM forecasts WHERE series_id = 'ERCOT_SYSTEM_2024_OOD'").result_rows[0][0]
+    # Replace cleanly so the latest strict publication-time run_id is verified in ClickHouse Cloud
+    client.command("ALTER TABLE forecasts DELETE WHERE series_id = 'ERCOT_SYSTEM_2024_OOD' SETTINGS mutations_sync=1")
+    insert_forecasts(client, all_pts)
+    persisted_count = int(
+        client.query(
+            f"SELECT count() FROM forecasts WHERE series_id = 'ERCOT_SYSTEM_2024_OOD' AND run_id = '{run_id}'"
+        ).result_rows[0][0]
     )
-    if existing_2024 < len(all_pts):
-        client.command("ALTER TABLE forecasts DELETE WHERE series_id = 'ERCOT_SYSTEM_2024_OOD' SETTINGS mutations_sync=1")
-        insert_forecasts(client, all_pts)
 
     # Calibration metrics (Raw vs Online CQR on 2024 85.4 GW OOD regime)
     def _cal_stats(pts: list[ForecastPoint]) -> dict[str, Any]:
@@ -317,7 +318,7 @@ def main() -> int:
         "source_table": "ercot_observation_revisions -> ercot_hourly_as_of (EIA-930-ARCHIVE-2024)",
         "publication_lag_enforced": "published_at_utc <= origin_utc (1h lag strictly respected)",
         "origins_evaluated": len(origins),
-        "forecasts_stored": len(all_pts),
+        "forecasts_stored": persisted_count,
         "max_2024_system_mw": round(float(np.max(values)), 1),
         "mean_timestral_latency_ms": round(infer_ms / max(1, len(origins)), 1),
         "calibration_raw": cal_raw,

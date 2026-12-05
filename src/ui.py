@@ -683,7 +683,7 @@ def main() -> None:
             )
             st.info(
                 "**Key Scientific Finding (Strict `published_at <= origin` 1h lag):** Even on unseen 2024 Texas AI-boom loads "
-                "(+11 GW above 2020), zero-shot Timestral-209M + causal Online CQR achieves **80.13% (q10–q90)** and **89.93% (q05–q95)** "
+                "(+11 GW above 2020), zero-shot Timestral-209M + causal Online CQR achieves **80.29% (q10–q90)** and **90.09% (q05–q95)** "
                 "empirical coverage, placing **3/3 (100%)** audited PUCT peaks inside their exact-hour `q10–q90` CQR interval — "
                 "yet triggers **0/3** load-only alerts above `c* = 25%` (`P = 8.2%` Sunday June 30, `13.0%` Aug 20), demonstrating "
                 "honestly why operational NWP weather covariates (NOAA HRRR) are the #1 next upgrade."

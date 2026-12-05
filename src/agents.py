@@ -404,7 +404,7 @@ def _apply_cqr_to_bundle(
                 forecast_origin=p.forecast_origin,
                 target_timestamp=p.target_timestamp,
                 horizon_step=p.horizon_step,
-                series_id=p.series_id,
+                series_id=p.series_id if p.series_id.endswith("_CQR") else f"{p.series_id}_CQR",
                 quantiles_21=cq,
                 model_name=p.model_name,
                 model_size=p.model_size,
@@ -703,11 +703,14 @@ def run_ercot_4cp_pipeline(
                 )
             )
         state["critic_calls"].append((plan, verdict))
+        critic_go = bool(verdict.verdict == "GO" and verdict.constraints_pass)
         return {
             **verdict.to_dict(),
             "window_ct": f"{w_start:%Y-%m-%d %H:%M}-{w_end:%H:%M} CT",
-            "false_alert_cost_usd": round(cfg.curtailment_window_cost_usd(verdict.safe_mw, float(w_h)), 2),
-            "avoided_peaker_tco2": cfg.avoided_peaker_tco2(verdict.safe_mw, float(w_h)),
+            "false_alert_cost_usd": round(cfg.curtailment_window_cost_usd(verdict.safe_mw, float(w_h)), 2)
+            if critic_go
+            else 0.0,
+            "avoided_peaker_tco2": cfg.avoided_peaker_tco2(verdict.safe_mw, float(w_h)) if critic_go else 0.0,
         }
 
     # --- 1. Live Multi-Turn ReAct Orchestration Loop driven directly by Mistral Large 4 ---
@@ -929,10 +932,10 @@ def run_ercot_4cp_pipeline(
                 "reason": "Deterministic Code Critic did not issue GO (constraints_pass=0); approval blocked.",
             },
         )
-    # Report avoided peaker CO2 ONLY when Critic issued GO (0.0 when VETO/ABSTAIN blocks dispatch)
+    # Report avoided peaker CO2 ONLY when Critic issued GO AND operator did NOT reject dispatch
     avoided_tco2 = (
         cfg.avoided_peaker_tco2(final_verdict.safe_mw, revised_plan.window_hours)
-        if critic_cleared
+        if (critic_cleared and effective_human_decision != "REJECTED")
         else 0.0
     )
 

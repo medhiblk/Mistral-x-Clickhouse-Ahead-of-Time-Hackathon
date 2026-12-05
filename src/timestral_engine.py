@@ -13,8 +13,10 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from functools import lru_cache
+from typing import TYPE_CHECKING
 
-import numpy as np
+if TYPE_CHECKING:
+    import numpy as np
 
 from src.contracts import TIMESTRAL_QUANTILE_LEVELS, ForecastPoint
 
@@ -74,6 +76,8 @@ def forecast_hourly_series(
     anomaly_score: float | None = None,
 ) -> ForecastRunResult:
     """Run zero-shot Timestral-209M forecast and emit ClickHouse-ready ForecastPoints."""
+    import numpy as np
+
     arr = np.asarray(history_values, dtype=np.float32)
     if arr.ndim != 1 or arr.size < 24:
         raise ValueError(f"Expected 1D hourly context with >= 24 points, got shape={arr.shape}")

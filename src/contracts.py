@@ -129,8 +129,12 @@ def apply_conformal_calibration(
             shift = mag if dist > 0 else -mag
         adjusted.append(max(0.0, float(q_val) + shift))
 
-    # Guarantee monotonic non-decreasing quantiles after conformal shift
-    for i in range(1, len(adjusted)):
+    # Guarantee monotonic non-decreasing quantiles anchored strictly at q50 (index 10)
+    # so even negative conformal shifts NEVER alter the median q50!
+    mid = 10
+    for i in range(mid - 1, -1, -1):
+        adjusted[i] = min(adjusted[i], adjusted[i + 1])
+    for i in range(mid + 1, len(adjusted)):
         adjusted[i] = max(adjusted[i], adjusted[i - 1])
     return tuple(adjusted)
 

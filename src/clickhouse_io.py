@@ -10,10 +10,10 @@ import json
 import os
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
-import clickhouse_connect
-from clickhouse_connect.driver.client import Client
+if TYPE_CHECKING:
+    from clickhouse_connect.driver.client import Client
 
 from src.contracts import AgentOutputRecord, ForecastPoint
 
@@ -175,6 +175,8 @@ def load_shared_config() -> ClickHouseConnConfig | None:
 
 def connect_clickhouse(cfg: ClickHouseConnConfig, timeout_s: int = 15) -> Client:
     """Connect to ClickHouse Cloud; auto-fallback 8443 -> 443 when venue Wi-Fi blocks 8443."""
+    import clickhouse_connect
+
     try:
         return clickhouse_connect.get_client(
             host=cfg.host,

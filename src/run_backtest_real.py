@@ -317,13 +317,14 @@ def run_real_backtest(
     }
 
     # 4b. Online CQR conformalized calibration metrics (Romano et al., NeurIPS 2019 — zero future leakage)
-    cqr_p10, cqr_p50, cqr_p90 = [], [], []
+    cqr_p10, cqr_p50, cqr_p90, cqr_abs_errs = [], [], [], []
     cqr_in_80, cqr_in_90, cqr_matched = 0, 0, 0
     for fp in all_points_cqr:
         act = actuals_by_ts.get(fp.target_timestamp)
         if act is None:
             continue
         cqr_matched += 1
+        cqr_abs_errs.append(abs(act - fp.q50))
         cqr_p10.append(pinball_loss(act, fp.q10, 0.10))
         cqr_p50.append(pinball_loss(act, fp.q50, 0.50))
         cqr_p90.append(pinball_loss(act, fp.q90, 0.90))
@@ -335,7 +336,7 @@ def run_real_backtest(
     calibration_cqr = {
         "method": "Online Split/Rolling CQR (Romano et al., NeurIPS 2019, 30d causal window)",
         "matched_hours": cqr_matched,
-        "mae_q50_mw": calibration["mae_q50_mw"],
+        "mae_q50_mw": round(float(np.mean(cqr_abs_errs)), 1),
         "pinball_q10": round(float(np.mean(cqr_p10)), 1),
         "pinball_q50": round(float(np.mean(cqr_p50)), 1),
         "pinball_q90": round(float(np.mean(cqr_p90)), 1),

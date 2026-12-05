@@ -1,12 +1,12 @@
 {
-  "run_id": "ood-2024-f7a8ae3d",
-  "generated_utc": "2026-12-05T13:43:32.622983+00:00",
+  "run_id": "ood-2024-a8cfeffc",
+  "generated_utc": "2026-12-05T13:51:30.374785+00:00",
   "source_table": "ercot_observation_revisions -> ercot_hourly_as_of (EIA-930-ARCHIVE-2024)",
   "publication_lag_enforced": "published_at_utc <= origin_utc (1h lag strictly respected)",
   "origins_evaluated": 98,
   "forecasts_stored": 4704,
   "max_2024_system_mw": 85559.0,
-  "mean_timestral_latency_ms": 55.9,
+  "mean_timestral_latency_ms": 56.2,
   "calibration_raw": {
     "matched_hours": 4480,
     "mae_q50_mw": 2801.6,
@@ -18,12 +18,12 @@
   },
   "calibration_cqr": {
     "matched_hours": 4480,
-    "mae_q50_mw": 2801.7,
+    "mae_q50_mw": 2801.6,
     "pinball_q10": 745.5,
     "pinball_q50": 1400.8,
     "pinball_q90": 572.2,
-    "coverage_q10_q90": 0.8013,
-    "coverage_q05_q95": 0.8993
+    "coverage_q10_q90": 0.8029,
+    "coverage_q05_q95": 0.9009
   },
   "audited_peaks_count": "3/4",
   "cqr_dispatch_signals_on_audited_peaks": 0,
@@ -100,5 +100,5 @@
       "source_doc": "PUCT_Docket_55999_Item_84_Verified"
     }
   ],
-  "runtime_s": 6.51
+  "runtime_s": 8.26
 }

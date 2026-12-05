@@ -153,6 +153,12 @@ def evaluate_plan(
             f"{max(0.0, remaining_budget):.1f}h remaining."
         )
 
+    if safe_mw > cfg.flexible_mw + 1e-6:
+        reasons.append(
+            f"Safe curtailment {safe_mw:.1f} MW exceeds configured campus flexible capacity "
+            f"({cfg.flexible_mw:.1f} MW)."
+        )
+
     # Expected net value on the SAFE MW slice
     expected_gross = plan.p_exceed_monthly_max * cfg.peak_value_usd(safe_mw)
     curtail_cost = cfg.curtailment_window_cost_usd(safe_mw, window_h)

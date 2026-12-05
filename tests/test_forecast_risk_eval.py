@@ -6,18 +6,26 @@ import math
 import unittest
 from datetime import datetime, timedelta
 
-import numpy as np
-import pandas as pd
+try:
+    import numpy as np
+    import pandas as pd
+
+    from src.forecast_eval import (
+        DecisionTable,
+        exceed_prob_vec,
+        forecast_metrics,
+        hour_ending_label,
+        online_policy,
+        pinball,
+    )
+
+    HAS_NUMPY_PANDAS = True
+except ImportError:
+    np = None  # type: ignore[assignment]
+    pd = None  # type: ignore[assignment]
+    HAS_NUMPY_PANDAS = False
 
 from src.contracts import TIMESTRAL_QUANTILE_LEVELS, EconomicConfig, ForecastPoint
-from src.forecast_eval import (
-    DecisionTable,
-    exceed_prob_vec,
-    forecast_metrics,
-    hour_ending_label,
-    online_policy,
-    pinball,
-)
 from src.risk import (
     assess_exceedance_risk,
     cdf_at,
@@ -49,6 +57,7 @@ class TestExceedanceMath(unittest.TestCase):
         p = exceedance_probability(crossed, 65_500.0)
         self.assertTrue(0.0 <= p <= 1.0)
 
+    @unittest.skipUnless(HAS_NUMPY_PANDAS, "numpy/pandas not installed in minimal stdlib CI")
     def test_vectorised_matches_scalar(self) -> None:
         thr = np.array([55_000.0, 61_234.0, 65_000.0, 69_950.0, 80_000.0])
         qq = np.tile(np.array(LINEAR_Q), (len(thr), 1))
@@ -91,6 +100,7 @@ class TestRiskAssessmentHandoff(unittest.TestCase):
             assess_exceedance_risk([pt], float("nan"))
 
 
+@unittest.skipUnless(HAS_NUMPY_PANDAS, "numpy/pandas not installed in minimal stdlib CI")
 class TestEvaluationHelpers(unittest.TestCase):
     def test_hour_ending_mapping_of_official_intervals(self) -> None:
         self.assertEqual(hour_ending_label(datetime(2020, 8, 13, 16, 45)), pd.Timestamp("2020-08-13 17:00"))

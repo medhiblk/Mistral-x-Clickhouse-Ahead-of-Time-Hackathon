@@ -214,7 +214,12 @@ class TestEndToEndPipeline(unittest.TestCase):
         # Monotonic non-decreasing guaranteed
         self.assertTrue(all(cal_q21[i] <= cal_q21[i + 1] for i in range(len(cal_q21) - 1)))
 
-        # Verify API exposes 2024 OOD stress test & CQR dry-run cleanly
+        # Negative conformal margin MUST still preserve exact q50 (index 10) and monotonicity
+        neg_q21 = apply_conformal_calibration(raw_q21, delta_80_mw=-2_000.0, delta_90_mw=-2_500.0)
+        self.assertAlmostEqual(neg_q21[10], raw_q21[10])
+        self.assertTrue(all(neg_q21[i] <= neg_q21[i + 1] for i in range(len(neg_q21) - 1)))
+
+        # Verify API exposes 2024 OOD stress test & CQR dry-run cleanly (separate _CQR series_id)
         ood = get_ood_2024_payload()
         self.assertIn("calibration_cqr", ood)
         cqr_run = execute_run_payload(
@@ -239,6 +244,33 @@ class TestEndToEndPipeline(unittest.TestCase):
         self.assertFalse(res.final_verdict.constraints_pass)
         self.assertEqual(res.human_decision, "REJECTED")
         self.assertEqual(res.avoided_peaker_tco2, 0.0)
+
+        # Explicit human REJECTED on a GO plan MUST also report 0.0 avoided CO2
+        rej = run_ercot_4cp_pipeline(
+            as_of_timestamp=datetime(2020, 8, 12, 6, 0),
+            store=InMemoryERCOTStore(),
+            human_decision="REJECTED",
+            use_live_llm=False,
+            use_live_sql_forecast=False,
+            enable_remote_langfuse=False,
+            persist_local_trace=False,
+        )
+        self.assertEqual(rej.final_verdict.verdict, "GO")
+        self.assertEqual(rej.avoided_peaker_tco2, 0.0)
+
+        # Configuring flexible_mw=1.0 MW MUST VETO a 25.0 MW dispatch
+        tiny_cap = run_ercot_4cp_pipeline(
+            as_of_timestamp=datetime(2020, 8, 12, 6, 0),
+            store=InMemoryERCOTStore(),
+            config=EconomicConfig(flexible_mw=1.0),
+            use_live_llm=False,
+            use_live_sql_forecast=False,
+            enable_remote_langfuse=False,
+            persist_local_trace=False,
+        )
+        self.assertEqual(tiny_cap.final_verdict.verdict, "VETO")
+        self.assertFalse(tiny_cap.final_verdict.constraints_pass)
+        self.assertEqual(tiny_cap.avoided_peaker_tco2, 0.0)
 
 
 if __name__ == "__main__":
