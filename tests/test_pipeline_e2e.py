@@ -17,6 +17,7 @@ from src.api import (
     execute_timestral_udf_get_rows,
     execute_timestral_udf_payload,
     get_backtest_payload,
+    get_moonshot_payload,
     get_ood_2024_payload,
     get_timestral_ablation_payload,
     get_weather_ablation_payload,
@@ -360,6 +361,29 @@ class TestEndToEndPipeline(unittest.TestCase):
         )
         self.assertEqual(len(udf_get_rows), 4)
         self.assertEqual(len(udf_get_rows[0]["quantiles_21"]), 21)
+        self.assertIn("latency_ms", udf_get_rows[0])
+        self.assertIn("backend", udf_get_rows[0])
+
+        # Verify /api/moonshot route handler & run_holdout --context-hours 2880 --cqr CLI
+        self.assertIsInstance(get_moonshot_payload(), dict)
+        buf2 = io.StringIO()
+        with redirect_stdout(buf2):
+            rc2 = run_holdout_main(
+                [
+                    "--as-of",
+                    "2020-08-12T06:00:00",
+                    "--horizon",
+                    "24",
+                    "--context-hours",
+                    "2880",
+                    "--cqr",
+                    "--dry-run",
+                ]
+            )
+        self.assertEqual(rc2, 0)
+        ho2 = json.loads(buf2.getvalue())
+        self.assertEqual(ho2["context_hours"], 2880)
+        self.assertTrue(ho2["cqr_applied"])
 
         run_ctx = execute_run_payload(
             {
