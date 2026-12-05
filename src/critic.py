@@ -101,8 +101,17 @@ def evaluate_plan(
     safe_mw = 0.0
     safe_ids: list[str] = []
     blocked_ids: list[str] = []
+    seen_ids: set[str] = set()
 
     for job_id in plan.target_job_ids:
+        if job_id in seen_ids:
+            blocked_ids.append(job_id)
+            reasons.append(
+                f"VETO duplicate job_id '{job_id}': each GPU workload may only be scheduled once."
+            )
+            continue
+        seen_ids.add(job_id)
+
         job = job_map.get(job_id)
         if job is None:
             blocked_ids.append(job_id)

@@ -15,10 +15,11 @@ All endpoints return JSON with `Access-Control-Allow-Origin: *`.
 | Method | Route | Purpose |
 |---|---|---|
 | `GET` | `/api/health` | Liveness check (`{"status": "ok", "track": "Track 3 - ERCOT 4CP"}`) |
-| `GET` | `/api/scenarios` | Verified scenario presets (4 real Slide-13 wins, Sep 1 2020 14:30 CT, 2019-07-30 honest miss, untouched 2021 holdout) |
+| `GET` | `/api/scenarios` | Verified scenario presets covering all 3 Critic verdicts (`VETO -> GO` on `2020-06-08`, `NO-ACTION` Calm Day on `2020-07-02`, `ABSTAIN` Winter Storm Uri anomaly on `2021-02-15`) + 15-min/1h audit, Sep 1 early peak, honest miss, untouched Summer 2021 holdout |
 | `GET` | `/api/backtest` | Full measured 2018–2020 backtest (Raw + Online CQR conformal calibration + 2h/3h & 4CP/12CP sensitivity matrix + CO₂) + live ClickHouse Cloud SQL views + official 4CP table + Emerald AI Flex 0–3 sandbox GPU jobs |
 | `GET` | `/api/ood2024` | Strictly separated Summer 2024 Out-Of-Distribution zero-shot stress test (`EIA-930-ARCHIVE-2024` via ClickHouse `ercot_hourly_as_of`, 85.6 GW max load, 80.3%/90.1% CQR calibration, PUCT Docket 55999 peaks) |
 | `GET` | `/api/weather-ablation` | Isolated NASA POWER satellite weather (`9,720` rows in `ercot_weather_nasa`) + ClickHouse `ASOF JOIN` SQL + real 3-arm Timestral-209M ablation (`load_only` vs `past_nasa_causal` `-23.4% MAE` vs `nwp_day_ahead_proxy` `-31.3% MAE`) |
+| `GET` | `/api/timestral-ablation` | Native Timestral-209M 4-arm 366-origin causal ablation (`uni_720h` vs `uni_2880h` 4-month context vs continuous calendar `known_covariates` vs joint multivariate `(B,8,336)` across all 8 ERCOT zones, with Raw & Online CQR scores) |
 | `POST` | `/api/run` | Triggers live **multi-turn ReAct `mistral-large-4` + `ministral-14b-latest` + univariate `ERCOT_SYSTEM` Timestral-209M (+ SQL-causal CQR) + joint multivariate `(1,8,336)` 8-zone `zone_forecasts[]` (~132 ms) + 100%-code Critic VETO + Langfuse public trace** |
 | `POST` | `/api/hitl` | Records human `APPROVED \| REDUCED \| REJECTED` sandbox action into ClickHouse `agent_outputs` AND pushes a live Langfuse `ANNOTATION` score (**strictly rejects `APPROVED`/`REDUCED` with `409 Conflict` unless Critic issued `GO`**) |
 

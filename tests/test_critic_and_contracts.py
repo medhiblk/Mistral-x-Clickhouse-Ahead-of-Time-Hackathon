@@ -114,6 +114,17 @@ class TestDeterministicCriticVeto(unittest.TestCase):
         self.assertEqual(verdict.verdict, "VETO")
         self.assertFalse(verdict.constraints_pass)
 
+    def test_vetoes_duplicate_job_ids_without_double_counting_mw(self) -> None:
+        # Regression test (Astra audit): duplicating an 18 MW job must NOT yield GO / 36 MW!
+        plan = self._base_plan(("train-llm-v4-batch", "train-llm-v4-batch"))
+        verdict = evaluate_plan(plan, jobs=DEFAULT_SANDBOX_JOBS)
+        self.assertEqual(verdict.verdict, "VETO")
+        self.assertFalse(verdict.constraints_pass)
+        self.assertAlmostEqual(verdict.safe_mw, 18.0)
+        self.assertEqual(verdict.safe_job_ids, ("train-llm-v4-batch",))
+        self.assertEqual(verdict.blocked_job_ids, ("train-llm-v4-batch",))
+        self.assertTrue(any("duplicate" in r.lower() for r in verdict.reasons))
+
 
 if __name__ == "__main__":
     unittest.main()

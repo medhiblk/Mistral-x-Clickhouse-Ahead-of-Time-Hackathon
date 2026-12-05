@@ -42,12 +42,22 @@ from src.observability import RunTracer
 ROOT = Path(__file__).resolve().parent.parent
 BACKTEST_JSON = ROOT / "data" / "backtest_results_2018_2020.json"
 OOD_2024_JSON = ROOT / "data" / "stress_test_2024_ood.json"
+WEATHER_ABLATION_JSON = ROOT / "data" / "weather_ablation_2020.json"
+TIMESTRAL_ABLATION_JSON = ROOT / "data" / "timestral_superpowers_ablation.json"
 
 # Verified real scenario presets from 2018-2020 backtest + untouched 2021 holdout
 PRESET_SCENARIOS: dict[str, dict[str, Any]] = {
-    "Slide-13 Hero · 2020-06-08 (q50 missed 67.8 GW peak, 21q caught it!)": {
+    "VETO -> GO · Slide-13 Hero · 2020-06-08 (q50 missed 67.8 GW, 21q caught)": {
         "as_of": "2020-06-08T06:00:00",
-        "note": "Official June 2020 4CP: 67,839 MW at 18:00 CT. Median q50=67,375 MW missed; 21q P=46.2% caught it.",
+        "note": "Official June 2020 4CP: 67,839 MW at 18:00 CT. Median q50=67,375 MW missed; 21q P=46.2% caught it (Draft 1 VETO -> Draft 2 GO).",
+    },
+    "NO-ACTION · Calm Day · 2020-07-02 (P=7.8% < c* — Critic blocks unnecessary shed)": {
+        "as_of": "2020-07-02T06:00:00",
+        "note": "Proves Critic does not curtail on mild days: P(exceed)=7.8% < c*=25%, Critic vetoes dispatch, APPROVE locked, 0.0 tCO2.",
+    },
+    "ABSTAIN · Winter Storm Uri · 2021-02-15 (Timestral anomaly flag — forced load shed)": {
+        "as_of": "2021-02-15T06:00:00",
+        "note": "Winter non-4CP anomaly regime (Summer 2021 holdout untouched): censored load triggers Timestral anomaly_flag=True -> Critic ABSTAIN, APPROVE locked.",
     },
     "Slide-13 · 2018-06-27 (q50 missed 69.3 GW peak, 21q caught it!)": {
         "as_of": "2018-06-27T06:00:00",
@@ -640,6 +650,24 @@ def main() -> None:
                 fc1, fc2 = st.columns(2)
                 fc1.image(str(fig_rel), caption="Empirical vs Nominal Quantile Reliability (Timestral-209M)", use_container_width=True)
                 fc2.image(str(fig_eq), caption="Equal-Spend Policy Curve (Timestral 21q vs q50 vs Seasonal J-7)", use_container_width=True)
+
+            if TIMESTRAL_ABLATION_JSON.exists():
+                ta_data = json.loads(TIMESTRAL_ABLATION_JSON.read_text(encoding="utf-8"))
+                st.divider()
+                st.markdown(
+                    "#### Native Timestral-209M Super-Powers 4-Arm Ablation (All 366 Summer 2018–2020 Origins · Zero External Data)"
+                )
+                st.dataframe(pd.DataFrame(ta_data.get("summary_table", [])), use_container_width=True, hide_index=True)
+
+            if WEATHER_ABLATION_JSON.exists():
+                wa_data = json.loads(WEATHER_ABLATION_JSON.read_text(encoding="utf-8"))
+                st.divider()
+                st.markdown(
+                    "#### Isolated NASA POWER Satellite Weather + ClickHouse `ASOF LEFT JOIN` 3-Arm Ablation (20 Summer 2020 Origins)"
+                )
+                st.dataframe(pd.DataFrame(wa_data.get("arms", [])), use_container_width=True, hide_index=True)
+                with st.expander("Inspect Native ClickHouse `ASOF LEFT JOIN` SQL Query"):
+                    st.code(wa_data.get("asof_join_sql", ""), language="sql")
         else:
             st.warning("Run `.venv/bin/python src/run_backtest_real.py` to generate measured backtest data.")
 

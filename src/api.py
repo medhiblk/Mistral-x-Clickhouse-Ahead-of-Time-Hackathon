@@ -37,6 +37,7 @@ ROOT = Path(__file__).resolve().parent.parent
 BACKTEST_JSON = ROOT / "data" / "backtest_results_2018_2020.json"
 OOD_2024_JSON = ROOT / "data" / "stress_test_2024_ood.json"
 WEATHER_ABLATION_JSON = ROOT / "data" / "weather_ablation_2020.json"
+TIMESTRAL_ABLATION_JSON = ROOT / "data" / "timestral_superpowers_ablation.json"
 # Authoritative in-memory ledger of executed runs so /api/hitl enforces real Critic verdicts
 _RUN_REGISTRY: dict[str, dict[str, Any]] = {}
 
@@ -54,11 +55,30 @@ TEXAS_GPU_HUB_LABELS: dict[str, str] = {
 SCENARIO_PRESETS: list[dict[str, Any]] = [
     {
         "id": "slide13_2020_06_08",
-        "label": "Slide-13 Hero · 2020-06-08 (q50 missed 67.8 GW, 21q caught)",
+        "label": "VETO -> GO · Slide-13 Hero · 2020-06-08 (q50 missed 67.8 GW, 21q caught)",
         "as_of": "2020-06-08T06:00:00",
         "official_4cp_ct": "2020-06-08 18:00",
         "official_mw": 67839.0,
         "category": "slide13_win",
+        "expected_verdict": "GO",
+    },
+    {
+        "id": "calm_no_action_2020_07_02",
+        "label": "NO-ACTION (Calm Day) · 2020-07-02 (P=7.8% < 25% — Critic blocks unnecessary shed)",
+        "as_of": "2020-07-02T06:00:00",
+        "official_4cp_ct": None,
+        "official_mw": None,
+        "category": "critic_no_action",
+        "expected_verdict": "VETO",
+    },
+    {
+        "id": "uri_abstain_2021_02_15",
+        "label": "ABSTAIN (Winter Storm Uri) · 2021-02-15 (Timestral anomaly flag — censored grid emergency)",
+        "as_of": "2021-02-15T06:00:00",
+        "official_4cp_ct": None,
+        "official_mw": None,
+        "category": "critic_abstain",
+        "expected_verdict": "ABSTAIN",
     },
     {
         "id": "slide13_2018_06_27",
@@ -209,6 +229,13 @@ def get_weather_ablation_payload() -> dict[str, Any]:
     if WEATHER_ABLATION_JSON.exists():
         return json.loads(WEATHER_ABLATION_JSON.read_text(encoding="utf-8"))
     return {"available": False, "note": "Run `.venv/bin/python -m src.weather_ablation` to generate."}
+
+
+def get_timestral_ablation_payload() -> dict[str, Any]:
+    """Return the native Timestral-209M 4-arm 366-origin causal ablation JSON."""
+    if TIMESTRAL_ABLATION_JSON.exists():
+        return json.loads(TIMESTRAL_ABLATION_JSON.read_text(encoding="utf-8"))
+    return {"available": False, "note": "Run `scripts/run_timestral_superpowers_ablation.py` to generate."}
 
 
 def _build_joint_zone_forecasts(
@@ -595,6 +622,8 @@ class ErcotApiHandler(BaseHTTPRequestHandler):
             self._send_json(HTTPStatus.OK, get_ood_2024_payload())
         elif path == "/api/weather-ablation":
             self._send_json(HTTPStatus.OK, get_weather_ablation_payload())
+        elif path == "/api/timestral-ablation":
+            self._send_json(HTTPStatus.OK, get_timestral_ablation_payload())
         else:
             self._send_json(HTTPStatus.NOT_FOUND, {"error": f"Unknown GET route: {path}"})
 

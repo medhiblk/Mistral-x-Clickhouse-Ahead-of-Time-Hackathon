@@ -12,9 +12,11 @@ from datetime import datetime, timedelta
 
 from src.agents import run_ercot_4cp_pipeline
 from src.api import (
+    SCENARIO_PRESETS,
     execute_run_payload,
     get_backtest_payload,
     get_ood_2024_payload,
+    get_timestral_ablation_payload,
     get_weather_ablation_payload,
     record_hitl_payload,
 )
@@ -279,6 +281,45 @@ class TestEndToEndPipeline(unittest.TestCase):
         self.assertEqual(tiny_cap.final_verdict.verdict, "VETO")
         self.assertFalse(tiny_cap.final_verdict.constraints_pass)
         self.assertEqual(tiny_cap.avoided_peaker_tco2, 0.0)
+
+    def test_all_three_critic_verdicts_exposed_in_presets_and_api(self) -> None:
+        # Verify API exposes all 3 Critic verdict presets (VETO->GO, NO-ACTION, ABSTAIN)
+        categories = {p.get("category") for p in SCENARIO_PRESETS}
+        self.assertIn("slide13_win", categories)
+        self.assertIn("critic_no_action", categories)
+        self.assertIn("critic_abstain", categories)
+        # Verify /api/timestral-ablation route handler returns valid dict
+        ta = get_timestral_ablation_payload()
+        self.assertIsInstance(ta, dict)
+
+        # Deterministic ABSTAIN check via InMemoryERCOTStore with incomplete zones (7 < 8)
+        from dataclasses import replace as dc_replace
+
+        class _DegradedZoneStore(InMemoryERCOTStore):
+            def query_ercot_state(
+                self,
+                as_of_timestamp: datetime,
+                history_hours: int = 720,
+                series_id: str = "ERCOT_SYSTEM",
+            ):
+                snap = super().query_ercot_state(
+                    as_of_timestamp, history_hours=history_hours, series_id=series_id
+                )
+                return dc_replace(snap, zones_present=7)
+
+        abstain_res = run_ercot_4cp_pipeline(
+            as_of_timestamp=datetime(2020, 8, 12, 6, 0),
+            store=_DegradedZoneStore(),
+            human_decision="APPROVED",
+            use_live_llm=False,
+            use_live_sql_forecast=False,
+            enable_remote_langfuse=False,
+            persist_local_trace=False,
+        )
+        self.assertEqual(abstain_res.final_verdict.verdict, "ABSTAIN")
+        self.assertFalse(abstain_res.final_verdict.constraints_pass)
+        self.assertEqual(abstain_res.human_decision, "REJECTED")
+        self.assertEqual(abstain_res.avoided_peaker_tco2, 0.0)
 
 
 if __name__ == "__main__":

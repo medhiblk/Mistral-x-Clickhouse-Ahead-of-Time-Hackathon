@@ -9,9 +9,12 @@
 
 - **Live Public ReAct Agent Trace (`2020-06-08` Slide-13 Hero · 4-turn `live_react:mistral-large-4` executing 5 autonomous tool calls + `ministral-14b-latest` numeric guard + `Timestral-209M` + Critic `VETO -> GO` + HITL `APPROVED` · `$0.00566/run` · `24.0 tCO₂` peaker avoided):**  
   https://cloud.langfuse.com/project/cmxacpdoh00g0ad0eba49uq2s/traces/403b37de2487cfc0036ad0b0371980de
-- **Live Langfuse Cloud Dataset (`ercot-4cp-2018-2020-official-peaks`, 12 official peaks) + 5 Side-by-Side Experiments (100% deterministic code evaluators, zero LLM-as-a-judge):**
-  - `ercot-4cp-timestral-21q-cqr-conformal` (**🏆 9/12 hits · +$4,680,000 net · Online CQR Romano et al. 2019**): https://cloud.langfuse.com/project/cmxacpdoh00g0ad0eba49uq2s/experiments/results?baseline=034861a27c1be54a
-  - `ercot-4cp-timestral-21q-c-star` (**8/12 hits · +$4,140,000 net · Raw Timestral 21q CDF**): https://cloud.langfuse.com/project/cmxacpdoh00g0ad0eba49uq2s/experiments/results?baseline=e669a415c2856372
+- **Live Langfuse Cloud Dataset (`ercot-4cp-2018-2020-official-peaks`, 12 official peaks) + Side-by-Side Experiments (100% independent Hour-Ending deterministic code evaluators, zero LLM-as-a-judge):**
+  - `ercot-4cp-timestral-2880h-long-ctx-10of12` (**🏆 10/12 hits (83.3%) · +$5,500,000 net · Native 4-month `2,880h` long context, MAE 2,103 MW (−4.6%), zero external data**): https://cloud.langfuse.com/project/cmxacpdoh00g0ad0eba49uq2s/experiments/results?baseline=b419b8561df750b5
+  - `ercot-4cp-timestral-2880h-cqr-10of12` (**10/12 hits · +$5,340,000 net · Native `2,880h` + Online CQR, 78.5% coverage**): https://cloud.langfuse.com/project/cmxacpdoh00g0ad0eba49uq2s/experiments/results?baseline=238d26fbf4a2b58e
+  - `ercot-4cp-timestral-720h-calendar-cov-9of12` (**9/12 hits · +$4,820,000 net · `720h` + 4 deterministic continuous `known_covariates`**): https://cloud.langfuse.com/project/cmxacpdoh00g0ad0eba49uq2s/experiments/results?baseline=d9f1b8e5e9626ee9
+  - `ercot-4cp-timestral-21q-cqr-conformal` (**9/12 hits · +$4,680,000 net · `720h` + Online CQR Romano et al. 2019**): https://cloud.langfuse.com/project/cmxacpdoh00g0ad0eba49uq2s/experiments/results?baseline=034861a27c1be54a
+  - `ercot-4cp-timestral-21q-c-star` (**8/12 hits · +$4,140,000 net · Raw `720h` 21q CDF**): https://cloud.langfuse.com/project/cmxacpdoh00g0ad0eba49uq2s/experiments/results?baseline=e669a415c2856372
   - `ercot-4cp-timestral-q50-median` (5/12 hits · +$2,900,000 net · `peak_ts_q50` fixed): https://cloud.langfuse.com/project/cmxacpdoh00g0ad0eba49uq2s/experiments/results?baseline=7be6c21961e155c9
   - `ercot-4cp-naive-fixed-16-19` (3/12 hits · −$20,000 net): https://cloud.langfuse.com/project/cmxacpdoh00g0ad0eba49uq2s/experiments/results?baseline=b89574e3b642ca88
   - `ercot-4cp-seasonal-j7` (0/12 hits · −$420,000 net): https://cloud.langfuse.com/project/cmxacpdoh00g0ad0eba49uq2s/experiments/results?baseline=53883e6409af9aa2
@@ -76,6 +79,19 @@ Queried strictly via ClickHouse publication-time view `ercot_hourly_as_of` over 
   - **Exact-hour `q10–q90` CQR coverage:** **`3/3 (100%)`** — Sunday `2024-06-30` (`79,645 MW` vs `exact_q90_cqr = 79,874 MW`), Tuesday `2024-08-20` (`85,379 MW` vs `exact_q90_cqr = 85,676 MW`), and Friday `2024-09-20` (`77,820 MW` vs `exact_q90_cqr = 80,170 MW`).
   - **Honest OOD Dispatch Failure Disclosure:** **`0/3`** load-only CQR alerts crossed `c* = 25%` on the 3 audited 2024 peak days (`P_cqr = 8.2%` on Sunday June 30; `13.0%` on Aug 20; `1.0%` on Sep 20) — proving empirically why **operational NWP weather forecasts (e.g. NOAA HRRR)** are the #1 next engineering addition for extreme modern Texas heatwaves.
 
+### Native Timestral-209M Super-Powers 4-Arm Causal Ablation (`scripts/run_timestral_superpowers_ablation.py` · `GET /api/timestral-ablation`)
+
+Full **366 Summer 2018–2020 origins** (`17,568` forecast hours per arm = **`70,272` real Timestral-209M hours**, zero external data, identical 18h/month cap & `compute_dispatch_window`, **Summer 2021 strictly untouched**):
+
+| Native Timestral-209M Arm | Native Feature Tested | CPU Speed (batched) | 48h `MAE q50` | Raw `q10–q90` Cov | CQR `q10–q90` Cov | Raw 4CP Hits / Net | CQR 4CP Hits / Net |
+|---|---|---:|---:|---:|---:|---:|---:|
+| **`uni_2880h_long_context`** 🏆 | **4-month (`2,880h`) native long context** *(matches S2 2015–2018 selection)* | 56.2 ms/origin | **2,102.9 MW (−4.6%)** | 74.8% | **78.5%** | **10/12 · +$5,500,000** | **10/12 · +$5,340,000** |
+| **`uni_720h_calendar_known_cov`** | `720h` + 4 deterministic continuous `known_covariates` (`sin/cos(h)`, weekend, US holiday) | 156.1 ms/origin | 2,198.7 MW (−0.2%) | 76.5% | **79.2%** | **9/12 · +$4,820,000** | **9/12 · +$4,800,000** |
+| `uni_720h_baseline` | `720h` (30-day) univariate baseline | 18.5 ms/origin | 2,204.1 MW (ref) | 74.3% | **79.0%** | 8/12 · +$4,140,000 | **9/12 · +$4,680,000** |
+| `multi_8zones_joint_336h` | Native joint multivariate `(B, 8, 336)` across all 8 ERCOT weather zones | 65.4 ms/origin | 2,263.2 MW (+2.7% sum `q50`) | 80.5% *(+18.4% comonotonic width)* | 78.5% | 8/12 · +$4,100,000 | 7/12 · +$3,380,000 |
+
+- **Key empirical takeaways:** (1) Native **4-month (`2,880h`) context** independently validates [`FORECASTING_REPORT.md §11`](FORECASTING_REPORT.md), catching **10/12 (83.3%)** official 4CP peaks (`+$5.50M` simulated net — missing only the sudden heatwave `2019-07-30` and the `14:30 CT` early peak `2020-09-01`); (2) continuous numeric `known_covariates` (`sin/cos` + US holidays) outperform one-hot `categorical_known_covariates` (`FORECASTING_REPORT.md §11.9`); (3) joint 8-zone multivariate proves why summing zonal `q90` quantiles inflates interval width by **+18.4%** (`7,114` vs `6,007 MW`), justifying our architecture of **joint 8-zone multivariate for regional GPU hub stress** + **strictly univariate `ERCOT_SYSTEM` for 4CP dispatch**.
+
 ### Isolated NASA POWER Satellite Weather + ClickHouse `ASOF JOIN` 3-Arm Ablation (`src/weather_ablation.py`)
 
 Strictly isolated from the main load-only backtest (`9,720` real hourly NASA POWER satellite rows across DFW, Houston, and Austin ingested in ClickHouse Cloud `ercot_weather_nasa` and joined via native ClickHouse **`ASOF LEFT JOIN`** across 20 Summer 2020 origins, exposed at `GET /api/weather-ablation`):
@@ -122,9 +138,9 @@ cp .env.example .env
 .venv/bin/python -m src.run_holdout --as-of "2020-08-12T06:00:00" --horizon 48 --dry-run
 .venv/bin/python -m src.run_holdout --as-of "2020-06-08T06:00:00" --horizon 48 --window-hours 2 --hours-used 4 --approve APPROVED
 
-# 4. Launch the Streamlit Dispatch Cockpit OR the CORS JSON API for custom UI frontends
-.venv/bin/streamlit run src/ui.py
+# 4. Launch the Optimistral Web UI + CORS JSON API (http://127.0.0.1:8000/) OR the backup Streamlit cockpit
 .venv/bin/python -m src.api --port 8000
+.venv/bin/streamlit run src/ui.py
 
 # 5. Optional: bootstrap an EMPTY private ClickHouse Cloud instance (refuses to overwrite non-empty tables)
 .venv/bin/python scripts/load_ercot_clickhouse.py
@@ -154,11 +170,11 @@ cp .env.example .env
 
 ## Judging Evidence Checklist (100 pts)
 
-- **Forecast & Prescription (25 pts):** Held-out 3-summer backtest (366 origins, 12 official 4CP peaks, 2021 untouched) vs `q50`, `q90_raw`, `fixed_16_19`, and `seasonal_j7` at equal 18h/mo budget (`8/12 hits`, `+$4.14M net`) + documented honest misses & calibration under-dispersion.
-- **Multi-Agent Design (25 pts):** Multi-turn `mistral-large-4` tool-calling orchestrator + 100%-code Critic VETO (`constraints_pass: 0 -> 1`) + `ministral-14b-latest` Drafter with deterministic numeric fidelity guard + mandatory HITL sandbox gate.
-- **Observability & Eval (20 pts):** Public Langfuse Cloud traces, SQL spans, `$0.00345/run` cost tracking, 4 side-by-side Langfuse Dataset Experiments with deterministic code evaluators (`official_4cp_hit`, `no_slide13_green_trace_miss`, `constraints_pass`, `hitl_operator_approval`) — zero LLM-as-a-judge.
-- **ClickHouse at Scale (15 pts):** `1.24M` ERCOT rows, `26,976` stored Timestral forecasts (`566k` quantiles across 9 series), and 4 live ClickHouse SQL views computing MAE, Pinball loss, coverage, scoreboard, zonal stress, and 15m/1h audit.
-- **Decision & Impact (15 pts):** Operator-signable MW schedule with `q10/q50/q90`, false-alert cost accounting, explicit editable economic hypotheses, and 4CP↔12CP regulatory toggle.
+- **Forecast & Prescription (25 pts):** Three-summer 2018–2020 replay (366 origins, 12 official 4CP peaks, equal 18h/mo cap: **`10/12, +$5.50M`** with native `2,880h` context; **`9/12, +$4.68M`** with `720h` Online CQR vs `5/12, +$2.90M` `q50`) + independent pre-registered **2015–2018 → 2019–2020 holdout** ([`FORECASTING_REPORT.md`](FORECASTING_REPORT.md), `6/8` vs `3/8` `q50` vs `0/8` J−7) + **Summer 2024 OOD stress test** (`80.3%/90.1%` zero-shot CQR calibration, `0/3` load-only threshold crossings at the 3 audited peaks; July unavailable) + **Summer 2021 strictly untouched**.
+- **Multi-Agent Design (25 pts):** Live multi-turn ReAct `mistral-large-4` tool-calling orchestrator (5 autonomous tool calls) + 100%-code Critic enforcing all 3 verdicts (`VETO -> GO`, `NO-ACTION`, `ABSTAIN`, duplicate-job & `flexible_mw` cap protection) + `ministral-14b-latest` Drafter with deterministic numeric fidelity guard + mandatory HITL sandbox gate (`409 Conflict` if Critic != `GO`).
+- **Observability & Eval (20 pts):** Public unauthenticated `HTTP 200` Langfuse Cloud traces, SQL spans, `$0.00566/run` cost tracking, **8 side-by-side Langfuse Dataset Experiments** with 100% independent Hour-Ending deterministic code evaluators (`official_4cp_hit`, `no_slide13_green_trace_miss`, `net_value_usd`, `constraints_pass`, `hitl_operator_approval`) — zero LLM-as-a-judge.
+- **ClickHouse at Scale (15 pts):** **`1.31M`** real ERCOT rows (`1.24M` in `ercot` + `71.6k` publication-time rows in `ercot_observation_revisions` via server-side `url()`), `9,720` NASA POWER weather rows joined via native **`ASOF LEFT JOIN`**, **`49,728+`** stored Timestral-209M forecasts (**`1.04M+` quantiles** across **11 series**), and **7 live ClickHouse SQL views**.
+- **Decision & Impact (15 pts):** Optimistral Web UI (`frontend/`, served at `http://127.0.0.1:8000/`) + backup Streamlit cockpit (`src/ui.py`) exposing operator-signable MW schedule, `q10/q50/q90`, Texas 8-zone GPU hub stress, false-alert cost accounting, explicit editable economic hypotheses, Google SRE L2 Red Button halt, and 4CP↔12CP regulatory toggle.
 
 ---
 

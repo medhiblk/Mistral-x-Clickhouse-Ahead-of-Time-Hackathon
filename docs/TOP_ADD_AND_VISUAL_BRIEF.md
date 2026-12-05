@@ -22,19 +22,21 @@
 
 ---
 
-## 2. TOP ADD #2 — NASA POWER Satellite Weather + ClickHouse `ASOF JOIN` + 3-Arm Ablation (+3.5 pts: Resolves Sept 1, 2020 14:30 CT)
+## 2. TOP ADD #2 — NASA POWER Satellite Weather + ClickHouse `ASOF JOIN` + 3-Arm Ablation (Measured on 20 Summer 2020 Origins)
 
-- **Why it closes the scientific loop:** Both the 2018–2020 honest misses (`2019-07-30`, `2020-09-01 14:30 CT`) and the 2024 OOD stress test (`0/3` load-only alerts above `c*`) show that weather covariates are the #1 next upgrade.
+- **Why it closes the scientific loop:** Both the 2018–2020 honest misses (`2019-07-30`, `2020-09-01 14:30 CT`) and the 2024 OOD stress test (`0/3` load-only threshold crossings at the 3 audited official peaks; July unavailable) show that operational weather covariates are the #1 next upgrade.
 - **ClickHouse DDL & SQL (`ercot_weather_nasa` + `ASOF JOIN`):**
-  - Table `ercot_weather_nasa` (`station_id LowCardinality(String)`, `timestamp DateTime`, `temp_c Float64`, `solar_wm2 Float64`, `rel_humidity Float64`, `ORDER BY (station_id, timestamp)` — ~6,500 hourly NASA POWER MERRA-2/CERES rows converted UTC → `America/Chicago` CT).
-  - Real ClickHouse SQL **`ASOF JOIN`** joining `ercot_system_hourly` and `ercot_weather_nasa`, displayed verbatim in the HMI SQL Inspector.
-- **Isolated 3-Arm Ablation (`src/weather_ablation.py` + `GET /api/weather-ablation`, zero impact on main 100% causal load-only backtest):**
+  - Table `ercot_weather_nasa` (`station_id LowCardinality(String)`, `timestamp DateTime`, `temp_c Float64`, `solar_wm2 Float64`, `rel_humidity Float64`, `ORDER BY (station_id, timestamp)` — **`9,720`** real hourly NASA POWER MERRA-2/CERES rows across DFW, Houston, and Austin converted UTC → `America/Chicago` CT).
+  - Real ClickHouse SQL **`ASOF LEFT JOIN`** joining `ercot_system_hourly` and `ercot_weather_nasa` (equi-joined on `'ERCOT_SYSTEM' AS region_key`), displayed verbatim in `GET /api/weather-ablation`.
+- **Isolated 3-Arm Ablation (`src/weather_ablation.py` → `data/weather_ablation_2020.json` + `GET /api/weather-ablation`, zero impact on main 100% causal load-only replay):**
 
-| Timestral-209M Arm | Causal Integrity | Summer 2020 (20 origins) | Sept 1, 2020 Spotlight (14:30 CT) |
+| Timestral-209M Arm | Causal Integrity | Summer 2020 (20 origins · 48h MAE & `q10–q90` cov) | Sept 1, 2020 Spotlight (14:30 CT official peak) |
 |---|---|---|---|
-| `load_only` (univariate) | 100% causal (main backtest) | MAE 1,751 MW · Peak timing err 3.43 h | MAE 4,171 MW (misses 14:30 CT by 1 h) |
-| `past_nasa_causal` (`past_covariates`) | 100% causal | MAE 1,896 MW *(honest negative result: yesterday's weather cannot see tomorrow's front)* | MAE 2,593 MW |
-| `nwp_day_ahead_proxy` (`known_covariates`: NASA CDT + HRRR noise `σ_T=1.2°C`, `σ_SW=75 W/m²`) | Explicitly labeled noisy day-ahead NWP proxy | MAE 1,614 MW (−7.8%) · Peak timing err 1.43 h (−58%, 2.4× better) · Aug 13 MAE −72% | MAE 2,757 MW (−34%) · `q90` window shifts to `14:00–17:00 CT` → **CATCHES 14:30 CT PEAK** |
+| `load_only` (univariate) | 100% causal (main replay) | MAE **2,455.7 MW** · cov **76.8%** | 48h MAE **8,385 MW** (predicts 17:00 CT, window 16:00–18:00 CT; misses 14:30 CT) |
+| `past_nasa_causal` (`past_covariates <= as_of`) | **100% causal** | MAE **1,880.7 MW (−23.4%)** · cov **88.0%** | 48h MAE **5,535 MW (−34%)** — cuts load error substantially, while predicted peak stays 17:00 CT (2h late for 14:30 CT) |
+| `nwp_day_ahead_proxy` (`known_covariates`: observed NASA + HRRR noise `σ_T=1.2°C`, `σ_SW=75 W/m²`) | Explicitly labeled noisy day-ahead NWP proxy (uses future observed weather + noise) | MAE **1,686.8 MW (−31.3%)** · cov **99.4%** | 48h MAE **3,822 MW (−54%)** — cuts load error in half, while predicted peak stays 17:00 CT (still 2h late for the 14:30 CT early afternoon peak) |
+
+- **Defensible live demo wording:** *"Across 20 Summer 2020 origins joined via ClickHouse `ASOF LEFT JOIN`, strictly causal past NASA satellite weather reduced 48-hour MAE by **23.4%** (`2,455.7 → 1,880.7 MW`). On September 1 it cut load error by 34% (`54%` with noisy day-ahead NWP proxy) while leaving dispatch two hours late for the unusual 14:30 CT early peak."*
 
 - **UI visual target (S5 / Claude):**
   - Dedicated **"Satellite Weather Ablation (3 Arms)"** card in the Backtest / Evidence tab with side-by-side MAE / Peak-Timing bars, explicit causality badges (`100% CAUSAL` vs `NOISY NWP PROXY`), and expandable ClickHouse `ASOF JOIN` SQL snippet.
