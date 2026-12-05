@@ -75,15 +75,16 @@ PY
 fi
 rm -f "$TMP_TEX"
 
-echo "==> [3/5] Compile LaTeX offline with tectonic -C"
+echo "==> [3/5] Compile LaTeX offline with tectonic -C & rebuild editable PPTX/Google Slides"
 tectonic -C slides/coupe_les_gpu.tex
 pdfinfo slides/coupe_les_gpu.pdf | grep -E 'Pages|Page size'
+.venv/bin/python scripts/build_pptx_slides.py
 
-echo "==> [4/5] Sync PDF + Editable Google Doc (preserving team notes) via gws"
+echo "==> [4/5] Sync Google Slides + PDF + Editable Google Doc (preserving team notes) via gws"
 python3 scripts/sync_slides_gws.py
 
 echo "==> [5/5] Commit and push updated slides to GitHub (if changed)"
-git add slides/coupe_les_gpu.tex slides/coupe_les_gpu.pdf slides/gws_links.json slides/ART_DIRECTION.md slides/assets/
+git add slides/coupe_les_gpu.tex slides/coupe_les_gpu.pdf slides/coupe_les_gpu.pptx slides/gws_links.json slides/ART_DIRECTION.md slides/assets/ scripts/build_pptx_slides.py scripts/sync_slides_gws.py scripts/refresh_slides_cycle.sh
 if ! git diff --cached --quiet; then
   git commit -m "docs: refresh LaTeX Beamer slides and Google Drive links from latest metrics"
   git pull --rebase origin main
