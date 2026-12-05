@@ -371,3 +371,12 @@ Equal spend on the test months (intraday, risk score, official 4CP covered out o
   * pass 2,880 h of context to `forecast_hourly_series`;
   * apply the latest shifts (`shifts_by_year_group_level_mw["2020"]` in `improvement_study.json`, groups listed alongside) with `src.forecast_eval.apply_level_shifts`;
   * use θ = 0.40 ($250/MWh) or θ = 0.50 ($1,500/MWh).
+
+### 11.9 Native covariate ablation (720 h context, otherwise identical to the reference)
+
+| Variant | Tuning CRPS, afternoon | Tuning CRPS, all | Test CRPS, all (reported once) | Test MAE | Test 80 % coverage | CPU time, 738 forecasts |
+|---|---|---|---|---|---|---|
+| none (reference) | 2,054 | 1,452 | 1,600 | 2,205 | 75.2 % | 77 s |
+| calendar: hour-of-day and day-of-week as `categorical_known_covariates` | 2,084 | 1,478 | 1,617 | 2,228 | 74.0 % | 752 s |
+
+The calendar covariates are **rejected**: they are worse on the tuning years and confirmed worse on test, and inference is about 10× slower. A plausible reason is that 720–2,880 h of hourly context already exposes the daily and weekly cycles to the model, so the codes add no information. The selected forecast (2880 h + recalibration) is unchanged.
