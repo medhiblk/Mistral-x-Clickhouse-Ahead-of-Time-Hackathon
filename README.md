@@ -7,6 +7,19 @@
 
 ---
 
+## Équipe et contributions
+
+**COUPE LES GPU** · Ahead of Time · Track 3 — *The Plant Room*
+
+| Membre | Contributions au projet |
+| --- | --- |
+| [Medhi Balouka (@medhiblk)](https://github.com/medhiblk) | Données ERCOT et ClickHouse, échantillon EIA pour l’équipe, requêtes de replay, documentation d’architecture et pitch. |
+| [@SpaceSpectreTP](https://github.com/SpaceSpectreTP) | Pipeline ERCOT, intégration Timestral et ClickHouse, orchestration, Critic, backtests et évaluations Langfuse. |
+| [John El Yahchouchi (@johnelyahchouchi)](https://github.com/johnelyahchouchi) | Évaluation des prévisions, choix du contexte historique, recalibration des quantiles et comparaison des politiques. |
+| [@Duflosth](https://github.com/Duflosth) | Cockpit web, visualisation des huit zones et des résultats météo, intégration de l’interface avec l’API et mise à jour des slides. |
+
+Les contributions aux recherches 4CP, à l’ingestion et aux slides apparaissent aussi dans l’[historique Git sous la signature `zygfried`](https://github.com/medhiblk/Mistral-x-Clickhouse-Ahead-of-Time-Hackathon/commit/a751b53).
+
 ## Live Verified Proof Links (Judge-Clickable · Unauthenticated `HTTP 200` Verified)
 
 - **Live Public ReAct Agent Trace (`2020-06-08` Slide-13 Hero · 4-turn `live_react:mistral-large-4` executing 5 autonomous tool calls + `ministral-14b-latest` numeric guard + `Timestral-209M` + Critic `VETO -> GO` + HITL `APPROVED` · `$0.00566/run` · `24.0 tCO₂` peaker avoided):**  
