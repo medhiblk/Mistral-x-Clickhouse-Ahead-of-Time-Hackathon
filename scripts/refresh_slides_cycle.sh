@@ -18,13 +18,18 @@ from pathlib import Path
 log = subprocess.check_output(["git", "log", "-n", "8", "--oneline"], text=True)
 readme = Path("README.md").read_text()[:5500]
 res_sec7 = Path("docs/RESEARCH_4CP.md").read_text()[-2600:]
+art_dir = Path("slides/ART_DIRECTION.md").read_text() if Path("slides/ART_DIRECTION.md").exists() else ""
 cur_tex = Path("slides/coupe_les_gpu.tex").read_text() if Path("slides/coupe_les_gpu.tex").exists() else ""
 
 print(f"""Output ONLY raw, complete, immediately compilable LaTeX Beamer source code (start with \\documentclass and end with \\end{{document}}, NO markdown fences, NO extra text).
 
 Update the existing slides/coupe_les_gpu.tex below to reflect any newly landed real metrics, commits, Langfuse trace links, or cross-check fixes from the repository.
-Keep fontspec (Helvetica Neue + Menlo), 16:9 minimalist Mistral/ClickHouse visual style, TikZ diagrams, PGFPlots charts, and zero-overflow layout so `tectonic -C` compiles offline cleanly.
+STRICTLY FOLLOW slides/ART_DIRECTION.md: Mistral AI pixel-block geometric brand identity (#0E0E10 obsidian, #FFFAEB warm cream, 5-step Mistral pixel gradient #FFD800->#E10500), fissure/fracture visual motif, subtle Optimus Prime / Transformers easter egg, sharp brutalist blocks, AND preserve all embedded images (slides/assets/hero_optimus_mistral.png, slides/assets/grid_fissure_gpu.png).
+Keep fontspec (Helvetica Neue + Menlo), 16:9 TikZ diagrams, PGFPlots charts, and zero-overflow layout so `tectonic -C` compiles offline cleanly.
 Never include refuted claims from docs/RESEARCH_4CP.md. Label unverified tariffs/costs explicitly as editable parameters.
+
+--- ART DIRECTION (MANDATORY) ---
+{art_dir}
 
 --- RECENT COMMITS ---
 {log}
@@ -78,7 +83,7 @@ echo "==> [4/5] Sync PDF + Editable Google Doc (preserving team notes) via gws"
 python3 scripts/sync_slides_gws.py
 
 echo "==> [5/5] Commit and push updated slides to GitHub (if changed)"
-git add slides/coupe_les_gpu.tex slides/coupe_les_gpu.pdf slides/gws_links.json
+git add slides/coupe_les_gpu.tex slides/coupe_les_gpu.pdf slides/gws_links.json slides/ART_DIRECTION.md slides/assets/
 if ! git diff --cached --quiet; then
   git commit -m "docs: refresh LaTeX Beamer slides and Google Drive links from latest metrics"
   git pull --rebase origin main

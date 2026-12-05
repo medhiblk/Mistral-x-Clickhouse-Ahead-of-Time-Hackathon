@@ -1,215 +1,241 @@
 \documentclass[aspectratio=169,10pt]{beamer}
 
 \usepackage{fontspec}
-\setsansfont{Helvetica Neue}
+\setsansfont{Avenir Next}[
+  UprightFont = * Regular,
+  BoldFont = * Demi Bold,
+  ItalicFont = * Italic,
+  BoldItalicFont = * Demi Bold Italic
+]
 \setmonofont{Menlo}
 \usefonttheme{professionalfonts}
 \usepackage{amsmath,amssymb}
 \usepackage{booktabs}
 \usepackage{colortbl}
+\usepackage{graphicx}
 \usepackage{xcolor}
 \usepackage{tikz}
-\usetikzlibrary{arrows.meta,positioning,shapes.geometric,calc,fit,backgrounds}
+\usetikzlibrary{arrows.meta,positioning,shapes.geometric,calc}
 \usepackage{pgfplots}
 \pgfplotsset{compat=1.18}
 \usepackage{hyperref}
 
-% --- Editorial Palette (Mistral x ClickHouse x ISA-101 HMI) ---
-\definecolor{SlateDark}{HTML}{0F172A}
-\definecolor{SlateMid}{HTML}{1E293B}
-\definecolor{SlateMuted}{HTML}{475569}
-\definecolor{CanvasLight}{HTML}{F8FAFC}
-\definecolor{CardBorder}{HTML}{CBD5E1}
-\definecolor{MistralOrange}{HTML}{FF7000}
-\definecolor{ClickHouseGold}{HTML}{D97706}
-\definecolor{VetoRed}{HTML}{DC2626}
+% --- Mistral AI Editorial Pixel-Block x Fissure Palette ---
+\definecolor{Obsidian}{HTML}{0E0E10}
+\definecolor{Charcoal}{HTML}{1D1D21}
+\definecolor{SteelMuted}{HTML}{52525B}
+\definecolor{MistralCream}{HTML}{FFFAEB}
+\definecolor{CreamBorder}{HTML}{D6CEB8}
+\definecolor{MistralYellow}{HTML}{FFD800}
+\definecolor{MistralGold}{HTML}{FFAF00}
+\definecolor{MistralOrange}{HTML}{FF8205}
+\definecolor{MistralVermilion}{HTML}{FA500F}
+\definecolor{MistralCrimson}{HTML}{E10500}
 \definecolor{VetoBg}{HTML}{FEF2F2}
 \definecolor{SafeEmerald}{HTML}{059669}
 \definecolor{SafeBg}{HTML}{ECFDF5}
-\definecolor{AmberBg}{HTML}{FFFBEB}
+\definecolor{AmberBg}{HTML}{FFF7ED}
 
-% --- Beamer Minimalist Theme Setup ---
+% --- Brutalist-Editorial Beamer Setup ---
 \usetheme{default}
 \setbeamertemplate{navigation symbols}{}
-\setbeamertemplate{blocks}[rounded][shadow=false]
-\setbeamercolor{background canvas}{bg=CanvasLight}
-\setbeamercolor{normal text}{fg=SlateDark}
-\setbeamercolor{frametitle}{fg=SlateDark,bg=CanvasLight}
-\setbeamercolor{itemize item}{fg=MistralOrange}
-\setbeamercolor{itemize subitem}{fg=SlateMuted}
+\setbeamercolor{background canvas}{bg=MistralCream}
+\setbeamercolor{normal text}{fg=Obsidian}
+\setbeamercolor{frametitle}{fg=Obsidian,bg=MistralCream}
+\setbeamercolor{itemize item}{fg=MistralVermilion}
+\setbeamercolor{itemize subitem}{fg=SteelMuted}
 \setbeamerfont{frametitle}{size=\Large,series=\bfseries}
-\setbeamerfont{title}{size=\Huge,series=\bfseries}
 
-% Clean Header with Mistral Accent Bar
+% Custom 5-Step Mistral Pixel-Block Top Bar + Corner Pixel Mosaic
 \setbeamertemplate{frametitle}{%
-  \vspace*{0.35em}%
+  \vspace*{0.42em}%
   \begin{tikzpicture}[remember picture,overlay]
-    \fill[MistralOrange] (current page.north west) rectangle ([yshift=-3.5pt]current page.north east);
+    \fill[MistralYellow]    (current page.north west) rectangle ([xshift=0.20\paperwidth,yshift=-4.5pt]current page.north west);
+    \fill[MistralGold]      ([xshift=0.20\paperwidth]current page.north west) rectangle ([xshift=0.40\paperwidth,yshift=-4.5pt]current page.north west);
+    \fill[MistralOrange]    ([xshift=0.40\paperwidth]current page.north west) rectangle ([xshift=0.60\paperwidth,yshift=-4.5pt]current page.north west);
+    \fill[MistralVermilion] ([xshift=0.60\paperwidth]current page.north west) rectangle ([xshift=0.80\paperwidth,yshift=-4.5pt]current page.north west);
+    \fill[MistralCrimson]   ([xshift=0.80\paperwidth]current page.north west) rectangle ([yshift=-4.5pt]current page.north east);
+    % Subtle pixel-block stepped emblem top-right
+    \fill[MistralYellow]    ([xshift=-26pt,yshift=-11pt]current page.north east) rectangle ([xshift=-20pt,yshift=-17pt]current page.north east);
+    \fill[MistralOrange]    ([xshift=-20pt,yshift=-11pt]current page.north east) rectangle ([xshift=-14pt,yshift=-17pt]current page.north east);
+    \fill[MistralCrimson]   ([xshift=-14pt,yshift=-17pt]current page.north east) rectangle ([xshift=-8pt,yshift=-23pt]current page.north east);
+    \fill[Obsidian]         ([xshift=-20pt,yshift=-17pt]current page.north east) rectangle ([xshift=-14pt,yshift=-23pt]current page.north east);
   \end{tikzpicture}%
   \insertframetitle\par%
-  \vspace*{-0.15em}%
-  \textcolor{CardBorder}{\rule{\textwidth}{0.6pt}}%
-  \vspace*{0.2em}%
+  \vspace*{-0.18em}%
+  \textcolor{Obsidian}{\rule{\textwidth}{1.0pt}}%
+  \vspace*{0.15em}%
 }
 
-% Clean Slim Footer
+% Crisp Brutalist Editorial Footer with Optimus Easter Egg
 \setbeamertemplate{footline}{%
   \ifnum\value{framenumber}>1%
-    \begin{beamercolorbox}[wd=\paperwidth,ht=2.4ex,dp=1.2ex,leftskip=1.2em,rightskip=1.2em]{normal text}%
-      \textcolor{SlateMuted}{\scriptsize\textbf{COUPE LES GPU} \;\textbar\; Track 3: The Plant Room \;\textbar\; Mistral AI $\times$ ClickHouse $\times$ Langfuse}%
+    \begin{beamercolorbox}[wd=\paperwidth,ht=2.5ex,dp=1.2ex,leftskip=1.2em,rightskip=1.2em]{normal text}%
+      \textcolor{Obsidian}{\scriptsize\textbf{COUPE LES GPU}}%
+      \textcolor{SteelMuted}{\scriptsize\;\textbar\; More Than Meets The Median \;\textbar\; Track 3: Mistral AI $\times$ ClickHouse $\times$ Langfuse}%
       \hfill%
-      \textcolor{SlateMuted}{\scriptsize\insertframenumber\,/\,\inserttotalframenumber}%
+      \textcolor{MistralVermilion}{\scriptsize\textbf{\insertframenumber\,/\,\inserttotalframenumber}}%
     \end{beamercolorbox}%
   \fi%
 }
 
-% Compact KPI Card Helper
+% Brutalist Offset-Shadow Block Helper (Mistral Aesthetic)
+\newcommand{\mblock}[4][white]{%
+  \begin{tikzpicture}
+    \node[draw=Obsidian,line width=0.9pt,fill=#1,inner sep=6.5pt,text width=#2,align=left] (b) {%
+      {\scriptsize\bfseries\textcolor{MistralVermilion}{\MakeUppercase{#3}}}\\[2.5pt]
+      #4%
+    };
+    \fill[Obsidian] ([xshift=2.2pt,yshift=-2.2pt]b.south west) rectangle ([xshift=2.2pt,yshift=-2.2pt]b.south east |- b.south);
+    \fill[Obsidian] ([xshift=2.2pt,yshift=-2.2pt]b.south east) -- ([xshift=2.2pt,yshift=-2.2pt]b.north east) -- (b.north east) -- (b.south east) -- cycle;
+  \end{tikzpicture}%
+}
+
 \newcommand{\kpicard}[3]{%
   \begin{tikzpicture}
-    \node[draw=CardBorder,fill=white,rounded corners=4pt,inner sep=7pt,text width=#1,align=left] {%
-      {\scriptsize\textcolor{SlateMuted}{\MakeUppercase{#2}}}\\[2pt]
-      {\large\bfseries\textcolor{SlateDark}{#3}}%
+    \node[draw=Obsidian,line width=0.9pt,fill=white,inner sep=6pt,text width=#1,align=left] (k) {%
+      {\tiny\bfseries\textcolor{SteelMuted}{\MakeUppercase{#2}}}\\[2pt]
+      {\large\bfseries\textcolor{Obsidian}{#3}}%
     };
+    \fill[MistralOrange] ([yshift=-2.5pt]k.south west) rectangle (k.south east);
   \end{tikzpicture}%
 }
 
 \hypersetup{
   colorlinks=true,
-  urlcolor=MistralOrange,
-  linkcolor=SlateDark
+  urlcolor=MistralVermilion,
+  linkcolor=Obsidian
 }
-
-\title{COUPE LES GPU}
-\subtitle{Predictive ERCOT 4CP GPU Curtailment Multi-Agent System}
-\author{Track 3 · The Plant Room}
-\date{Paris · December 5, 2026}
 
 \begin{document}
 
 % ==============================================================================
-% SLIDE 1 — HERO TITLE (DARK SLATE)
+% SLIDE 1 — HERO TITLE (MISTRAL OBSIDIAN x FISSURE x OPTIMUS PRIME EASTER EGG)
 % ==============================================================================
 {
-\setbeamercolor{background canvas}{bg=SlateDark}
+\setbeamercolor{background canvas}{bg=Obsidian}
 \begin{frame}[plain]
   \begin{tikzpicture}[remember picture,overlay]
-    \fill[MistralOrange] (current page.north west) rectangle ([yshift=-5pt]current page.north east);
-    \fill[MistralOrange!15!SlateDark] ([xshift=-4.8cm]current page.north east) -- (current page.north east) -- (current page.south east) -- ([xshift=-1.8cm]current page.south east) -- cycle;
+    \node[inner sep=0pt,anchor=center] at (current page.center) {%
+      \includegraphics[width=\paperwidth,height=\paperheight]{assets/hero_optimus_mistral.jpg}%
+    };
+    % Top 5-step Mistral pixel bar
+    \fill[MistralYellow]    (current page.north west) rectangle ([xshift=0.20\paperwidth,yshift=-4.5pt]current page.north west);
+    \fill[MistralGold]      ([xshift=0.20\paperwidth]current page.north west) rectangle ([xshift=0.40\paperwidth,yshift=-4.5pt]current page.north west);
+    \fill[MistralOrange]    ([xshift=0.40\paperwidth]current page.north west) rectangle ([xshift=0.60\paperwidth,yshift=-4.5pt]current page.north west);
+    \fill[MistralVermilion] ([xshift=0.60\paperwidth]current page.north west) rectangle ([xshift=0.80\paperwidth,yshift=-4.5pt]current page.north west);
+    \fill[MistralCrimson]   ([xshift=0.80\paperwidth]current page.north west) rectangle ([yshift=-4.5pt]current page.north east);
   \end{tikzpicture}
-  \vspace*{0.8cm}
-  \begin{tikzpicture}
-    \node[fill=MistralOrange,text=white,rounded corners=3pt,inner xsep=8pt,inner ysep=3pt,font=\scriptsize\bfseries]
-      {MISTRAL AI $\times$ CLICKHOUSE $\times$ LANGFUSE \;\textbullet\; AHEAD OF TIME HACKATHON};
-  \end{tikzpicture}\\[0.5cm]
-  {\fontsize{34}{38}\selectfont\bfseries\textcolor{white}{COUPE LES GPU}}\\[0.25cm]
-  {\large\textcolor{CardBorder}{Forecast Texas Grid Peaks 48h Ahead with \textbf{\textcolor{white}{Timestral-209M}},}}\\
-  {\large\textcolor{CardBorder}{Prescribe SLA-Safe GPU Curtailment with \textbf{\textcolor{white}{Mistral Large 4}}}}\\[0.75cm]
-  \begin{tikzpicture}
-    \node[fill=SlateMid,draw=SlateMuted,text=white,rounded corners=3pt,inner xsep=6pt,inner ysep=4pt,font=\scriptsize\bfseries] (p1) {Timestral-209M (21q)};
-    \node[fill=SlateMid,draw=SlateMuted,text=white,rounded corners=3pt,inner xsep=6pt,inner ysep=4pt,font=\scriptsize\bfseries,right=5pt of p1] (p2) {Mistral Large 4};
-    \node[fill=SlateMid,draw=SlateMuted,text=white,rounded corners=3pt,inner xsep=6pt,inner ysep=4pt,font=\scriptsize\bfseries,right=5pt of p2] (p3) {ClickHouse Cloud (1.24M rows)};
-    \node[fill=SlateMid,draw=SlateMuted,text=white,rounded corners=3pt,inner xsep=6pt,inner ysep=4pt,font=\scriptsize\bfseries,right=5pt of p3] (p4) {Langfuse Code Evals};
-  \end{tikzpicture}\\[0.9cm]
-  {\footnotesize\textcolor{SlateMuted!55!white}{Track 3: The Plant Room \;\textbar\; Albert School, Paris \;\textbar\; December 5, 2026}}
+  \vspace*{0.65cm}
+  \begin{minipage}{0.55\textwidth}
+    \raggedright
+    \begin{tikzpicture}
+      \node[fill=MistralVermilion,text=white,inner xsep=7pt,inner ysep=3pt,font=\scriptsize\bfseries]
+        {MISTRAL AI $\times$ CLICKHOUSE $\times$ LANGFUSE};
+    \end{tikzpicture}\\[0.4cm]
+    {\fontsize{29}{32}\selectfont\bfseries\textcolor{white}{COUPE LES GPU}}\\[0.22cm]
+    {\normalsize\bfseries\textcolor{MistralYellow}{MORE THAN MEETS THE MEDIAN}}\\[0.32cm]
+    {\small\textcolor{MistralCream}{Spot the grid fissure 48h ahead with \textbf{Timestral-209M} (21q),\\
+    prescribe SLA-safe GPU curtailment with \textbf{Mistral Large 4}.}}\\[0.58cm]
+    \begin{tikzpicture}
+      \node[fill=Charcoal,draw=MistralOrange,line width=0.8pt,text=white,inner xsep=6pt,inner ysep=3.5pt,font=\tiny\bfseries] (b1) {TIMESTRAL-209M (21Q)};
+      \node[fill=Charcoal,draw=MistralGold,line width=0.8pt,text=white,inner xsep=6pt,inner ysep=3.5pt,font=\tiny\bfseries,right=4pt of b1] (b2) {MISTRAL LARGE 4};
+      \node[fill=Charcoal,draw=MistralYellow,line width=0.8pt,text=white,inner xsep=6pt,inner ysep=3.5pt,font=\tiny\bfseries,below=4pt of b1.south west,anchor=north west] (b3) {CLICKHOUSE CLOUD (1.24M ROWS)};
+      \node[fill=Charcoal,draw=MistralCrimson,line width=0.8pt,text=white,inner xsep=6pt,inner ysep=3.5pt,font=\tiny\bfseries,right=4pt of b3] (b4) {LANGFUSE CODE EVALS};
+    \end{tikzpicture}\\[0.65cm]
+    {\tiny\textcolor{CreamBorder}{TRACK 3: THE PLANT ROOM \;\textbar\; AHEAD OF TIME HACKATHON \;\textbar\; PARIS, DEC 5, 2026}}
+  \end{minipage}
 \end{frame}
 }
 
 % ==============================================================================
-% SLIDE 2 — THE PROBLEM & COST-LOSS MATH
+% SLIDE 2 — THE PROBLEM: CATCHING THE GRID FISSURE BEFORE IT CRACKS
 % ==============================================================================
-\begin{frame}{The Problem: Why ``Green Infra'' Median Forecasts Miss \$700k Peaks}
+\begin{frame}{The Fissure: Why ``Green Infra'' Medians Miss \$700k Peaks}
   \begin{columns}[T,totalwidth=\textwidth]
-    \begin{column}{0.51\textwidth}
-      \textbf{\textcolor{MistralOrange}{ERCOT 4CP: Asymmetric Tail Risk}}
-      \begin{itemize}\setlength\itemsep{3pt}
-        \item \footnotesize In Texas (ERCOT), \textbf{4 summer 15-min peaks} (Jun--Sep) determine grid stress, peaker dispatch, and annual transmission charges.
-        \item \footnotesize A flexible AI campus (\textbf{40 MW} $\approx$ 28k GPUs*) faces asymmetric risk: missing 1 peak costs far more than deferring 2h of batch training.
-        \item \footnotesize \textbf{Slide-13 Failure Mode:} predicting with a median (\texttt{q50}) returns \texttt{HTTP 200 OK} while missing hot upper-tail peaks.
-      \end{itemize}
-      \vspace{0.15cm}
+    \begin{column}{0.49\textwidth}
       \begin{tikzpicture}
-        \node[fill=AmberBg,draw=ClickHouseGold,rounded corners=4pt,inner sep=6pt,text width=0.90\linewidth,font=\scriptsize] {%
-          \textbf{\textcolor{ClickHouseGold}{Explicit Editable Parameters (RESEARCH\_4CP.md \S7):}}\\
-          Tariff (\texttt{\$70k/MW\textperiodcentered yr}), batch deferral cost (\texttt{\$250/MWh}), and MW/GPU ratio are \textbf{editable UI assumptions}, never fixed utility rates.
+        \node[draw=Obsidian,line width=1pt,inner sep=0pt] {%
+          \includegraphics[width=0.95\linewidth,trim=0 50 320 50,clip]{assets/grid_fissure_gpu.jpg}%
         };
       \end{tikzpicture}
+      \vspace{0.08cm}
+      \begin{itemize}\setlength\itemsep{2pt}
+        \item \scriptsize \textbf{ERCOT 4CP:} 4 summer 15-min peaks (Jun--Sep) drive grid stress and annual transmission charges.
+        \item \scriptsize \textbf{Slide-13 Trap:} median (\texttt{q50}) stays ``green'' (\texttt{200 OK}) while upper-tail spikes fracture the monthly record.
+        \item \scriptsize \textbf{Flex 0--3 Tiers} {\tiny(Emerald AI $\times$ Oracle, arXiv:2507.00909v1)}: \textcolor{MistralCrimson}{\textbf{Flex 0}} inference untouched; \textcolor{SafeEmerald}{\textbf{Flex 1--3}} batch shed ($-10\%$ to $-50\%$).
+      \end{itemize}
     \end{column}
-    \begin{column}{0.46\textwidth}
+    \begin{column}{0.48\textwidth}
       \begin{tikzpicture}
-        \node[fill=SlateDark,text=white,rounded corners=5pt,inner sep=8pt,text width=0.90\linewidth] {%
-          {\scriptsize\textcolor{MistralOrange}{\textbf{COST-LOSS DECISION RULE (21 QUANTILES)}}}\\[4pt]
-          {\normalsize$P(\text{Load}_{t+h} > \text{running\_max}_{\text{mo}}(t)) > c^* = \frac{C_{\text{curtail}}(W)}{C_{\text{peak}}}$}\\[6pt]
-          {\scriptsize\textcolor{CardBorder}{%
-            \textbullet\; Exceedance probability from Timestral's 21-quantile CDF.\\[2pt]
-            \textbullet\; Aggregate all 8 Texas zones in SQL \textbf{first} (never sum zonal \texttt{q90}s).\\[2pt]
-            \textbullet\; Enforce an \textbf{equal monthly hour cap} (18h/mo, ISA-18.2).
+        \node[fill=Obsidian,draw=MistralOrange,line width=1.1pt,text=white,inner sep=7pt,text width=0.91\linewidth,align=left] {%
+          {\scriptsize\bfseries\textcolor{MistralYellow}{TRANSFORMER COST-LOSS RULE (21Q)}}\\[4pt]
+          {\footnotesize$P(\text{Load}_{t+h} > \text{running\_max}_{\text{mo}}(t)) > c^* = \frac{C_{\text{curtail}}(W)}{C_{\text{peak}}}$}\\[5pt]
+          {\scriptsize\textcolor{MistralCream}{%
+            \textbullet\; Tail breach probability from Timestral's 21-quantile CDF.\\[2pt]
+            \textbullet\; Sum all 8 Texas zones in SQL \textbf{first} (never sum zonal \texttt{q90}s).\\[2pt]
+            \textbullet\; Enforce an \textbf{equal 18h/mo cap} (ISA-18.2 alarm hygiene).
           }}
         };
       \end{tikzpicture}
-      \vspace{0.15cm}
-      \begin{tikzpicture}
-        \node[fill=white,draw=CardBorder,rounded corners=4pt,inner sep=6pt,text width=0.90\linewidth,font=\scriptsize] {%
-          \textbf{Verified Flex 0--3 GPU Tiers} {\tiny(Emerald AI $\times$ Oracle, arXiv:2507.00909v1)}\\
-          \textcolor{VetoRed}{\textbf{Flex 0}}: Real-time inference (NEVER shed) \;\textbar\; \textcolor{SafeEmerald}{\textbf{Flex 1--3}}: $-10\%$ to $-50\%$.
-        };
-      \end{tikzpicture}
+      \vspace{0.12cm}
+      \mblock[AmberBg]{0.91\linewidth}{Editable Parameters (RESEARCH\_4CP.md \S7)}{%
+        \scriptsize
+        Tariff (\texttt{\$70k/MW\textperiodcentered yr}), deferral cost (\texttt{\$250/MWh}), and \texttt{40 MW $\approx$ 28k GPUs} are \textbf{editable UI hypotheses}, never fixed utility rates.
+      }
     \end{column}
   \end{columns}
 \end{frame}
 
 % ==============================================================================
-% SLIDE 3 — 5-AGENT ANTI-SLOP ARCHITECTURE (TIKZ)
+% SLIDE 3 — 5-AGENT ANTI-SLOP ARCHITECTURE (MISTRAL BLOCK FLOWCHART)
 % ==============================================================================
-\begin{frame}{Multi-Agent Design: 5 Roles, Deterministic Code VETO \& HITL Sandbox}
+\begin{frame}{Multi-Agent Shield: 5 Roles, Code VETO \& Multi-Turn Large 4 Loop}
   \centering
-  \vspace*{0.1cm}
+  \vspace*{0.05cm}
   \begin{tikzpicture}[
     scale=0.88, transform shape,
-    node distance=0.4cm and 0.4cm,
-    box/.style={rectangle,rounded corners=4pt,draw=SlateDark,fill=white,line width=0.8pt,minimum height=1.15cm,text width=2.45cm,align=center,font=\scriptsize},
-    orch/.style={box,fill=SlateDark,text=white,draw=MistralOrange,line width=1.2pt,text width=2.7cm},
-    veto/.style={box,fill=VetoBg,draw=VetoRed,line width=1.2pt,text width=2.6cm},
-    hitl/.style={box,fill=SafeBg,draw=SafeEmerald,line width=1.2pt,text width=2.55cm},
-    store/.style={rectangle,rounded corners=4pt,draw=ClickHouseGold,fill=AmberBg,line width=0.9pt,minimum height=0.82cm,text width=6.1cm,align=center,font=\scriptsize},
-    arr/.style={-{Stealth[length=2.4mm]},thick,SlateDark}
+    box/.style={rectangle,draw=Obsidian,fill=white,line width=1pt,minimum height=1.18cm,text width=2.45cm,align=center,font=\scriptsize},
+    orch/.style={box,fill=Obsidian,text=white,draw=MistralOrange,line width=1.4pt,text width=2.7cm},
+    veto/.style={box,fill=VetoBg,draw=MistralCrimson,line width=1.4pt,text width=2.6cm},
+    hitl/.style={box,fill=SafeBg,draw=SafeEmerald,line width=1.4pt,text width=2.6cm},
+    store/.style={rectangle,draw=Obsidian,fill=AmberBg,line width=1pt,minimum height=0.80cm,text width=6.15cm,align=center,font=\scriptsize},
+    arr/.style={-{Stealth[length=2.4mm]},thick,Obsidian}
   ]
-    % Top row
-    \node[orch] (orch) {\textbf{\textcolor{MistralOrange}{1. Orchestrator}}\\Mistral Large 4\\{\tiny Multi-turn + ThinkChunk}};
-    \node[box,right=0.45cm of orch] (data) {\textbf{2. Data Agent}\\ClickHouse SQL\\{\tiny 8-zone sum \& causal running\_max}};
-    \node[box,right=0.45cm of data] (fc) {\textbf{3. Forecast Agent}\\Timestral-209M\\{\tiny 21 quantiles + anomaly flag}};
-    \node[veto,right=0.45cm of fc] (critic) {\textbf{\textcolor{VetoRed}{4. Code Critic}}\\100\% Python Rules\\{\tiny Flex 0 SLA, ckpt $\le$15m, hour budget}};
+    \node[orch] (orch) {\textbf{\textcolor{MistralYellow}{1. Orchestrator}}\\Mistral Large 4\\{\tiny Multi-turn + ThinkChunk}};
+    \node[box,right=0.45cm of orch] (data) {\textbf{2. Data Agent}\\ClickHouse SQL\\{\tiny 8-zone sum \& causal max}};
+    \node[box,right=0.45cm of data] (fc) {\textbf{3. Forecast Agent}\\Timestral-209M\\{\tiny 21 quantiles + anomaly}};
+    \node[veto,right=0.45cm of fc] (critic) {\textbf{\textcolor{MistralCrimson}{4. Code Critic}}\\100\% Python Rules\\{\tiny Flex 0 SLA, ckpt $\le$15m, cap}};
 
-    % Bottom row
-    \node[hitl,below=0.85cm of critic] (hitl) {\textbf{\textcolor{SafeEmerald}{5. Drafter + HITL}}\\Google SRE L2 Gate\\{\tiny q10/q50/q90 + Red Button (Sandbox)}};
-    \node[store,below=0.85cm of data,xshift=0.3cm] (ch) {\textbf{ClickHouse Cloud (:443)} \;\textbullet\; \texttt{ercot} (1.24M) \textbar\; \texttt{forecasts} (21q) \textbar\; \texttt{4CP 2018--2024}};
-    \node[store,fill=white,draw=MistralOrange,below=0.25cm of ch] (lf) {\textbf{Langfuse Cloud} \;\textbullet\; End-to-End Trace \textbar\; 3 Code Evals \textbar\; HITL \texttt{ANNOTATION} \textbar\; Cost/Run};
+    \node[hitl,below=0.82cm of critic] (hitl) {\textbf{\textcolor{SafeEmerald}{5. Drafter + HITL}}\\Google SRE L2 Gate\\{\tiny q10/q50/q90 + Red Button}};
+    \node[store,below=0.82cm of data,xshift=0.3cm] (ch) {\textbf{ClickHouse Cloud (:443)} \;\textbullet\; \texttt{ercot} (1.24M) \textbar\; \texttt{forecasts} (21q) \textbar\; \texttt{4CP 2018--2024}};
+    \node[store,fill=white,draw=MistralVermilion,below=0.25cm of ch] (lf) {\textbf{Langfuse Cloud} \;\textbullet\; End-to-End Trace \textbar\; 3 Code Evals \textbar\; HITL \texttt{ANNOTATION} \textbar\; Cost/Run};
 
-    % Arrows
     \draw[arr] (orch) -- (data);
     \draw[arr] (data) -- (fc);
     \draw[arr] (fc) -- (critic);
-    \draw[arr,VetoRed,dashed] (critic.north) -- ++(0,0.45) -| node[pos=0.25,above,font=\tiny\bfseries,text=VetoRed]{VETO (\texttt{constraints\_pass=0}) $\rightarrow$ Revise safe batch MW} (orch.north);
+    \draw[arr,MistralCrimson,dashed] (critic.north) -- ++(0,0.44) -| node[pos=0.25,above,font=\tiny\bfseries,text=MistralCrimson]{VETO (\texttt{constraints\_pass=0}) $\rightarrow$ Multi-turn Large 4 revision} (orch.north);
     \draw[arr,SafeEmerald] (critic) -- node[right,font=\tiny\bfseries,text=SafeEmerald]{GO (\texttt{=1})} (hitl);
-    \draw[arr,SlateMuted] (fc.south) |- (ch.east);
-    \draw[arr,SlateMuted] (hitl.west) -- (ch.east);
-    \draw[arr,MistralOrange] (hitl.south) |- (lf.east);
+    \draw[arr,SteelMuted] (fc.south) |- (ch.east);
+    \draw[arr,SteelMuted] (hitl.west) -- (ch.east);
+    \draw[arr,MistralVermilion] (hitl.south) |- (lf.east);
   \end{tikzpicture}
-  \vspace*{0.25cm}
+  \vspace*{0.22cm}
   \begin{columns}[T,totalwidth=\textwidth]
     \begin{column}{0.32\textwidth}
-      {\scriptsize\textbf{\textcolor{MistralOrange}{Rule 1 Enforced:}} Mistral Large 4 chooses \emph{what} to forecast via tool calls; \textbf{zero} LLM-generated forecast numbers.}
+      {\scriptsize\textbf{\textcolor{MistralVermilion}{Rule 1 Enforced:}} Mistral Large 4 chooses \emph{what} to forecast via tool calls; \textbf{zero} LLM-invented forecast numbers.}
     \end{column}
     \begin{column}{0.32\textwidth}
-      {\scriptsize\textbf{\textcolor{VetoRed}{Zero LLM-as-a-Judge:}} Critic is 100\% deterministic Python/SQL---blocks unsafe drafts even when LLM returns \texttt{200 OK}.}
+      {\scriptsize\textbf{\textcolor{MistralCrimson}{Zero LLM-as-a-Judge:}} Critic is 100\% deterministic Python/SQL---blocks unsafe drafts even on \texttt{HTTP 200 OK}.}
     \end{column}
     \begin{column}{0.32\textwidth}
-      {\scriptsize\textbf{\textcolor{SafeEmerald}{Sandbox Only (SRE L2):}} Human sign-off required before any dispatch, with emergency \textbf{Red Button} pause.}
+      {\scriptsize\textbf{\textcolor{SafeEmerald}{Roll Out Only After HITL:}} Google SRE L2 human sign-off in sandbox + instant \textbf{Red Button} kill-switch.}
     \end{column}
   \end{columns}
 \end{frame}
 
 % ==============================================================================
-% SLIDE 4 — CLICKHOUSE AT SCALE & TIMESTRAL-209M
+% SLIDE 4 — CLICKHOUSE AT SCALE & REAL TIMESTRAL-209M
 % ==============================================================================
 \begin{frame}[fragile]{ClickHouse at Scale \& Real Timestral-209M Execution}
   \begin{center}
@@ -218,21 +244,21 @@
     \kpicard{2.95cm}{Quantiles Stored}{566,496 vals}\hspace{4pt}
     \kpicard{2.85cm}{Timestral CPU}{54.9 ms / 48h}
   \end{center}
-  \vspace{0.1cm}
+  \vspace{0.14cm}
   \begin{columns}[T,totalwidth=\textwidth]
-    \begin{column}{0.53\textwidth}
-      \textbf{\textcolor{SlateDark}{Strictly Causal SQL Heavy Lifting}}
+    \begin{column}{0.52\textwidth}
+      \textbf{\textcolor{Obsidian}{Strictly Causal SQL Heavy Lifting (HTTPS :443)}}
       \begin{itemize}\setlength\itemsep{2.5pt}
-        \item \footnotesize All \textbf{9 series} persisted (\texttt{ERCOT\_SYSTEM} + 8 Texas weather zones).
-        \item \footnotesize \texttt{ercot\_system\_hourly} sums complete 8-zone hours; \texttt{ercot\_hourly\_as\_of} enforces point-in-time cutoffs.
-        \item \footnotesize Every row stores \texttt{run\_id}, \texttt{langfuse\_trace\_id}, \texttt{model\_size='209m'}, and full \texttt{quantiles\_21} array.
-        \item \footnotesize \textbf{Zero TimesFM leak:} parser fails loud if 9 quantiles are returned instead of Timestral's 21.
+        \item \footnotesize All \textbf{9 series} persisted (\texttt{ERCOT\_SYSTEM} + 8 Texas zones).
+        \item \footnotesize \texttt{ercot\_system\_hourly} sums complete 8-zone hours; \texttt{ercot\_hourly\_as\_of} enforces publication-time cutoffs.
+        \item \footnotesize Every row persists \texttt{run\_id}, \texttt{langfuse\_trace\_id}, \texttt{model\_size='209m'}, and full \texttt{quantiles\_21}.
+        \item \footnotesize \textbf{Zero TimesFM leak:} parser fails loud if 9 quantiles are returned instead of Timestral's 21 native quantiles.
       \end{itemize}
     \end{column}
-    \begin{column}{0.44\textwidth}
+    \begin{column}{0.45\textwidth}
       \begin{tikzpicture}
-        \node[fill=SlateDark,text=white,rounded corners=4pt,inner sep=7pt,text width=0.92\linewidth,font=\ttfamily\tiny] {%
-          \textcolor{ClickHouseGold}{-- Strictly causal 8-zone system aggregate}\\
+        \node[fill=Obsidian,draw=MistralOrange,line width=1pt,text=white,inner sep=7pt,text width=0.92\linewidth,font=\ttfamily\tiny,align=left] {%
+          \textcolor{MistralYellow}{-- Strictly causal 8-zone system aggregate}\\
           SELECT timestamp, sum(target) AS system\_mw,\\
           \;\;max(system\_mw) OVER (\\
           \;\;\;\;PARTITION BY toYYYYMM(timestamp)\\
@@ -253,13 +279,13 @@
 % ==============================================================================
 % SLIDE 5 — HELD-OUT 3-SUMMER BACKTEST SCOREBOARD (PGFPLOTS)
 % ==============================================================================
-\begin{frame}{Held-Out 3-Summer Backtest (2018--2020; 2021 Untouched Holdout)}
+\begin{frame}{Held-Out 3-Summer Scoreboard (2018--2020; 2021 Untouched Holdout)}
   \begin{columns}[T,totalwidth=\textwidth]
     \begin{column}{0.48\textwidth}
       \begin{tikzpicture}
         \begin{axis}[
           xbar,
-          width=6.4cm, height=4.8cm,
+          width=6.2cm, height=4.5cm,
           bar width=12pt,
           xlabel={\scriptsize Modeled 3-Summer Net Value (M\$ USD)*},
           symbolic y coords={J-7 Naive,Fixed 16-19h,Timestral q90,Timestral q50,Timestral c*},
@@ -273,17 +299,17 @@
           axis x line*=bottom,
           axis y line*=left,
           xmajorgrids=true,
-          grid style={dashed,CardBorder},
+          grid style={dashed,CreamBorder},
           enlarge y limits=0.18
         ]
-          \addplot[fill=SafeEmerald,draw=none] coordinates {(4.14,Timestral c*)};
-          \addplot[fill=MistralOrange!80!white,draw=none] coordinates {(2.90,Timestral q50) (2.06,Timestral q90)};
-          \addplot[fill=VetoRed!80!white,draw=none] coordinates {(-0.02,Fixed 16-19h) (-0.42,J-7 Naive)};
+          \addplot[fill=SafeEmerald,draw=Obsidian,line width=0.6pt] coordinates {(4.14,Timestral c*)};
+          \addplot[fill=MistralOrange,draw=Obsidian,line width=0.6pt] coordinates {(2.90,Timestral q50) (2.06,Timestral q90)};
+          \addplot[fill=MistralCrimson,draw=Obsidian,line width=0.6pt] coordinates {(-0.02,Fixed 16-19h) (-0.42,J-7 Naive)};
         \end{axis}
       \end{tikzpicture}
     \end{column}
     \begin{column}{0.51\textwidth}
-      \vspace*{0.15cm}
+      \vspace*{0.1cm}
       {\scriptsize
       \begin{tabular}{@{}lrrrr@{}}
         \toprule
@@ -297,11 +323,11 @@
         \bottomrule
       \end{tabular}
       }
-      \vspace{0.25cm}
-      \begin{itemize}\setlength\itemsep{3pt}
-        \item \scriptsize\textbf{366 daily origins} (Jun--Sep 2018--2020), \textbf{17,568 matched hours}, strict causal budget debiting.
+      \vspace{0.22cm}
+      \begin{itemize}\setlength\itemsep{2.5pt}
+        \item \scriptsize\textbf{366 daily origins} (Jun--Sep 2018--2020), \textbf{17,568 matched hours}, strictly causal monthly budget debiting.
         \item \scriptsize\textbf{+\$1.24M net edge} over median-only \texttt{q50} (+3 full-window peaks: \texttt{2018-06}, \texttt{2018-09}, \texttt{2019-06}; plus day-hit on \texttt{2020-06-08}).
-        \item \scriptsize\textcolor{SlateMuted}{*Modeled under editable assumptions: 40 MW flex, \$70k/MW\textperiodcentered yr 4CP, \$250/MWh deferral. 2021 reserved untouched.}
+        \item \scriptsize\textcolor{SteelMuted}{*Editable modeled parameters: 40 MW flex, \$70k/MW\textperiodcentered yr 4CP, \$250/MWh deferral. 2021 untouched for jury holdout.}
       \end{itemize}
     \end{column}
   \end{columns}
@@ -312,45 +338,37 @@
 % ==============================================================================
 \begin{frame}{Live Case (2020-06-08): Tail Quantiles Win \& Code Critic Blocks SLA Risk}
   \begin{tikzpicture}
-    \node[fill=SlateDark,text=white,rounded corners=4pt,inner sep=6pt,text width=0.95\textwidth,font=\scriptsize] {%
-      \textbf{\textcolor{MistralOrange}{Real Slide-13 Win (AS\_OF 2020-06-08 06:00 CT):}} Official 4CP hit \textbf{67,839 MW} at 18:00 CT.\;
-      Median \texttt{q50 = 67,375 MW} \textcolor{VetoRed}{\textbf{missed}} (\texttt{HTTP 200 OK}) \;\textbar\;
+    \node[fill=Obsidian,draw=MistralOrange,line width=1pt,text=white,inner sep=6.5pt,text width=0.95\textwidth,font=\scriptsize,align=left] {%
+      \textbf{\textcolor{MistralYellow}{Real Slide-13 Win (AS\_OF 2020-06-08 06:00 CT):}} Official 4CP hit \textbf{67,839 MW} at 18:00 CT.\;
+      Median \texttt{q50 = 67,375 MW} \textcolor{MistralCrimson}{\textbf{missed}} (\texttt{HTTP 200 OK}) \;\textbar\;
       \texttt{q90 = 70,806 MW} gave \textcolor{SafeEmerald}{\textbf{P(exceed) = 46.2\% $>$ c* = 25\%}} $\rightarrow$ \textbf{CAUGHT}.
     };
   \end{tikzpicture}
-  \vspace{0.18cm}
+  \vspace{0.22cm}
   \begin{columns}[T,totalwidth=\textwidth]
     \begin{column}{0.48\textwidth}
-      \begin{tikzpicture}
-        \node[fill=VetoBg,draw=VetoRed,line width=1.1pt,rounded corners=4pt,inner sep=7pt,text width=0.90\linewidth,align=left] {%
-          {\footnotesize\bfseries\textcolor{VetoRed}{DRAFT \#1 — VETO (\texttt{constraints\_pass = 0})}}\\[4pt]
-          {\scriptsize
-            \textbf{Proposed:} Shed full \textbf{50.0 MW} across all 4 sandbox jobs.\\[3pt]
-            \textbf{Deterministic Critic Blocks:}\\
-            \textbullet\; \texttt{prod-inference-tier0} (15 MW) — \textbf{Flex 0 SLA}\\
-            \textbullet\; \texttt{pretrain-uncheckpointed} (10 MW) — \textbf{ckpt 47m $>$ 20m}\\[3pt]
-            \textbf{Result:} Execution \textbf{HALTED}; triggers multi-turn Large 4 revision.
-          }
-        };
-      \end{tikzpicture}
+      \mblock[VetoBg]{0.90\linewidth}{Draft \#1 — VETO (constraints\_pass = 0)}{%
+        \scriptsize
+        \textbf{Proposed:} Shed full \textbf{50.0 MW} across all 4 sandbox jobs.\\[3pt]
+        \textbf{Deterministic Critic Blocks:}\\
+        \textbullet\; \texttt{prod-inference-tier0} (15 MW) — \textbf{Flex 0 SLA}\\
+        \textbullet\; \texttt{pretrain-uncheckpointed} (10 MW) — \textbf{ckpt 47m $>$ 20m}\\[3pt]
+        \textbf{Result:} \textbf{HALTED}; triggers multi-turn Large 4 revision.
+      }
     \end{column}
     \begin{column}{0.48\textwidth}
-      \begin{tikzpicture}
-        \node[fill=SafeBg,draw=SafeEmerald,line width=1.1pt,rounded corners=4pt,inner sep=7pt,text width=0.90\linewidth,align=left] {%
-          {\footnotesize\bfseries\textcolor{SafeEmerald}{DRAFT \#2 — GO (\texttt{constraints\_pass = 1})}}\\[4pt]
-          {\scriptsize
-            \textbf{Revised Plan:} Shed \textbf{25.0 MW} verified Flex 2--3 batch jobs:\\
-            \textbullet\; \texttt{train-llm-v4-batch} (18 MW, ckpt 8m)\\
-            \textbullet\; \texttt{eval-sweep-overnight} (7 MW, ckpt 12m)\\[3pt]
-            \textbf{Trade-off Shown:} \texttt{q10/q50/q90} + false-alert cost (\$12.5k, E[net] +\$190k).\\[3pt]
-            \textbf{HITL Sandbox:} \textbf{APPROVE 25 MW} (locked unless Critic = \texttt{GO}).
-          }
-        };
-      \end{tikzpicture}
+      \mblock[SafeBg]{0.90\linewidth}{Draft \#2 — GO (constraints\_pass = 1)}{%
+        \scriptsize
+        \textbf{Revised Plan:} Shed \textbf{25.0 MW} verified Flex 2--3 batch jobs:\\
+        \textbullet\; \texttt{train-llm-v4-batch} (18 MW, ckpt 8m)\\
+        \textbullet\; \texttt{eval-sweep-overnight} (7 MW, ckpt 12m)\\[3pt]
+        \textbf{Trade-off:} \texttt{q10/q50/q90} + false-alert (\$12.5k, E[net] +\$190k).\\[3pt]
+        \textbf{HITL Sandbox:} \textbf{APPROVE 25 MW} (locked unless \texttt{GO}).
+      }
     \end{column}
   \end{columns}
-  \vspace{0.12cm}
-  \centering{\scriptsize\textcolor{SlateMuted}{Synthetic Sandbox GPU Registry explicitly tagged \texttt{is\_synthetic=True} (Rule 5 \& Rule 6 disclosure).}}
+  \vspace{0.18cm}
+  \centering{\scriptsize\textcolor{SteelMuted}{Synthetic Sandbox GPU Registry explicitly tagged \texttt{is\_synthetic=True} (Rule 5 \& Rule 6 disclosure).}}
 \end{frame}
 
 % ==============================================================================
@@ -359,33 +377,29 @@
 \begin{frame}{Observability \& Deterministic Evals in Langfuse (Zero LLM-Judge)}
   \begin{columns}[T,totalwidth=\textwidth]
     \begin{column}{0.53\textwidth}
-      \textbf{\textcolor{SlateDark}{Every Agent Run Audited End-to-End (OTel v4/v5)}}
+      \textbf{\textcolor{Obsidian}{Every Agent Run Audited End-to-End (OTel v4/v5)}}
       \begin{itemize}\setlength\itemsep{3.5pt}
-        \item \footnotesize \textbf{Single cross-linked trace:} \texttt{langfuse\_trace\_id} persisted in ClickHouse \texttt{forecasts} and \texttt{agent\_outputs}.
+        \item \footnotesize \textbf{Cross-linked trace:} \texttt{langfuse\_trace\_id} stored in ClickHouse \texttt{forecasts} and \texttt{agent\_outputs}.
         \item \footnotesize \textbf{Full span hierarchy:} Mistral Large 4 plan $\rightarrow$ ClickHouse SQL + row count + latency $\rightarrow$ Timestral-209M 21q $\rightarrow$ Code Critic VETO $\rightarrow$ Revision $\rightarrow$ HITL click.
-        \item \footnotesize \textbf{Exact cost \& latency per run} tracked on every generation (Timestral CPU = \$0.00).
+        \item \footnotesize \textbf{Exact cost \& latency per run} tracked on every call (Timestral CPU = \$0.00).
         \item \footnotesize \textbf{Human \texttt{ANNOTATION} score} pushed live when operator clicks Approve / Reduce / Reject.
       \end{itemize}
     \end{column}
     \begin{column}{0.44\textwidth}
+      \mblock[white]{0.90\linewidth}{3 Deterministic Code Evaluators}{%
+        \scriptsize
+        \textbf{1. \texttt{missed\_4cp\_green\_trace}} {\tiny(Slide 13)}\\
+        Scores \texttt{0} when HTTP 200 \texttt{q50} misses a tail peak caught by \texttt{q90 / c*}.\\[4pt]
+        \textbf{2. \texttt{constraints\_pass\_initial / final}} {\tiny(Slide 17)}\\
+        Scores \texttt{0} on Draft \#1 VETO, \texttt{1} after safe revision.\\[4pt]
+        \textbf{3. \texttt{run\_cost\_usd} \& \texttt{expected\_net\_value}}\\
+        Exact USD inference cost vs modeled net savings.
+      }
+      \vspace{0.16cm}
       \begin{tikzpicture}
-        \node[fill=white,draw=CardBorder,rounded corners=4pt,inner sep=7pt,text width=0.90\linewidth,align=left] {%
-          {\footnotesize\bfseries\textcolor{MistralOrange}{3 DETERMINISTIC CODE EVALUATORS}}\\[4pt]
-          {\scriptsize
-            \textbf{1. \texttt{missed\_4cp\_green\_trace}} {\tiny(Slide 13)}\\
-            Scores \texttt{0} when HTTP 200 \texttt{q50} misses a tail peak caught by \texttt{q90 / c*}.\\[4pt]
-            \textbf{2. \texttt{constraints\_pass\_initial / final}} {\tiny(Slide 17)}\\
-            Scores \texttt{0} on Draft \#1 VETO, \texttt{1} after safe revision.\\[4pt]
-            \textbf{3. \texttt{run\_cost\_usd} \& \texttt{expected\_net\_value}}\\
-            Exact USD inference cost vs modeled net savings.
-          }
-        };
-      \end{tikzpicture}
-      \vspace{0.15cm}
-      \begin{tikzpicture}
-        \node[fill=SlateDark,text=white,rounded corners=4pt,inner sep=6pt,text width=0.90\linewidth,font=\scriptsize,align=left] {%
-          \textbf{\textcolor{ClickHouseGold}{Live Public Trace (\$0.00345) \& 4 Dataset Experiments:}}\\
-          \href{https://cloud.langfuse.com/project/cmxacpdoh00g0ad0eba49uq2s/traces/1509b9d4e6bc10a629200e78f3da6134}{\tiny\texttt{trace/1509b9d4e6bc10a629200e78f3da6134}} \\
+        \node[fill=Obsidian,draw=MistralYellow,line width=0.9pt,text=white,inner sep=6pt,text width=0.90\linewidth,font=\scriptsize,align=left] {%
+          \textbf{\textcolor{MistralYellow}{Live Trace (\$0.00345) \& 4 Dataset Experiments:}}\\
+          \href{https://cloud.langfuse.com/project/cmxacpdoh00g0ad0eba49uq2s/traces/1509b9d4e6bc10a629200e78f3da6134}{\tiny\texttt{trace/1509b9d4e6bc10a629200e78f3da6134}}\\
           \href{https://cloud.langfuse.com/project/cmxacpdoh00g0ad0eba49uq2s/experiments/results?baseline=e669a415c2856372}{\tiny\texttt{experiments/ercot-4cp-timestral-21q-c-star}}
         };
       \end{tikzpicture}
@@ -394,12 +408,12 @@
 \end{frame}
 
 % ==============================================================================
-% SLIDE 8 — HONEST MISSES, CALIBRATION & REGIME-AGNOSTIC FUTURE
+% SLIDE 8 — HONEST MISSES, CALIBRATION & REGIME-AGNOSTIC ARCHITECTURE
 % ==============================================================================
 \begin{frame}{Honest Misses, Calibration Audit \& Regime-Agnostic Architecture}
   \begin{columns}[T,totalwidth=\textwidth]
     \begin{column}{0.51\textwidth}
-      \textbf{\textcolor{VetoRed}{Measured Calibration \& Real Misses}}
+      \textbf{\textcolor{MistralCrimson}{Measured Calibration \& Real Misses}}
       \begin{itemize}\setlength\itemsep{2.5pt}
         \item \scriptsize \textbf{Tail under-dispersion:} \texttt{q10--q90} coverage = \textbf{74.3\%} (vs 80\% nominal), \texttt{q05--q95} = \textbf{85.4\%} (vs 90\%); MAE (\texttt{q50}) = \textbf{2,204 MW}. Justifies Critic safety margin.
         \item \scriptsize \textbf{2019-07-30 miss:} heatwave without weather forecast (\texttt{q90 = 67.6 GW} vs \texttt{70.9 GW} realized, $P=1.0\%$).
@@ -409,17 +423,13 @@
       \end{itemize}
     \end{column}
     \begin{column}{0.46\textwidth}
-      \begin{tikzpicture}
-        \node[fill=AmberBg,draw=ClickHouseGold,line width=1pt,rounded corners=4pt,inner sep=8pt,text width=0.90\linewidth,align=left] {%
-          {\footnotesize\bfseries\textcolor{ClickHouseGold}{REGULATORY RESILIENCE: PUCT PROJECT 58000}}\\[4pt]
-          {\scriptsize
-            Texas SB 6 / PUCT Project 58000 proposes shifting ERCOT from \textbf{4CP (15-min)} to \textbf{12CP (30-min)} with minimum billable demand (no adoption order confirmed as of Dec 5, 2026).\\[5pt]
-            \textbf{Our Design Answer:}\\
-            The dispatch engine is \textbf{regime-agnostic}---parameterized by \emph{N} coincident peaks $\times$ interval duration + editable tariff rules.\\[4pt]
-            \textit{``Moving from 4CP to 12CP---or to European capacity mechanisms (RTE)---changes a UI parameter, not the architecture.''}
-          }
-        };
-      \end{tikzpicture}
+      \mblock[AmberBg]{0.90\linewidth}{Regulatory Resilience: PUCT Project 58000}{%
+        \scriptsize
+        Texas SB 6 / PUCT Project 58000 proposes shifting ERCOT from \textbf{4CP (15-min)} to \textbf{12CP (30-min)} with minimum billable demand (no adoption order confirmed as of Dec 5, 2026).\\[5pt]
+        \textbf{Our Design Answer:}\\
+        The dispatch engine is \textbf{regime-agnostic}---parameterized by \emph{N} coincident peaks $\times$ interval duration + editable tariff rules.\\[5pt]
+        \textit{``Moving from 4CP to 12CP---or to European capacity mechanisms (RTE)---changes a UI parameter, not the architecture.''}
+      }
     \end{column}
   \end{columns}
 \end{frame}
@@ -431,23 +441,23 @@
   \centering
   \begin{tikzpicture}[
     scale=0.94, transform shape,
-    beatbox/.style={rectangle,rounded corners=4pt,draw=CardBorder,fill=white,minimum height=1.5cm,text width=2.25cm,align=left,inner sep=5pt,font=\scriptsize},
-    arr/.style={-{Stealth[length=2mm]},thick,MistralOrange}
+    beatbox/.style={rectangle,draw=Obsidian,line width=0.9pt,fill=white,minimum height=1.52cm,text width=2.25cm,align=left,inner sep=5pt,font=\scriptsize},
+    arr/.style={-{Stealth[length=2mm]},thick,MistralVermilion}
   ]
-    \node[beatbox] (s1) {\textbf{\textcolor{MistralOrange}{01 · Trigger}}\\0:00--0:20\\Operator asks about budget at \texttt{AS\_OF}.};
-    \node[beatbox,right=0.22cm of s1] (s2) {\textbf{\textcolor{MistralOrange}{02 · Plan}}\\0:20--0:40\\Mistral Large 4 invokes Data + Forecast tools.};
-    \node[beatbox,right=0.22cm of s2] (s3) {\textbf{\textcolor{MistralOrange}{03 · SQL+21q}}\\0:40--1:20\\ClickHouse SQL + Timestral 54.6ms + scoreboard.};
-    \node[beatbox,right=0.22cm of s3] (s4) {\textbf{\textcolor{MistralOrange}{04 · VETO+HITL}}\\1:20--2:20\\Flex 0 VETO (\texttt{=0}) $\rightarrow$ Safe 25 MW (\texttt{=1}) $\rightarrow$ Approve.};
-    \node[beatbox,right=0.22cm of s4] (s5) {\textbf{\textcolor{MistralOrange}{05 · Langfuse}}\\2:20--3:00\\Open live \texttt{trace\_id}: SQL, code evals, cost \& misses.};
+    \node[beatbox] (s1) {\textbf{\textcolor{MistralVermilion}{01 · Trigger}}\\0:00--0:20\\Operator asks about budget at \texttt{AS\_OF}.};
+    \node[beatbox,right=0.22cm of s1] (s2) {\textbf{\textcolor{MistralVermilion}{02 · Plan}}\\0:20--0:40\\Mistral Large 4 invokes Data + Forecast tools.};
+    \node[beatbox,right=0.22cm of s2] (s3) {\textbf{\textcolor{MistralVermilion}{03 · SQL+21q}}\\0:40--1:20\\ClickHouse SQL + Timestral 54.6ms + scoreboard.};
+    \node[beatbox,right=0.22cm of s3] (s4) {\textbf{\textcolor{MistralVermilion}{04 · VETO+HITL}}\\1:20--2:20\\Flex 0 VETO (\texttt{=0}) $\rightarrow$ Safe 25 MW (\texttt{=1}) $\rightarrow$ Roll Out.};
+    \node[beatbox,right=0.22cm of s4] (s5) {\textbf{\textcolor{MistralVermilion}{05 · Langfuse}}\\2:20--3:00\\Open live \texttt{trace\_id}: SQL, code evals, cost \& misses.};
     \draw[arr] (s1) -- (s2);
     \draw[arr] (s2) -- (s3);
     \draw[arr] (s3) -- (s4);
     \draw[arr] (s4) -- (s5);
   \end{tikzpicture}
-  \vspace{0.3cm}
+  \vspace{0.28cm}
   \begin{tikzpicture}
-    \node[fill=SlateDark,text=white,rounded corners=4pt,inner sep=8pt,text width=0.95\textwidth,font=\ttfamily\scriptsize,align=left] {%
-      \textcolor{ClickHouseGold}{\# Judge Hidden Holdout CLI (2021 untouched --- runs end-to-end in < 3 min):}\\
+    \node[fill=Obsidian,draw=MistralOrange,line width=1pt,text=white,inner sep=8pt,text width=0.95\textwidth,font=\ttfamily\scriptsize,align=left] {%
+      \textcolor{MistralYellow}{\# Judge Hidden Holdout CLI (2021 untouched --- runs end-to-end in < 3 min):}\\
       python -m src.run\_holdout --as-of "2021-07-15T06:00:00" --horizon 48 --window-hours 2 --series ERCOT\_SYSTEM
     };
   \end{tikzpicture}
