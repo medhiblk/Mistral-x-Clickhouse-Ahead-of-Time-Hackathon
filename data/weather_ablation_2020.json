@@ -1,0 +1,97 @@
+{
+  "generated_utc": "2026-12-05T14:08:02.539965+00:00",
+  "clickhouse_table": "ercot_weather_nasa",
+  "nasa_rows_stored": 9720,
+  "stations": [
+    "DFW_NORTH_C",
+    "HOU_COAST",
+    "AUS_SOUTH_C"
+  ],
+  "asof_join_sql": "WITH texas_weather AS (\n    SELECT\n        'ERCOT_SYSTEM' AS region_key,\n        timestamp,\n        sum(temp_c * weight)       / sum(weight) AS temp_c,\n        sum(solar_wm2 * weight)    / sum(weight) AS solar_wm2,\n        sum(rel_humidity * weight) / sum(weight) AS rel_humidity\n    FROM (\n        SELECT\n            timestamp,\n            temp_c,\n            solar_wm2,\n            rel_humidity,\n            multiIf(station_id = 'DFW_NORTH_C', 0.45, station_id = 'HOU_COAST', 0.35, 0.20) AS weight\n        FROM ercot_weather_nasa\n    )\n    GROUP BY timestamp\n),\nercot_sys AS (\n    SELECT 'ERCOT_SYSTEM' AS region_key, timestamp, system_mw\n    FROM ercot_system_hourly\n    WHERE timestamp >= toDateTime('2020-05-01 00:00:00')\n      AND timestamp <= toDateTime('2020-09-10 00:00:00')\n)\nSELECT\n    e.timestamp,\n    e.system_mw,\n    w.temp_c,\n    w.solar_wm2,\n    w.rel_humidity\nFROM ercot_sys AS e\nASOF LEFT JOIN texas_weather AS w\n    ON e.region_key = w.region_key AND e.timestamp >= w.timestamp\nORDER BY e.timestamp ASC",
+  "origins_evaluated": 20,
+  "arms": [
+    {
+      "arm": "load_only",
+      "causality": "100% CAUSAL (univariate main backtest baseline)",
+      "origins": 20,
+      "mean_mae_48h_mw": 2455.7,
+      "mae_delta_pct": 0.0,
+      "mean_peak_timing_err_h": 0.35,
+      "peak_timing_delta_pct": 0.0,
+      "coverage_q10_q90": 0.7677
+    },
+    {
+      "arm": "past_nasa_causal",
+      "causality": "100% CAUSAL (past_covariates <= as_of only)",
+      "origins": 20,
+      "mean_mae_48h_mw": 1880.7,
+      "mae_delta_pct": -23.4,
+      "mean_peak_timing_err_h": 0.35,
+      "peak_timing_delta_pct": 0.0,
+      "coverage_q10_q90": 0.8802
+    },
+    {
+      "arm": "nwp_day_ahead_proxy",
+      "causality": "NOISY DAY-AHEAD NWP PROXY (known_covariates + HRRR noise sigma_T=1.2C, sigma_SW=75W/m2)",
+      "origins": 20,
+      "mean_mae_48h_mw": 1686.8,
+      "mae_delta_pct": -31.3,
+      "mean_peak_timing_err_h": 0.3,
+      "peak_timing_delta_pct": -14.3,
+      "coverage_q10_q90": 0.9938
+    }
+  ],
+  "sep1_2020_spotlight": {
+    "load_only": {
+      "mae_48h_mw": 8385.1,
+      "mae_24h_mw": 6419.0,
+      "actual_peak_he_ct": "2020-09-01 15:00",
+      "predicted_peak_he_ct": "2020-09-01 17:00",
+      "peak_timing_err_h": 2,
+      "dispatch_window_ct": "16:00-18:00 CT",
+      "covers_1430_ct_peak": false,
+      "peak_q50_mw": 75484.5,
+      "peak_q90_mw": 77859.4
+    },
+    "past_nasa_causal": {
+      "mae_48h_mw": 5535.0,
+      "mae_24h_mw": 3823.0,
+      "actual_peak_he_ct": "2020-09-01 15:00",
+      "predicted_peak_he_ct": "2020-09-01 17:00",
+      "peak_timing_err_h": 2,
+      "dispatch_window_ct": "16:00-18:00 CT",
+      "covers_1430_ct_peak": false,
+      "peak_q50_mw": 71723.8,
+      "peak_q90_mw": 74452.6
+    },
+    "nwp_day_ahead_proxy": {
+      "mae_48h_mw": 3821.9,
+      "mae_24h_mw": 3262.0,
+      "actual_peak_he_ct": "2020-09-01 15:00",
+      "predicted_peak_he_ct": "2020-09-01 17:00",
+      "peak_timing_err_h": 2,
+      "dispatch_window_ct": "16:00-18:00 CT",
+      "covers_1430_ct_peak": false,
+      "peak_q50_mw": 70830.9,
+      "peak_q90_mw": 76250.3
+    }
+  },
+  "aug13_2020_spotlight": {
+    "load_only": {
+      "mae_48h_mw": 809.5,
+      "predicted_peak_he_ct": "2020-08-13 17:00",
+      "peak_timing_err_h": 0
+    },
+    "past_nasa_causal": {
+      "mae_48h_mw": 729.9,
+      "predicted_peak_he_ct": "2020-08-13 17:00",
+      "peak_timing_err_h": 0
+    },
+    "nwp_day_ahead_proxy": {
+      "mae_48h_mw": 592.9,
+      "predicted_peak_he_ct": "2020-08-13 17:00",
+      "peak_timing_err_h": 0
+    }
+  },
+  "runtime_s": 9.42
+}

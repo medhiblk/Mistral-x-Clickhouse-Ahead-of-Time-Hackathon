@@ -14,9 +14,15 @@ Run:
 from __future__ import annotations
 
 import json
+import sys
 from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
+
+# Ensure repo root is on sys.path when invoked via `streamlit run src/ui.py`
+_REPO_ROOT = str(Path(__file__).resolve().parent.parent)
+if _REPO_ROOT not in sys.path:
+    sys.path.insert(0, _REPO_ROOT)
 
 import altair as alt  # type: ignore[import-not-found]
 import pandas as pd  # type: ignore[import-not-found]
@@ -79,13 +85,18 @@ OPERATIONAL_CSS = """
     --series-main: #38BDF8;
   }
   .stApp { background-color: var(--bg-base); color: var(--text-primary); }
+  .block-container { padding-top: 1.4rem !important; max-width: 100% !important; }
   [data-testid="stSidebar"] {
     background-color: var(--bg-surface);
     border-right: 1px solid var(--border-hairline);
   }
-  [data-testid="stMetricValue"], table td, table th {
+  [data-testid="stMetricValue"] {
     font-variant-numeric: tabular-nums !important;
+    font-size: 1.75rem !important;
+    color: var(--text-primary) !important;
   }
+  [data-testid="stMetricLabel"] { color: var(--text-muted) !important; }
+  table td, table th { font-variant-numeric: tabular-nums !important; }
   .op-strip {
     display: flex;
     flex-wrap: wrap;
@@ -134,19 +145,22 @@ def _fetch_clickhouse_live_views() -> dict[str, Any]:
         from src.clickhouse_io import get_write_client
 
         client = get_write_client(timeout_s=15)
-        cal = client.query("SELECT * FROM v_ercot_backtest_calibration_sql").result_rows
+        cal = client.query("SELECT * FROM v_ercot_cqr_vs_raw_sql").result_rows
+        ood_sql = client.query("SELECT * FROM v_ercot_2024_ood_sql").result_rows
         score = client.query("SELECT * FROM v_ercot_policy_scoreboard_sql").result_rows
         zonal = client.query("SELECT * FROM v_ercot_zonal_stress_sql").result_rows
         align = client.query("SELECT * FROM v_ercot_4cp_alignment_audit_sql").result_rows
         tot_fc = int(client.query("SELECT count() FROM forecasts").result_rows[0][0])
         tot_ercot = int(client.query("SELECT count() FROM ercot").result_rows[0][0])
+        tot_rev = int(client.query("SELECT count() FROM ercot_observation_revisions").result_rows[0][0])
         tot_series = int(client.query("SELECT uniqExact(series_id) FROM forecasts").result_rows[0][0])
         return {
             "connected": True,
-            "total_ercot_rows": tot_ercot,
+            "total_ercot_rows": tot_ercot + tot_rev,
             "total_forecast_rows": tot_fc,
             "total_series": tot_series,
-            "calibration_sql": cal,
+            "cqr_vs_raw_sql": cal,
+            "ood_2024_sql": ood_sql,
             "scoreboard_sql": score,
             "zonal_sql": zonal,
             "alignment_sql": align,
@@ -367,10 +381,10 @@ def main() -> None:
 
     tab_dispatch, tab_backtest, tab_sql, tab_ood = st.tabs(
         [
-            "1. Live ReAct Control Room & VETO",
-            "2. 2018–2020 Backtest, Online CQR & Sensitivity",
-            "3. ClickHouse Cloud Scale & 8 Texas Zones",
-            "4. 2024 OOD Stress Test (85.6 GW & Sunday Trap)",
+            "1. Live ReAct Control Room",
+            "2. 2018–2020 Backtest & CQR",
+            "3. ClickHouse SQL & 8 Zones",
+            "4. 2024 OOD (85.6 GW)",
         ]
     )
 
@@ -426,27 +440,38 @@ def main() -> None:
 
         st.info(f"**Operator Prescription:** {res.operator_prescription}")
 
-        # HITL Sandbox Approval Controls — strictly enforce final Critic GO before allowing approval
-        can_approve = bool(res.final_verdict.constraints_pass and res.final_verdict.verdict == "GO")
-        if not can_approve:
+        # HITL Sandbox Approval Controls + Google SRE L2 Emergency Red Button
+        halt_active = bool(st.session_state.get("emergency_halt", False))
+        can_approve = bool(res.final_verdict.constraints_pass and res.final_verdict.verdict == "GO" and not halt_active)
+        if halt_active:
+            st.error("EMERGENCY HALT ACTIVE (Google SRE L2 Red Button) — ALL GPU SHEDDING SUSPENDED.")
+            if st.button("Clear Emergency Halt & Resume Sandbox"):
+                st.session_state["emergency_halt"] = False
+                st.rerun()
+        elif not can_approve:
             st.warning(
                 f"Approval locked by deterministic Code Critic (`verdict={res.final_verdict.verdict}`, "
                 "`constraints_pass=0`). Only REJECT / acknowledge is permitted."
             )
-        hb1, hb2, hb3, hb4 = st.columns([2, 2, 2, 3])
+        hb1, hb2, hb3, hb4, hb5 = st.columns([2, 1.6, 1.6, 1.8, 2.6])
         hitl_choice: HitlDecision | None = None
+        hitl_note = "Operator HITL click in Dispatch Cockpit."
         if hb1.button(
-            f"APPROVE {res.final_verdict.safe_mw:.1f} MW (Sandbox HITL)",
+            f"APPROVE {res.final_verdict.safe_mw:.1f} MW (Sandbox)",
             type="primary",
             use_container_width=True,
             disabled=not can_approve,
         ):
             hitl_choice = "APPROVED"
-        if hb2.button("REDUCE 50% (Sandbox)", use_container_width=True, disabled=not can_approve):
+        if hb2.button("REDUCE 50%", use_container_width=True, disabled=not can_approve):
             hitl_choice = "REDUCED"
-        if hb3.button("REJECT (Keep Running)", use_container_width=True):
+        if hb3.button("REJECT", use_container_width=True):
             hitl_choice = "REJECTED"
-        hb4.markdown(
+        if hb4.button("RED BUTTON HALT", use_container_width=True, help="Google SRE L2 immediate override"):
+            st.session_state["emergency_halt"] = True
+            hitl_choice = "REJECTED"
+            hitl_note = "EMERGENCY_HALT triggered via Google SRE L2 Red Button."
+        hb5.markdown(
             f"HITL Status: **`{st.session_state.get('hitl_status', 'PENDING')}`**  \n"
             f"Langfuse Trace: [`{res.langfuse_trace_id[:12]}...`]({res.langfuse_url})"
         )
@@ -454,7 +479,7 @@ def main() -> None:
         if hitl_choice is not None:
             tracer = RunTracer(name="hitl_annotation", run_id=res.run_id, enable_remote=is_live)
             tracer.trace_id = res.langfuse_trace_id
-            score = tracer.record_hitl_annotation(hitl_choice, operator_note="Operator HITL click in Dispatch Cockpit.")
+            score = tracer.record_hitl_annotation(hitl_choice, operator_note=hitl_note)
             tracer.flush()
             if is_live:
                 try:
@@ -537,23 +562,23 @@ def main() -> None:
 
     # ===================== TAB 2: MEASURED BACKTEST, CQR & SENSITIVITY =====================
     with tab_backtest:
-        st.subheader("Measured Held-Out 3-Summer Backtest (2018–2020 · 12 Official ERCOT 4CP Peaks · 2021 Untouched)")
+        st.subheader("Measured 3-Summer Replay (2018–2020 · 12 Official ERCOT 4CP Peaks · 2021 Untouched)")
         if bt_data:
             cal = bt_data["calibration"]
             cal_cqr = bt_data.get("calibration_cqr", {})
             b1, b2, b3, b4, b5 = st.columns(5)
-            b1.metric("Rolling Daily Origins", f"{cal['origins_evaluated']:,}")
-            b2.metric("MAE (q50 · Unchanged)", f"{cal['mae_q50_mw']:,.0f} MW")
-            b3.metric("Raw Coverage (80% / 90%)", f"{cal['coverage_q10_q90']:.1%} / {cal['coverage_q05_q95']:.1%}")
+            b1.metric("Rolling Origins", f"{cal['origins_evaluated']:,}")
+            b2.metric("MAE (q50 · Anchored)", f"{cal['mae_q50_mw']:,.0f} MW")
+            b3.metric("Raw Coverage (q10–q90)", f"{cal['coverage_q10_q90']:.1%}", delta=f"q05–q95: {cal['coverage_q05_q95']:.1%}")
             if cal_cqr:
                 b4.metric(
-                    "Causal Online CQR Coverage",
-                    f"{cal_cqr['coverage_q10_q90']:.1%} / {cal_cqr['coverage_q05_q95']:.1%}",
-                    delta=f"+{cal_cqr['coverage_80_lift_pp']:.2f} pp (Romano 2019)",
+                    "Causal Online CQR",
+                    f"{cal_cqr['coverage_q10_q90']:.1%}",
+                    delta=f"+{cal_cqr['coverage_80_lift_pp']:.2f}pp (90%: {cal_cqr['coverage_q05_q95']:.1%})",
                 )
             else:
-                b4.metric("Forecast Rows Stored", f"{cal['hourly_forecasts_stored']:,}")
-            b5.metric("Timestral CPU Latency", f"{cal['mean_timestral_latency_ms']:.1f} ms")
+                b4.metric("Forecast Rows", f"{cal['hourly_forecasts_stored']:,}")
+            b5.metric("Timestral CPU", f"{cal['mean_timestral_latency_ms']:.1f} ms")
 
             st.markdown(
                 "#### Equal Monthly Budget Policy Scoreboard (18h/mo cap · 2h windows · editable hypotheses: 40 MW flex · $70k/MW·yr · $250/MWh)  \n"
@@ -606,6 +631,15 @@ def main() -> None:
                 with ws2:
                     st.markdown("#### Tariff × Deferral × 4CP/12CP (PUCT 58000) Sensitivity Matrix")
                     st.dataframe(pd.DataFrame(bt_data.get("sensitivity_matrix", [])), use_container_width=True, hide_index=True)
+
+            fig_rel = ROOT / "outputs" / "forecasting" / "figures" / "reliability.png"
+            fig_eq = ROOT / "outputs" / "forecasting" / "figures" / "equal_spend_curve.png"
+            if fig_rel.exists() and fig_eq.exists():
+                st.divider()
+                st.markdown("#### Independent S2 Evaluation Diagnostics (21-Quantile Reliability & Equal-Spend Pareto Curve)")
+                fc1, fc2 = st.columns(2)
+                fc1.image(str(fig_rel), caption="Empirical vs Nominal Quantile Reliability (Timestral-209M)", use_container_width=True)
+                fc2.image(str(fig_eq), caption="Equal-Spend Policy Curve (Timestral 21q vs q50 vs Seasonal J-7)", use_container_width=True)
         else:
             st.warning("Run `.venv/bin/python src/run_backtest_real.py` to generate measured backtest data.")
 
@@ -613,12 +647,12 @@ def main() -> None:
     with tab_sql:
         st.subheader("ClickHouse Cloud SQL Analytics Views (100% SQL Heavy Lifting)")
         if ch_views.get("connected"):
-            st.markdown("#### 1. `v_ercot_backtest_calibration_sql` (Computed in SQL over 17,568+ rows)")
+            st.markdown("#### 1. `v_ercot_cqr_vs_raw_sql` (Raw Timestral-209M vs Causal Online CQR — Computed 100% in SQL)")
             st.dataframe(
                 pd.DataFrame(
-                    ch_views["calibration_sql"],
+                    ch_views["cqr_vs_raw_sql"],
                     columns=[
-                        "series_id", "model", "size", "matched_hours", "origins",
+                        "series_id", "calibration_mode", "matched_hours", "origins",
                         "mae_q50_mw", "pinball_q10", "pinball_q50", "pinball_q90",
                         "coverage_q10_q90", "coverage_q05_q95",
                     ],
@@ -627,14 +661,41 @@ def main() -> None:
                 hide_index=True,
             )
 
-            st.markdown("#### 2. `v_ercot_zonal_stress_sql` (All 8 ERCOT Texas Weather Zones)")
+            st.markdown("#### 2. `v_ercot_2024_ood_sql` (Zero-Shot 2024 EIA-930 Calibration — Computed 100% in SQL)")
+            st.dataframe(
+                pd.DataFrame(
+                    ch_views["ood_2024_sql"],
+                    columns=[
+                        "series_id", "matched_hours", "origins", "max_realized_mw",
+                        "mae_q50_mw", "coverage_q10_q90", "coverage_q05_q95",
+                    ],
+                ),
+                use_container_width=True,
+                hide_index=True,
+            )
+
+            st.markdown("#### 3. `v_ercot_zonal_stress_sql` (All 8 ERCOT Texas Weather Zones)")
             z_df = pd.DataFrame(
                 ch_views["zonal_sql"],
                 columns=["zone_id", "origins", "forecast_rows", "zone_mae_mw", "max_q90_mw", "coverage_80"],
             )
-            st.dataframe(z_df, use_container_width=True, hide_index=True)
+            zc1, zc2 = st.columns([1.2, 1])
+            with zc1:
+                st.dataframe(z_df, use_container_width=True, hide_index=True)
+            with zc2:
+                z_bar = (
+                    alt.Chart(z_df)
+                    .mark_bar(color="#38BDF8")
+                    .encode(
+                        y=alt.Y("zone_id:N", sort="-x", title="ERCOT Weather Zone"),
+                        x=alt.X("max_q90_mw:Q", title="Peak Forecast q90 (MW)"),
+                        tooltip=["zone_id", "max_q90_mw", "zone_mae_mw", "coverage_80"],
+                    )
+                    .properties(height=280)
+                )
+                st.altair_chart(z_bar, use_container_width=True)
 
-            st.markdown("#### 3. `v_ercot_4cp_alignment_audit_sql` (15-min Official 4CP vs ClickHouse Hourly Peak)")
+            st.markdown("#### 4. `v_ercot_4cp_alignment_audit_sql` (15-min Official 4CP vs ClickHouse Hourly Peak)")
             st.dataframe(
                 pd.DataFrame(
                     ch_views["alignment_sql"],
@@ -662,14 +723,14 @@ def main() -> None:
             r_cqr = ood_2024["calibration_cqr"]
             o1, o2, o3, o4, o5 = st.columns(5)
             o1.metric("Max 2024 Grid Load", f"{ood_2024['max_2024_system_mw']:,.0f} MW", delta="+11 GW vs 2020")
-            o2.metric("2024 Origins / Forecasts", f"{ood_2024['origins_evaluated']} / {ood_2024['forecasts_stored']:,}")
-            o3.metric("Zero-Shot Raw Coverage", f"{r_raw['coverage_q10_q90']:.1%} / {r_raw['coverage_q05_q95']:.1%}")
+            o2.metric("2024 Origins", f"{ood_2024['origins_evaluated']}", delta=f"{ood_2024['forecasts_stored']:,} CH rows")
+            o3.metric("Zero-Shot Raw (80%)", f"{r_raw['coverage_q10_q90']:.1%}", delta=f"90%: {r_raw['coverage_q05_q95']:.1%}")
             o4.metric(
-                "Zero-Shot Online CQR Coverage",
-                f"{r_cqr['coverage_q10_q90']:.2%} / {r_cqr['coverage_q05_q95']:.2%}",
-                delta="Hits exact 80% / 90% nominal!",
+                "Online CQR (80% Target)",
+                f"{r_cqr['coverage_q10_q90']:.2%}",
+                delta=f"90% target: {r_cqr['coverage_q05_q95']:.2%}",
             )
-            o5.metric("2024 Zero-Shot MAE (q50)", f"{r_raw['mae_q50_mw']:,.0f} MW")
+            o5.metric("2024 MAE (q50)", f"{r_raw['mae_q50_mw']:,.0f} MW")
 
             st.markdown(
                 f"#### Verified 2024 PUCT Docket 55999 Official 4CP Peak Audits "

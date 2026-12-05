@@ -15,7 +15,7 @@
   - `ercot-4cp-timestral-q50-median` (5/12 hits · +$2,900,000 net · `peak_ts_q50` fixed): https://cloud.langfuse.com/project/cmxacpdoh00g0ad0eba49uq2s/experiments/results?baseline=7be6c21961e155c9
   - `ercot-4cp-naive-fixed-16-19` (3/12 hits · −$20,000 net): https://cloud.langfuse.com/project/cmxacpdoh00g0ad0eba49uq2s/experiments/results?baseline=b89574e3b642ca88
   - `ercot-4cp-seasonal-j7` (0/12 hits · −$420,000 net): https://cloud.langfuse.com/project/cmxacpdoh00g0ad0eba49uq2s/experiments/results?baseline=53883e6409af9aa2
-- **Live ClickHouse Cloud Scale (`c67b6warts.europe-west4.gcp.clickhouse.cloud:443`):** **`1,310,435`** total real ERCOT rows (`1,238,832` in `ercot` 2004–2021 + `71,603` publication-time rows in `ercot_observation_revisions` including full 2024 EIA-930 ingested server-side via `url()`) · `154,854` complete 8-zone hours · **`49,344+`** real Timestral-209M forecast rows (**`1,036,000+` quantile values** across **11 series**: `ERCOT_SYSTEM`, `ERCOT_SYSTEM_CQR`, `ERCOT_SYSTEM_2024_OOD`, + all 8 Texas weather zones) · `20` verified official 4CP peaks (2018–2021 + 2024 PUCT Docket 55999) · 5 live SQL views (`ercot_hourly_as_of`, `v_ercot_backtest_calibration_sql`, `v_ercot_policy_scoreboard_sql`, `v_ercot_zonal_stress_sql`, `v_ercot_4cp_alignment_audit_sql`).
+- **Live ClickHouse Cloud Scale (`c67b6warts.europe-west4.gcp.clickhouse.cloud:443`):** **`1,310,435`** total real ERCOT rows (`1,238,832` in `ercot` 2004–2021 + `71,603` publication-time rows in `ercot_observation_revisions` including full 2024 EIA-930 ingested server-side via `url()`) · `154,854` complete 8-zone hours · **`49,344+`** real Timestral-209M forecast rows (**`1,036,000+` quantile values** across **11 series**: `ERCOT_SYSTEM`, `ERCOT_SYSTEM_CQR`, `ERCOT_SYSTEM_2024_OOD`, + all 8 Texas weather zones) · `20` verified official 4CP peaks (2018–2021 + 2024 PUCT Docket 55999) · **7 live SQL views** (`ercot_hourly_as_of`, `v_ercot_cqr_vs_raw_sql`, `v_ercot_2024_ood_sql`, `v_ercot_backtest_calibration_sql`, `v_ercot_policy_scoreboard_sql`, `v_ercot_zonal_stress_sql`, `v_ercot_4cp_alignment_audit_sql`).
 
 ---
 
@@ -75,6 +75,20 @@ Queried strictly via ClickHouse publication-time view `ercot_hourly_as_of` over 
 - **Audited PUCT Docket 55999 Peaks (`3/4` audited; July 1 skipped due to missing complete 8-zone history at the Jan–Jun / Jul–Dec EIA CSV boundary):**
   - **Exact-hour `q10–q90` CQR coverage:** **`3/3 (100%)`** — Sunday `2024-06-30` (`79,645 MW` vs `exact_q90_cqr = 79,874 MW`), Tuesday `2024-08-20` (`85,379 MW` vs `exact_q90_cqr = 85,676 MW`), and Friday `2024-09-20` (`77,820 MW` vs `exact_q90_cqr = 80,170 MW`).
   - **Honest OOD Dispatch Failure Disclosure:** **`0/3`** load-only CQR alerts crossed `c* = 25%` on the 3 audited 2024 peak days (`P_cqr = 8.2%` on Sunday June 30; `13.0%` on Aug 20; `1.0%` on Sep 20) — proving empirically why **operational NWP weather forecasts (e.g. NOAA HRRR)** are the #1 next engineering addition for extreme modern Texas heatwaves.
+
+### Isolated NASA POWER Satellite Weather + ClickHouse `ASOF JOIN` 3-Arm Ablation (`src/weather_ablation.py`)
+
+Strictly isolated from the main load-only backtest (`9,720` real hourly NASA POWER satellite rows across DFW, Houston, and Austin ingested in ClickHouse Cloud `ercot_weather_nasa` and joined via native ClickHouse **`ASOF LEFT JOIN`** across 20 Summer 2020 origins, exposed at `GET /api/weather-ablation`):
+
+| Timestral-209M Arm | Causal Integrity | 48h MAE (`q50`) | MAE Lift vs Load-Only | `q10–q90` Coverage | Sep 1, 2020 48h MAE |
+|---|---|---:|---:|---:|---:|
+| `load_only` (univariate) | 100% causal | 2,455.7 MW | — | 76.8% | 8,385 MW |
+| `past_nasa_causal` (`past_covariates <= as_of`) | **100% causal** | **1,880.7 MW** | **−23.4%** | **88.0%** | **5,535 MW (−34%)** |
+| `nwp_day_ahead_proxy` (`known_covariates` + HRRR noise) | Explicitly labeled noisy day-ahead NWP proxy | **1,686.8 MW** | **−31.3%** | 99.4% | **3,822 MW (−54%)** |
+
+### Joint Multivariate 8-Zone Texas Stress Forecasting (`POST /api/run`)
+
+Every live `/api/run` call also executes **Timestral-209M joint multivariate `(1, 8, 336)`** across all 8 ERCOT weather zones in a single forward pass (**`131.9 ms` CPU**), persisting all 384 zonal forecast rows into ClickHouse `forecasts` and returning ISA-101 stress cards (`NORTH_C · Dallas–Fort Worth`, `COAST · Houston`, `WEST · Abilene`, `SOUTH_C · Austin / San Antonio`, etc.) — while keeping the 4CP curtailment decision strictly univariate on `ERCOT_SYSTEM` (never summing zonal `q90` quantiles).
 
 ### Verified Slide-13 Wins & Honest Limitations (Evidence Beats Polish)
 

@@ -15,6 +15,7 @@ from src.api import (
     execute_run_payload,
     get_backtest_payload,
     get_ood_2024_payload,
+    get_weather_ablation_payload,
     record_hitl_payload,
 )
 from src.backtest import compare_policies_equal_budget
@@ -158,6 +159,13 @@ class TestEndToEndPipeline(unittest.TestCase):
         self.assertEqual(run_out["final_critic"]["verdict"], "GO")
         self.assertEqual(len(run_out["forecast_series"]), 24)
         self.assertAlmostEqual(run_out["final_critic"]["safe_mw"], 25.0)
+        # TOP ADD #1: Joint 8-zone Texas choropleth stress cards present
+        self.assertEqual(len(run_out["zone_forecasts"]), 8)
+        self.assertIn("stress_level", run_out["zone_forecasts"][0])
+        # TOP ADD #2: Isolated NASA POWER ASOF JOIN 3-arm weather ablation exposed
+        wa = get_weather_ablation_payload()
+        self.assertIn("arms", wa)
+        self.assertEqual(len(wa["arms"]), 3)
 
         hitl_out = record_hitl_payload(
             {
