@@ -39,6 +39,8 @@ Les contributions aux recherches 4CP, à l’ingestion et aux slides apparaissen
 
 ## Problem & Economic Value
 
+[**Benchmark ERCOT et concurrents — précision horaire, alertes 4CP et protocole commun**](docs/BENCHMARK_ERCOT_4CP.md)
+
 [**Fiche orale — le problème réel, la décision GPU et les objections du jury**](docs/COUPE_LES_GPU_FICHE_ORALE.md)
 [**Rapport d’architecture — du SQL à la décision et aux 21 quantiles de Timestral**](docs/COUPE_LES_GPU_ARCHITECTURE.md)
 
