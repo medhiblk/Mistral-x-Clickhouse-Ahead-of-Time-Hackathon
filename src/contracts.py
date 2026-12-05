@@ -1,0 +1,266 @@
+"""Frozen shared contracts and verified 4CP math for all agent slices.
+
+Zero third-party dependencies so every slice (ClickHouse, Timestral, Mistral Agents,
+Langfuse, Streamlit UI) imports identical field names and economic invariants immediately.
+"""
+
+from __future__ import annotations
+
+from dataclasses import asdict, dataclass, field
+from datetime import datetime
+from typing import Any, Literal
+
+# Native 21 quantile grid emitted by Timestral-209M
+TIMESTRAL_QUANTILE_LEVELS: tuple[float, ...] = (
+    0.01,
+    0.05,
+    0.10,
+    0.15,
+    0.20,
+    0.25,
+    0.30,
+    0.35,
+    0.40,
+    0.45,
+    0.50,
+    0.55,
+    0.60,
+    0.65,
+    0.70,
+    0.75,
+    0.80,
+    0.85,
+    0.90,
+    0.95,
+    0.99,
+)
+
+AgentRole = Literal["orchestrator", "data", "forecast", "critic", "drafter", "hitl"]
+CriticDecision = Literal["GO", "VETO", "ABSTAIN"]
+HitlDecision = Literal["PENDING", "APPROVED", "REDUCED", "REJECTED"]
+SlaTier = Literal["batch_checkpointed", "flexible_training", "strict_realtime"]
+
+
+@dataclass(frozen=True)
+class EconomicConfig:
+    """Editable Oncor/ERCOT 4CP tariff and GPU campus parameters.
+
+    Defaults reflect verified physical/tariff orders of magnitude:
+    - Oncor 4CP transmission rider: ~$6.26/kW-mo (~$70,000-$75,000/MW-yr)
+    - 100 MW AI campus ~= 70,000 GPUs; 40 MW flexible batch ~= 28,000 GPUs
+    - Each of the 4 summer peaks (Jun-Sep) accounts for 1/4 of annual 4CP billing
+    """
+
+    tariff_4cp_usd_per_mw_year: float = 70_000.0
+    campus_total_mw: float = 100.0
+    flexible_mw: float = 40.0
+    flexible_gpu_count: int = 28_000
+    curtailment_cost_usd_per_mwh: float = 1_500.0
+    monthly_curtailment_hour_budget: int = 12
+    peaks_per_year: int = 4
+
+    @property
+    def exposure_per_peak_usd(self) -> float:
+        """Gross annual transmission charge at stake per single 4CP summer peak."""
+        return (self.tariff_4cp_usd_per_mw_year / self.peaks_per_year) * self.flexible_mw
+
+    def curtailment_window_cost_usd(self, mw: float, hours: float) -> float:
+        """Opportunity + operational cost of shedding `mw` for `hours`."""
+        return max(0.0, mw) * max(0.0, hours) * self.curtailment_cost_usd_per_mwh
+
+    def peak_value_usd(self, mw: float) -> float:
+        """Gross annual 4CP charge saved if `mw` is curtailed during 1 of the 4 peaks."""
+        return max(0.0, mw) * (self.tariff_4cp_usd_per_mw_year / self.peaks_per_year)
+
+    def critical_probability_threshold(self, window_hours: float) -> float:
+        """Minimum P(peak) where E[gross savings] > curtailment cost: c* = C_curtail / C_peak.
+
+        Independent of MW scale when both cost and 4CP charge scale linearly with MW.
+        """
+        per_mw_peak_value = self.tariff_4cp_usd_per_mw_year / self.peaks_per_year
+        if per_mw_peak_value <= 0:
+            return 1.0
+        per_mw_window_cost = max(0.0, window_hours) * self.curtailment_cost_usd_per_mwh
+        return min(1.0, max(0.0, per_mw_window_cost / per_mw_peak_value))
+
+
+def exceedance_probability_from_quantiles(
+    quantiles_21: list[float] | tuple[float, ...],
+    threshold_mw: float,
+    levels: tuple[float, ...] = TIMESTRAL_QUANTILE_LEVELS,
+) -> float:
+    """Estimate P(X > threshold_mw) by linear interpolation on Timestral's 21-quantile CDF."""
+    if len(quantiles_21) != len(levels):
+        raise ValueError(f"Expected {len(levels)} quantiles, got {len(quantiles_21)}")
+
+    # Enforce monotonic non-decreasing quantile envelope before inverting CDF
+    qs = list(quantiles_21)
+    for i in range(1, len(qs)):
+        qs[i] = max(qs[i], qs[i - 1])
+
+    if threshold_mw <= qs[0]:
+        return 1.0 - levels[0]
+    if threshold_mw >= qs[-1]:
+        return 1.0 - levels[-1]
+
+    for i in range(len(qs) - 1):
+        low_v, high_v = qs[i], qs[i + 1]
+        if low_v <= threshold_mw <= high_v:
+            if high_v == low_v:
+                cdf = levels[i + 1]
+            else:
+                frac = (threshold_mw - low_v) / (high_v - low_v)
+                cdf = levels[i] + frac * (levels[i + 1] - levels[i])
+            return max(0.0, min(1.0, 1.0 - cdf))
+
+    return 0.0
+
+
+@dataclass(frozen=True)
+class ForecastPoint:
+    """Single hourly Timestral-209M forecast row matching ClickHouse `forecasts` table."""
+
+    run_id: str
+    langfuse_trace_id: str
+    forecast_origin: datetime
+    target_timestamp: datetime
+    horizon_step: int
+    series_id: str
+    quantiles_21: tuple[float, ...]
+    model_name: str = "timestral"
+    model_size: str = "209m"
+    anomaly_score: float | None = None
+
+    def __post_init__(self) -> None:
+        if len(self.quantiles_21) != len(TIMESTRAL_QUANTILE_LEVELS):
+            raise ValueError(
+                f"ForecastPoint requires 21 Timestral quantiles, got {len(self.quantiles_21)}"
+            )
+
+    @property
+    def q01(self) -> float:
+        return self.quantiles_21[0]
+
+    @property
+    def q05(self) -> float:
+        return self.quantiles_21[1]
+
+    @property
+    def q10(self) -> float:
+        return self.quantiles_21[2]
+
+    @property
+    def q50(self) -> float:
+        return self.quantiles_21[10]
+
+    @property
+    def q90(self) -> float:
+        return self.quantiles_21[18]
+
+    @property
+    def q95(self) -> float:
+        return self.quantiles_21[19]
+
+    @property
+    def q99(self) -> float:
+        return self.quantiles_21[20]
+
+    def to_clickhouse_row(self) -> dict[str, Any]:
+        return {
+            "run_id": self.run_id,
+            "langfuse_trace_id": self.langfuse_trace_id,
+            "model_name": self.model_name,
+            "model_size": self.model_size,
+            "series_id": self.series_id,
+            "forecast_origin": self.forecast_origin,
+            "target_timestamp": self.target_timestamp,
+            "horizon_step": self.horizon_step,
+            "q01": self.q01,
+            "q05": self.q05,
+            "q10": self.q10,
+            "q50": self.q50,
+            "q90": self.q90,
+            "q95": self.q95,
+            "q99": self.q99,
+            "quantiles_21": list(self.quantiles_21),
+            "anomaly_score": self.anomaly_score,
+        }
+
+
+@dataclass(frozen=True)
+class GpuJob:
+    """Explicitly synthetic GPU workload metadata used by the deterministic Critic."""
+
+    job_id: str
+    cluster_name: str
+    power_mw: float
+    gpu_count: int
+    sla_tier: SlaTier
+    checkpoint_age_min: float | None
+    max_checkpoint_age_min: float = 20.0
+    is_synthetic: bool = True
+
+
+@dataclass(frozen=True)
+class CurtailmentPlan:
+    """Candidate curtailment plan proposed by Mistral Large 4 before Critic VETO."""
+
+    run_id: str
+    langfuse_trace_id: str
+    as_of_timestamp: datetime
+    window_start: datetime
+    window_end: datetime
+    target_job_ids: tuple[str, ...]
+    p_exceed_monthly_max: float
+    cost_threshold: float
+    monthly_hours_already_used: float
+    data_freshness_lag_hours: float
+    zones_present: int = 8
+    timestral_anomaly_flag: bool = False
+    rationale: str = ""
+
+    @property
+    def window_hours(self) -> float:
+        delta = (self.window_end - self.window_start).total_seconds() / 3600.0
+        return max(0.0, delta)
+
+
+@dataclass(frozen=True)
+class CriticVerdict:
+    """Output of the 100% deterministic code Critic (never LLM-judging-LLM)."""
+
+    verdict: CriticDecision
+    constraints_pass: bool
+    proposed_mw: float
+    safe_mw: float
+    safe_job_ids: tuple[str, ...]
+    blocked_job_ids: tuple[str, ...]
+    reasons: tuple[str, ...]
+    expected_net_value_usd: float
+
+    def to_dict(self) -> dict[str, Any]:
+        return asdict(self)
+
+
+@dataclass(frozen=True)
+class AgentOutputRecord:
+    """Row schema for ClickHouse `agent_outputs` table."""
+
+    run_id: str
+    langfuse_trace_id: str
+    agent_role: AgentRole
+    model_name: str
+    as_of_timestamp: datetime
+    series_id: str
+    proposed_mw: float
+    safe_mw: float
+    window_start: datetime
+    window_end: datetime
+    p_exceed_max: float
+    cost_threshold: float
+    critic_verdict: CriticDecision
+    constraints_pass: bool
+    human_decision: HitlDecision = "PENDING"
+    cost_usd: float = 0.0
+    latency_ms: float = 0.0
+    payload: dict[str, Any] = field(default_factory=dict)

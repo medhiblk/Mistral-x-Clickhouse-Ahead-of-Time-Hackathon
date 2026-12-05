@@ -1,56 +1,80 @@
-# Mistral × ClickHouse — Ahead of Time Hackathon (Paris)
+# COUPE LES GPU — ERCOT 4CP Predictive GPU Curtailment Agent
 
-> **One rule:** Forecast what's coming with **Timestral** (called from ClickHouse SQL), then prescribe what to do about it with **Mistral Large 4** (with explicit `q10/q50/q90` uncertainty, HITL sandbox gating, and full Langfuse tracing & domain evaluation).
+> **Mistral AI × ClickHouse × Langfuse — *Ahead of Time* Hackathon (Paris, Dec 5, 2026)**  
+> **Track 3 · The Plant Room** — Forecast Texas grid peaks 48h ahead with **Timestral-209M** from **ClickHouse SQL**, prescribe SLA-safe GPU load shedding with **Mistral Large 4**, enforce a **100% deterministic code Critic VETO + HITL gate**, and prove every decision in **Langfuse**.
 
-## Team Ideation & Docs
-- 💡 **[THOMASIDEA.md](THOMASIDEA.md)** — Les 2 pistes Open Track de Thomas (`GRID-REBALANCE` sur `mexico_city_bikes` 39M rows + `NAPPE-ZERO` Farming sur Hub'Eau & VigiEau).
-- **[Idées de projets — Medhi Balouka](IDEES_PROJETS_MEDHI_BALOUKA.md)** — PharmaStock et quatre pistes pour les stocks hospitaliers.
-- 📋 **[docs/HACKATHON_CONTEXT.md](docs/HACKATHON_CONTEXT.md)** — Official schedule, tracks, judging rubric (100 pts), and required 5-beat demo script.
-- 🤖 **[AGENTS.md](AGENTS.md)** — Engineering guardrails and canonical multi-agent architecture.
+---
 
-## Pre-Existing Code Disclosure
-All project code built during the hackathon will be documented here prior to submission (per Rule 6 of the hackathon guidelines).
+## Problem & Value
 
-## Pharmacie et projets hospitaliers
+In Texas (**ERCOT**), four summer 15-minute peak intervals (**4CP**, June–September) drive both grid blackout risk / peaker-plant emissions and **~$70k/MW·yr** in annual transmission charges (Oncor/CenterPoint tariffs) for AI data centers — roughly **$2.8M/yr** for **40 MW** of flexible batch GPU compute (~28,000 GPUs).
 
-- [PharmaStock — demande d’amoxicilline en France et aux États-Unis](docs/demo-us-france.md)
-- [Quatre fiches hospitalières présentées par Medhi Balouka](docs/hospital-projects.zip)
-- [Démo Starlink archivée](docs/refus/demo-orbital-us-france.md)
+Forecasting with a single median (`q50`) looks green (`200 OK`) yet misses tail peaks costing hundreds of thousands of dollars per event. Using **Timestral-209M's 21 quantiles** directly inside **ClickHouse SQL**, our agents estimate the true probability of breaking the monthly running maximum and only recommend curtailing verified, checkpointed batch jobs when expected savings beat curtailment cost — after human approval.
 
-## Prototype archivé · Orbital Sentinel
+---
 
-Historical mission-control prototype for the February 2022 Starlink deployment loss. It replays observed geomagnetic activity and lets an operator approve or dismiss a simulated recommendation.
+## Architecture (5-Agent Anti-Slop Loop)
 
-### Run locally
-
-Use Node.js 20 or later. No dependencies or credentials are required.
-
-```sh
-npm start
-npm run backtest
+```text
+Operator Trigger / Holdout Cutoff (AS_OF)
+  └─► 1. Orchestrator (Mistral Large 4) — plans, selects series/horizon via traced tool calls
+        ├─► 2. Data Agent (Ministral)        — read-only ClickHouse SQL (8-zone sum, running max, freshness)
+        ├─► 3. Forecast Agent (Timestral SQL)— Timestral-209M 21 quantiles + anomaly score → INSERT forecasts
+        ├─► 4. Critic (100% Python code)     — VETOES SLA-critical / uncheckpointed jobs & budget overruns
+        └─► 5. Drafter + HITL (Sandbox)      — q10/q50/q90 + net-$ trade-off → human approval required
+              │
+              ▼
+         ClickHouse (ercot + ercot_system_hourly + forecasts + agent_outputs)
+         Langfuse   (full trace + SQL spans + code evals + HITL ANNOTATION + cost/run)
 ```
 
-Open http://localhost:3000. Set `PORT` to use another port.
+---
 
-### Three-minute demo
+## Quickstart
 
-1. Start at **Feb 3 · Launch day**. Explain the GFZ Kp chart and its 3-hour persistence forecast.
-2. Jump to **Feb 4 · Disturbance**. Compare the observed Kp with the NOAA G1 threshold and move the scenario altitude slider. Explain that the rule-based guidance is illustrative.
-3. Approve or dismiss the scenario, then advance to the incident report. Close with the measured baseline and the gap between a historical replay and an operational forecast.
+```bash
+# 1. Environment (Python 3.12 recommended for local Timestral)
+cp .env.example .env
+# Fill ClickHouse, Mistral, and Langfuse keys in .env (never commit .env)
 
-### Data and validation
+# 2. Run deterministic contract & Critic VETO checks (zero external deps)
+./scripts/check
 
-- [GFZ Potsdam definitive Kp](https://kp.gfz.de/app/json/?start=2022-01-28T00:00:00Z&end=2022-02-11T00:00:00Z&index=Kp), CC BY 4.0, bundled in `public/kp.json`. Kp represents a planetary 3-hour interval. The replay assumes availability at the end of each bin because publication timestamps for the definitive series are unavailable here.
-- The forecast carries the latest usable Kp forward by one bin. The full snapshot yields a mean absolute error of **0.7083 Kp over 112 predictions**. The chart and score exclude bins after the replay cursor. No forecast uncertainty interval is estimated in this version.
-- [NOAA space weather scales](https://www.spaceweather.gov/noaa-scales-explanation) define Kp 5 as the G1 threshold. The 300 km cutoff is an illustrative scenario rule. The prototype does not estimate actual drag or reentry risk.
-- The approval state is held in browser memory and scoped to the current replay time and altitude. No commands are sent to any operational system.
-- Earth image: [Apollo 17 / NASA](https://commons.wikimedia.org/wiki/File:The_Earth_seen_from_Apollo_17.jpg).
+# 3. Apply ClickHouse DDL (creates views + forecasts + agent_outputs tables)
+# clickhouse-client --multiquery < sql/01_schema.sql
 
-### Hackathon references
+# 4. Run parameterized holdout evaluation (once Slice 2 is wired)
+# python -m src.run_holdout --as-of "2021-07-15T06:00:00" --horizon 48 --series ERCOT_SYSTEM
+```
 
-- [Main slides](docs/hackathon-slides.md)
-- [Resource pack](docs/resource-pack.md)
+---
 
-The slides list a 16:00 submission and three-minute demo. The resource pack lists a 17:00 submission and five-minute judging demo. The project brief uses 16:00 Paris time as its working deadline.
+## Repository Structure (Parallel Multi-Agent Layout)
 
-The first version uses a bundled dataset, a persistence baseline and rule-based scenario guidance. The hackathon integration still requires ClickHouse storage, Timestral forecasts, Mistral Large 4 orchestration, Langfuse tracing, and a validated orbital model.
+| Path | Purpose |
+|---|---|
+| [`COUPE_LES_GPU.md`](COUPE_LES_GPU.md) | Full Track 3 specification, verified economics, 3-min demo script & timeline |
+| [`AGENTS.md`](AGENTS.md) | Shared engineering contract for AGY, Astra (Codex), and Claude Code (`CLAUDE.md` imports `@AGENTS.md`) |
+| [`sql/01_schema.sql`](sql/01_schema.sql) | ClickHouse DDL (`ercot_system_hourly`, `ercot_official_4cp`, `forecasts`, `agent_outputs`, `backtest_policy_eval`) |
+| [`src/contracts.py`](src/contracts.py) | Frozen shared data contracts & 21-quantile cost-threshold math (zero external deps) |
+| [`src/critic.py`](src/critic.py) | Deterministic 100%-code Critic VETO engine (SLA, checkpoint freshness, hour budget, Timestral anomaly gate) |
+| [`tests/test_critic_and_contracts.py`](tests/test_critic_and_contracts.py) | Automated unit tests for Critic VETO and quantile probability math |
+| [`scripts/check`](scripts/check) | Local deterministic verification gate (tests, syntax, `AGENTS.md` size cap, secret scan) |
+
+---
+
+## Judging Evidence Checklist (100 pts)
+
+- **Forecast & Prescription (25 pts):** Held-out multi-summer backtest on preloaded `ercot` vs official ERCOT 4CP timestamps, compared against `q50` and J-7 seasonal baseline at equal curtailment-hour budget + honest misses (Sept 1, 2020 14:30 CT peak; Feb 2021 Uri load-shedding censorship).
+- **Multi-Agent Design (25 pts):** `mistral-large-4` decides what to forecast via tool calls; 100%-code Critic blocks SLA-protected jobs (`constraints_pass = 0`) before human sandbox approval.
+- **Observability & Eval (20 pts):** Every run traced end-to-end in Langfuse with SQL spans, cost/run, deterministic code evals (`missed_4cp_green_trace`, `constraints_pass`), and HITL `ANNOTATION` scores (zero LLM-as-a-judge).
+- **ClickHouse at Scale (15 pts):** 8-zone SQL aggregation, rolling-origin forecast storage (`issued_at`, `model_size`, `quantiles_21`), SQL running-max / pinball / policy replay views.
+- **Decision & Impact (15 pts):** Operator-signable MW schedule with `q10/q50/q90`, false-positive cost accounting, and explicit tariff/cost assumptions.
+
+---
+
+## Pre-Existing Code & Data Disclosure (Rule 6)
+
+- **Built during the event (Dec 5, 2026):** All Track 3 (`COUPE LES GPU`) code under `src/`, `sql/`, `tests/`, `scripts/`, and specification docs (`COUPE_LES_GPU.md`, updated `AGENTS.md` / `README.md`).
+- **Preloaded / external data:** Shared hackathon ClickHouse `ercot` dataset (from `autogluon/chronos_datasets`) + public ERCOT/PUCT official 4CP timestamps. The GPU job queue (`DEFAULT_SANDBOX_JOBS` in `src/critic.py`) is explicitly labeled synthetic (`is_synthetic=True`) for sandbox Critic demonstration.
+- **Archived ideation / pre-event files (unused by Track 3):** Early ideation notes (`THOMASIDEA.md`, `IDEES_PROJETS_MEDHI_BALOUKA.md`, `docs/`) and the archived Node.js *Orbital Sentinel* prototype (`server.js`, `backtest.js`, `public/`, `package.json`) remain untouched for history and are not part of the submitted Track 3 system.
