@@ -68,25 +68,31 @@ class RunTracer:
 
     def _init_remote_langfuse(self) -> None:
         try:
-            import langfuse  # type: ignore[import-not-found]
+            from langfuse import Langfuse  # type: ignore[import-not-found]
 
-            # Langfuse v3+/v5+ OTel API (`get_client`)
-            if hasattr(langfuse, "get_client"):
-                client = langfuse.get_client()
-                self._langfuse = client
-                if hasattr(client, "create_trace_id"):
-                    self.trace_id = str(client.create_trace_id())
-                self._sdk_mode = "langfuse_v3"
-                return
-
-            # Langfuse v2 API (`Langfuse().trace(...)`)
-            if hasattr(langfuse, "Langfuse"):
-                client = langfuse.Langfuse(
-                    public_key=os.getenv("LANGFUSE_PUBLIC_KEY"),
-                    secret_key=os.getenv("LANGFUSE_SECRET_KEY"),
-                    host=os.getenv("LANGFUSE_HOST", "https://cloud.langfuse.com"),
+            client = Langfuse(
+                public_key=os.getenv("LANGFUSE_PUBLIC_KEY"),
+                secret_key=os.getenv("LANGFUSE_SECRET_KEY"),
+                host=os.getenv("LANGFUSE_HOST", "https://cloud.langfuse.com"),
+            )
+            self._langfuse = client
+            if hasattr(client, "start_as_current_observation"):
+                # Langfuse v5 OTel client
+                self._root_ctx = client.start_as_current_observation(
+                    name=self.name,
+                    as_type="agent",
+                    input={"run_id": self.run_id, **self.metadata},
                 )
-                self._langfuse = client
+                self._root_span = self._root_ctx.__enter__()
+                if hasattr(client, "get_current_trace_id"):
+                    cur_tid = client.get_current_trace_id()
+                    if cur_tid:
+                        self.trace_id = str(cur_tid)
+                if hasattr(client, "set_current_trace_as_public"):
+                    client.set_current_trace_as_public()
+                self._sdk_mode = "langfuse_v5"
+                return
+            if hasattr(client, "trace"):
                 self._remote_trace = client.trace(
                     id=self.trace_id,
                     name=self.name,
@@ -104,6 +110,13 @@ class RunTracer:
 
     @property
     def langfuse_url(self) -> str:
+        if self._langfuse is not None and hasattr(self._langfuse, "get_trace_url"):
+            try:
+                url = self._langfuse.get_trace_url(trace_id=self.trace_id)
+                if url:
+                    return str(url)
+            except (OSError, RuntimeError, ValueError, TypeError, AttributeError):
+                pass
         host = os.getenv("LANGFUSE_HOST", "https://cloud.langfuse.com").rstrip("/")
         return f"{host}/trace/{self.trace_id}"
 
@@ -132,7 +145,7 @@ class RunTracer:
                 output=output_data,
                 metadata=metadata or {},
             )
-        elif self._sdk_mode == "langfuse_v3" and self._langfuse is not None:
+        elif self._sdk_mode in {"langfuse_v3", "langfuse_v5"} and self._langfuse is not None:
             try:
                 with self._langfuse.start_as_current_observation(
                     name=name,
@@ -188,7 +201,7 @@ class RunTracer:
                 },
                 metadata=metadata or {},
             )
-        elif self._sdk_mode == "langfuse_v3" and self._langfuse is not None:
+        elif self._sdk_mode in {"langfuse_v3", "langfuse_v5"} and self._langfuse is not None:
             try:
                 with self._langfuse.start_as_current_observation(
                     name=name,
@@ -286,7 +299,24 @@ class RunTracer:
             logger.warning("Langfuse remote score failed: %s", exc)
 
     def flush(self, persist_local: bool = True) -> dict[str, Any]:
-        """Flush remote Langfuse buffers and mirror compact summary to local JSONL."""
+        """Close active root observation, flush remote Langfuse buffers, and mirror local JSONL."""
+        if getattr(self, "_root_ctx", None) is not None:
+            try:
+                if getattr(self, "_root_span", None) is not None:
+                    self._root_span.update(
+                        output={
+                            "total_cost_usd": self.total_cost_usd,
+                            "elapsed_ms": self.elapsed_ms,
+                            "scores": [s.name for s in self.scores],
+                        }
+                    )
+                self._root_ctx.__exit__(None, None, None)
+            except (OSError, RuntimeError, ValueError, TypeError, AttributeError) as exc:
+                logger.warning("Langfuse root span close failed: %s", exc)
+            finally:
+                self._root_ctx = None
+                self._root_span = None
+
         if self._langfuse is not None and hasattr(self._langfuse, "flush"):
             try:
                 self._langfuse.flush()

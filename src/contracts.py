@@ -7,7 +7,7 @@ Langfuse, Streamlit UI) imports identical field names and economic invariants im
 from __future__ import annotations
 
 from dataclasses import asdict, dataclass, field
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import Any, Literal
 
 # Native 21 quantile grid emitted by Timestral-209M
@@ -55,8 +55,10 @@ class EconomicConfig:
     campus_total_mw: float = 100.0
     flexible_mw: float = 40.0
     flexible_gpu_count: int = 28_000
-    curtailment_cost_usd_per_mwh: float = 1_500.0
-    monthly_curtailment_hour_budget: int = 12
+    # Net deferral cost for checkpointed batch GPUs: ~$350/MWh GPU amortization
+    # minus ~$100/MWh avoided summer-afternoon ERCOT wholesale electricity = ~$250/MWh
+    curtailment_cost_usd_per_mwh: float = 250.0
+    monthly_curtailment_hour_budget: int = 18
     peaks_per_year: int = 4
 
     @property
@@ -166,14 +168,26 @@ class ForecastPoint:
         return self.quantiles_21[20]
 
     def to_clickhouse_row(self) -> dict[str, Any]:
+        # Tag naive CT wall-clock timestamps as UTC so clickhouse-connect never applies
+        # local laptop timezone offsets (e.g. Paris CEST -2h) against `ercot.timestamp`.
+        origin_utc = (
+            self.forecast_origin.replace(tzinfo=UTC)
+            if self.forecast_origin.tzinfo is None
+            else self.forecast_origin
+        )
+        target_utc = (
+            self.target_timestamp.replace(tzinfo=UTC)
+            if self.target_timestamp.tzinfo is None
+            else self.target_timestamp
+        )
         return {
             "run_id": self.run_id,
             "langfuse_trace_id": self.langfuse_trace_id,
             "model_name": self.model_name,
             "model_size": self.model_size,
             "series_id": self.series_id,
-            "forecast_origin": self.forecast_origin,
-            "target_timestamp": self.target_timestamp,
+            "forecast_origin": origin_utc,
+            "target_timestamp": target_utc,
             "horizon_step": self.horizon_step,
             "q01": self.q01,
             "q05": self.q05,

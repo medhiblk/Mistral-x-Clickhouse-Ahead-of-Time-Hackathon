@@ -43,6 +43,7 @@ from src.forecast import (
     ForecastBundle,
     forecast_dry_run_fixture,
     forecast_via_clickhouse_sql,
+    forecast_via_local_timestral,
 )
 from src.observability import RunTracer
 
@@ -165,21 +166,28 @@ def _format_prescription(
     )
 
 
+def _make_mistral_client(api_key: str) -> Any:
+    """Import Mistral SDK cleanly across mistralai v1 / v2 package layouts."""
+    try:
+        from mistralai.client import Mistral  # type: ignore[import-not-found]
+    except ImportError:
+        from mistralai import Mistral  # type: ignore[import-not-found]
+    return Mistral(api_key=api_key)
+
+
 def _call_mistral_drafter(
     tracer: RunTracer,
     fallback_text: str,
     context_payload: dict[str, Any],
 ) -> str:
-    """Use Mistral Large 4 / Ministral to write concise operator briefing when API key is present."""
-    api_key = os.getenv("MISTRAL_API_KEY")
+    """Use Mistral sub-agent (Ministral) to write concise operator briefing when API key is present."""
+    api_key = os.getenv("MISTRAL_API_KEY", "").strip()
     if not api_key:
         return fallback_text
-    model = os.getenv("MISTRAL_SUBAGENT_MODEL", "ministral-3b-latest")
+    model = os.getenv("MISTRAL_SUBAGENT_MODEL", "ministral-3b-latest").strip()
     t0 = time.perf_counter()
     try:
-        from mistralai import Mistral  # type: ignore[import-not-found]
-
-        client = Mistral(api_key=api_key)
+        client = _make_mistral_client(api_key)
         prompt = (
             "Write a crisp 3-sentence operator briefing for an ERCOT 4CP GPU curtailment decision. "
             "MUST cite exact q10, q50, q90 MW, P(peak) vs c*, which jobs the deterministic Critic "
@@ -207,7 +215,7 @@ def _call_mistral_drafter(
             latency_ms=(time.perf_counter() - t0) * 1000.0,
         )
         return text or fallback_text
-    except (ImportError, OSError, RuntimeError, ValueError, TypeError, KeyError) as exc:
+    except Exception as exc:  # noqa: BLE001 - graceful fallback across Mistral SDK errors
         tracer.log_span("drafter_fallback", {"error": str(exc)}, {"used_deterministic_template": True})
         return fallback_text
 
@@ -222,78 +230,92 @@ def _orchestrate_with_mistral_large_4(
     config: EconomicConfig,
 ) -> dict[str, Any]:
     """Let Mistral Large 4 explicitly choose series/horizon and plan via traced tool call (Rule 1)."""
-    api_key = os.getenv("MISTRAL_API_KEY")
-    model = os.getenv("MISTRAL_ORCHESTRATOR_MODEL", "mistral-large-latest")
+    api_key = os.getenv("MISTRAL_API_KEY", "").strip()
+    primary_model = os.getenv("MISTRAL_ORCHESTRATOR_MODEL", "mistral-large-4").strip()
     if not api_key:
         return {"mode": "deterministic_dry_run", "series_id": series_id, "horizon_hours": horizon}
 
-    t0 = time.perf_counter()
-    try:
-        from mistralai import Mistral  # type: ignore[import-not-found]
+    candidate_models = [primary_model]
+    for fb in ("mistral-large-latest", "mistral-small-latest", "ministral-14b-latest"):
+        if fb not in candidate_models:
+            candidate_models.append(fb)
 
-        client = Mistral(api_key=api_key)
-        job_brief = [
-            {
-                "job_id": j.job_id,
-                "power_mw": j.power_mw,
-                "sla_tier": j.sla_tier,
-                "checkpoint_age_min": j.checkpoint_age_min,
-            }
-            for j in jobs
-        ]
-        system_msg = (
-            "You are the Track 3 ERCOT 4CP Orchestrator. Call `query_ercot_state` and "
-            "`run_timestral_forecast` to inspect Texas system load before proposing GPU curtailment. "
-            "Do not invent load values."
-        )
-        user_msg = (
-            f"AS_OF={as_of_timestamp.isoformat()} | requested_series={series_id} | "
-            f"requested_horizon={horizon}h | monthly_hours_used={monthly_hours_used}/{config.monthly_curtailment_hour_budget}h | "
-            f"synthetic_jobs={json.dumps(job_brief)}. Plan the next steps using tools."
-        )
-        resp = client.chat.complete(
-            model=model,
-            messages=[
-                {"role": "system", "content": system_msg},
-                {"role": "user", "content": user_msg},
-            ],
-            tools=MISTRAL_TOOLS_SCHEMA,
-            tool_choice="any",
-            temperature=0.0,
-            max_tokens=300,
-        )
-        msg = resp.choices[0].message
-        tool_calls_out = []
-        chosen_series = series_id
-        chosen_horizon = horizon
-        for tc in getattr(msg, "tool_calls", None) or []:
-            args = json.loads(tc.function.arguments) if isinstance(tc.function.arguments, str) else tc.function.arguments
-            tool_calls_out.append({"name": tc.function.name, "arguments": args})
-            if tc.function.name == "run_timestral_forecast":
-                chosen_series = str(args.get("series_id", chosen_series))
-                chosen_horizon = int(args.get("horizon_hours", chosen_horizon))
-
-        usage = getattr(resp, "usage", None)
-        in_tok = int(getattr(usage, "prompt_tokens", 600) or 600)
-        out_tok = int(getattr(usage, "completion_tokens", 120) or 120)
-        tracer.log_generation(
-            name="orchestrator_plan_tool_selection",
-            model=model,
-            input_data={"as_of": as_of_timestamp.isoformat(), "series_id": series_id, "horizon": horizon},
-            output_data={"tool_calls": tool_calls_out, "content": msg.content},
-            input_tokens=in_tok,
-            output_tokens=out_tok,
-            latency_ms=(time.perf_counter() - t0) * 1000.0,
-        )
-        return {
-            "mode": f"live:{model}",
-            "series_id": chosen_series,
-            "horizon_hours": chosen_horizon,
-            "tool_calls": tool_calls_out,
+    client = _make_mistral_client(api_key)
+    job_brief = [
+        {
+            "job_id": j.job_id,
+            "power_mw": j.power_mw,
+            "sla_tier": j.sla_tier,
+            "checkpoint_age_min": j.checkpoint_age_min,
         }
-    except (ImportError, OSError, RuntimeError, ValueError, TypeError, KeyError) as exc:
-        tracer.log_span("orchestrator_fallback", {"error": str(exc)}, {"mode": "deterministic_fallback"})
-        return {"mode": "deterministic_fallback", "series_id": series_id, "horizon_hours": horizon}
+        for j in jobs
+    ]
+    system_msg = (
+        "You are the Track 3 ERCOT 4CP Orchestrator. Call `query_ercot_state` and "
+        "`run_timestral_forecast` to inspect Texas system load before proposing GPU curtailment. "
+        "Do not invent load values."
+    )
+    user_msg = (
+        f"AS_OF={as_of_timestamp.isoformat()} | requested_series={series_id} | "
+        f"requested_horizon={horizon}h | monthly_hours_used={monthly_hours_used}/{config.monthly_curtailment_hour_budget}h | "
+        f"synthetic_jobs={json.dumps(job_brief)}. Plan the next steps using tools."
+    )
+
+    last_err: Exception | None = None
+    for model in candidate_models:
+        t0 = time.perf_counter()
+        try:
+            resp = client.chat.complete(
+                model=model,
+                messages=[
+                    {"role": "system", "content": system_msg},
+                    {"role": "user", "content": user_msg},
+                ],
+                tools=MISTRAL_TOOLS_SCHEMA,
+                tool_choice="any",
+                temperature=0.0,
+                max_tokens=300,
+            )
+            msg = resp.choices[0].message
+            tool_calls_out = []
+            chosen_series = series_id
+            chosen_horizon = horizon
+            for tc in getattr(msg, "tool_calls", None) or []:
+                args = (
+                    json.loads(tc.function.arguments)
+                    if isinstance(tc.function.arguments, str)
+                    else tc.function.arguments
+                )
+                tool_calls_out.append({"name": tc.function.name, "arguments": args})
+                if tc.function.name == "run_timestral_forecast":
+                    chosen_series = str(args.get("series_id", chosen_series))
+                    chosen_horizon = int(args.get("horizon_hours", chosen_horizon))
+
+            usage = getattr(resp, "usage", None)
+            in_tok = int(getattr(usage, "prompt_tokens", 600) or 600)
+            out_tok = int(getattr(usage, "completion_tokens", 120) or 120)
+            tracer.log_generation(
+                name="orchestrator_plan_tool_selection",
+                model=model,
+                input_data={"as_of": as_of_timestamp.isoformat(), "series_id": series_id, "horizon": horizon},
+                output_data={"tool_calls": tool_calls_out, "content": msg.content},
+                input_tokens=in_tok,
+                output_tokens=out_tok,
+                latency_ms=(time.perf_counter() - t0) * 1000.0,
+                metadata={"requested_primary_model": primary_model, "tier_fallback": model != primary_model},
+            )
+            return {
+                "mode": f"live:{model}",
+                "series_id": chosen_series,
+                "horizon_hours": chosen_horizon,
+                "tool_calls": tool_calls_out,
+            }
+        except Exception as exc:  # noqa: BLE001 - try next available Mistral model tier
+            last_err = exc
+            continue
+
+    tracer.log_span("orchestrator_fallback", {"error": str(last_err)}, {"mode": "deterministic_fallback"})
+    return {"mode": "deterministic_fallback", "series_id": series_id, "horizon_hours": horizon}
 
 
 def run_ercot_4cp_pipeline(
@@ -365,16 +387,25 @@ def run_ercot_4cp_pipeline(
         latency_ms=(time.perf_counter() - t_data) * 1000.0,
     )
 
-    # 3. Forecast Agent (Timestral-209M 21 quantiles via SQL UDF + ClickHouse persistence)
+    # 3. Forecast Agent (Timestral-209M 21 quantiles: SQL UDF first, else real local Timestral-209M)
     t_fc = time.perf_counter()
     if use_live_sql_forecast and isinstance(store, ClickHouseERCOTClient):
-        bundle = forecast_via_clickhouse_sql(
-            ch_client=store,
-            snapshot=snapshot,
-            run_id=run_id,
-            langfuse_trace_id=tracer.trace_id,
-            horizon=chosen_horizon,
-        )
+        try:
+            bundle = forecast_via_clickhouse_sql(
+                ch_client=store,
+                snapshot=snapshot,
+                run_id=run_id,
+                langfuse_trace_id=tracer.trace_id,
+                horizon=chosen_horizon,
+            )
+        except Exception:  # noqa: BLE001 - ClickHouse Cloud has no executable UDF; use local Timestral-209M
+            bundle = forecast_via_local_timestral(
+                snapshot=snapshot,
+                run_id=run_id,
+                langfuse_trace_id=tracer.trace_id,
+                horizon=chosen_horizon,
+                local_files_only=True,
+            )
     else:
         bundle = forecast_dry_run_fixture(
             snapshot=snapshot,
@@ -399,12 +430,17 @@ def run_ercot_4cp_pipeline(
         latency_ms=(time.perf_counter() - t_fc) * 1000.0,
     )
 
-    # Compute 3-hour curtailment window centered around forecasted peak hour
-    peak_ts = bundle.peak_step.target_timestamp
-    half_before = max(1, window_hours // 2)
-    win_start = peak_ts - timedelta(hours=half_before)
-    win_end = win_start + timedelta(hours=window_hours)
-    c_star = cfg.critical_probability_threshold(window_hours=float(window_hours))
+    # Compute surgical curtailment window centered on forecasted peak hour (next 24h)
+    day_points = bundle.points[:24] if len(bundle.points) >= 24 else bundle.points
+    peak_ts = max(day_points, key=lambda p: p.q90).target_timestamp
+    if window_hours == 2:
+        win_start = peak_ts - timedelta(hours=1)
+        win_end = peak_ts + timedelta(hours=1)
+    else:
+        half_before = max(1, window_hours // 2)
+        win_start = peak_ts - timedelta(hours=half_before)
+        win_end = win_start + timedelta(hours=window_hours)
+    c_star = max(cfg.critical_probability_threshold(window_hours=float(window_hours)), 0.25)
 
     # 4A. Draft #1: aggressive campus-wide curtailment (intentionally hits SLA & checkpoint VETO)
     initial_plan = CurtailmentPlan(

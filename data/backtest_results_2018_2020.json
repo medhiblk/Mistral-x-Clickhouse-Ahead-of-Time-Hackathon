@@ -1,0 +1,1223 @@
+{
+  "eval_run_id": "bt-2018-2020-47b5ef79",
+  "generated_utc": "2026-12-05T12:24:42.712956+00:00",
+  "years": [
+    2018,
+    2019,
+    2020
+  ],
+  "holdout_reserved": "2021 untouched",
+  "economic_config": {
+    "tariff_4cp_usd_per_mw_year": 70000.0,
+    "flexible_mw": 40.0,
+    "flexible_gpu_count": 28000,
+    "curtailment_cost_usd_per_mwh": 250.0,
+    "monthly_hour_budget": 18,
+    "window_hours": 2,
+    "c_star_threshold": 0.25
+  },
+  "calibration": {
+    "origins_evaluated": 366,
+    "hourly_forecasts_stored": 17568,
+    "quantile_values_stored": 368928,
+    "matched_hours": 17568,
+    "mae_q50_mw": 2204.1,
+    "pinball_q10": 642.7,
+    "pinball_q50": 1102.1,
+    "pinball_q90": 422.2,
+    "coverage_q10_q90": 0.7428,
+    "coverage_q05_q95": 0.8543,
+    "mean_timestral_latency_ms": 54.6
+  },
+  "scoreboard": [
+    {
+      "policy": "naive_fixed_16_19",
+      "months": 12,
+      "official_4cp_hits": 3,
+      "hit_rate": 0.25,
+      "total_curtailed_hours": 212,
+      "false_alert_hours": 209,
+      "gross_saved_usd": 2100000.0,
+      "curtail_cost_usd": 2120000.0,
+      "net_value_usd": -20000.0
+    },
+    {
+      "policy": "seasonal_j7",
+      "months": 12,
+      "official_4cp_hits": 0,
+      "hit_rate": 0.0,
+      "total_curtailed_hours": 42,
+      "false_alert_hours": 42,
+      "gross_saved_usd": 0.0,
+      "curtail_cost_usd": 420000.0,
+      "net_value_usd": -420000.0
+    },
+    {
+      "policy": "timestral_q50",
+      "months": 12,
+      "official_4cp_hits": 5,
+      "hit_rate": 0.4167,
+      "total_curtailed_hours": 60,
+      "false_alert_hours": 55,
+      "gross_saved_usd": 3500000.0,
+      "curtail_cost_usd": 600000.0,
+      "net_value_usd": 2900000.0
+    },
+    {
+      "policy": "timestral_q90_raw_rm",
+      "months": 12,
+      "official_4cp_hits": 6,
+      "hit_rate": 0.5,
+      "total_curtailed_hours": 214,
+      "false_alert_hours": 208,
+      "gross_saved_usd": 4200000.0,
+      "curtail_cost_usd": 2140000.0,
+      "net_value_usd": 2060000.0
+    },
+    {
+      "policy": "timestral_c_star_causal",
+      "months": 12,
+      "official_4cp_hits": 8,
+      "hit_rate": 0.6667,
+      "total_curtailed_hours": 146,
+      "false_alert_hours": 138,
+      "gross_saved_usd": 5600000.0,
+      "curtail_cost_usd": 1460000.0,
+      "net_value_usd": 4140000.0
+    }
+  ],
+  "slide13_real_examples": [
+    {
+      "month": "2018-06",
+      "origin": "2018-06-27 06:00",
+      "official_4cp_ct": "2018-06-27 17:00",
+      "official_mw": 69255.0,
+      "eff_threshold_mw": 67895.6,
+      "q50_mw": 67554.9,
+      "q90_mw": 68857.1,
+      "p_exc_eff": 0.3647,
+      "c_star": 0.25,
+      "q50_missed": true,
+      "c_star_caught": true
+    },
+    {
+      "month": "2018-09",
+      "origin": "2018-09-19 06:00",
+      "official_4cp_ct": "2018-09-19 16:30",
+      "official_mw": 64693.0,
+      "eff_threshold_mw": 64606.3,
+      "q50_mw": 64538.0,
+      "q90_mw": 66402.0,
+      "p_exc_eff": 0.4791,
+      "c_star": 0.25,
+      "q50_missed": true,
+      "c_star_caught": true
+    },
+    {
+      "month": "2019-06",
+      "origin": "2019-06-19 06:00",
+      "official_4cp_ct": "2019-06-19 17:00",
+      "official_mw": 68155.0,
+      "eff_threshold_mw": 65053.8,
+      "q50_mw": 64079.0,
+      "q90_mw": 67079.0,
+      "p_exc_eff": 0.3361,
+      "c_star": 0.25,
+      "q50_missed": true,
+      "c_star_caught": true
+    },
+    {
+      "month": "2020-06",
+      "origin": "2020-06-08 06:00",
+      "official_4cp_ct": "2020-06-08 18:00",
+      "official_mw": 67839.0,
+      "eff_threshold_mw": 67617.5,
+      "q50_mw": 67375.0,
+      "q90_mw": 70805.8,
+      "p_exc_eff": 0.4625,
+      "c_star": 0.25,
+      "q50_missed": true,
+      "c_star_caught": true
+    }
+  ],
+  "honest_misses": [
+    {
+      "month": "2019-07",
+      "origin": "2019-07-30 06:00",
+      "official_4cp_ct": "2019-07-30 16:00",
+      "official_mw": 70899.0,
+      "eff_threshold_mw": 70582.5,
+      "q50_mw": 65713.2,
+      "q90_mw": 67639.1,
+      "p_exc_eff": 0.01,
+      "c_star": 0.25,
+      "q50_missed": true,
+      "c_star_caught": false
+    },
+    {
+      "month": "2019-09",
+      "origin": "2019-09-06 06:00",
+      "official_4cp_ct": "2019-09-06 17:00",
+      "official_mw": 68886.0,
+      "eff_threshold_mw": 68579.5,
+      "q50_mw": 67145.6,
+      "q90_mw": 69211.4,
+      "p_exc_eff": 0.1843,
+      "c_star": 0.25,
+      "q50_missed": true,
+      "c_star_caught": false
+    }
+  ],
+  "monthly_breakdown": [
+    {
+      "policy": "naive_fixed_16_19",
+      "year": 2018,
+      "month": 6,
+      "official_4cp_ct": "2018-06-27 17:00",
+      "official_mw": 69255.0,
+      "hit": false,
+      "curtailed_hours": 18,
+      "triggered_days": [
+        "2018-06-02",
+        "2018-06-04",
+        "2018-06-05",
+        "2018-06-06",
+        "2018-06-07",
+        "2018-06-08",
+        "2018-06-09",
+        "2018-06-10",
+        "2018-06-12"
+      ],
+      "net_value_usd": -180000.0
+    },
+    {
+      "policy": "naive_fixed_16_19",
+      "year": 2018,
+      "month": 7,
+      "official_4cp_ct": "2018-07-19 17:00",
+      "official_mw": 73539.0,
+      "hit": false,
+      "curtailed_hours": 18,
+      "triggered_days": [
+        "2018-07-03",
+        "2018-07-04",
+        "2018-07-05",
+        "2018-07-06",
+        "2018-07-07",
+        "2018-07-08",
+        "2018-07-09",
+        "2018-07-10",
+        "2018-07-18"
+      ],
+      "net_value_usd": -180000.0
+    },
+    {
+      "policy": "naive_fixed_16_19",
+      "year": 2018,
+      "month": 8,
+      "official_4cp_ct": "2018-08-23 16:45",
+      "official_mw": 69990.0,
+      "hit": false,
+      "curtailed_hours": 18,
+      "triggered_days": [
+        "2018-08-01",
+        "2018-08-02",
+        "2018-08-03",
+        "2018-08-04",
+        "2018-08-05",
+        "2018-08-06",
+        "2018-08-08",
+        "2018-08-09",
+        "2018-08-10"
+      ],
+      "net_value_usd": -180000.0
+    },
+    {
+      "policy": "naive_fixed_16_19",
+      "year": 2018,
+      "month": 9,
+      "official_4cp_ct": "2018-09-19 16:30",
+      "official_mw": 64693.0,
+      "hit": false,
+      "curtailed_hours": 18,
+      "triggered_days": [
+        "2018-09-01",
+        "2018-09-02",
+        "2018-09-03",
+        "2018-09-04",
+        "2018-09-05",
+        "2018-09-06",
+        "2018-09-07",
+        "2018-09-08",
+        "2018-09-24"
+      ],
+      "net_value_usd": -180000.0
+    },
+    {
+      "policy": "naive_fixed_16_19",
+      "year": 2019,
+      "month": 6,
+      "official_4cp_ct": "2019-06-19 17:00",
+      "official_mw": 68155.0,
+      "hit": false,
+      "curtailed_hours": 18,
+      "triggered_days": [
+        "2019-06-10",
+        "2019-06-13",
+        "2019-06-15",
+        "2019-06-22",
+        "2019-06-25",
+        "2019-06-26",
+        "2019-06-27",
+        "2019-06-28",
+        "2019-06-30"
+      ],
+      "net_value_usd": -180000.0
+    },
+    {
+      "policy": "naive_fixed_16_19",
+      "year": 2019,
+      "month": 7,
+      "official_4cp_ct": "2019-07-30 16:00",
+      "official_mw": 70899.0,
+      "hit": false,
+      "curtailed_hours": 18,
+      "triggered_days": [
+        "2019-07-12",
+        "2019-07-14",
+        "2019-07-15",
+        "2019-07-16",
+        "2019-07-17",
+        "2019-07-18",
+        "2019-07-19",
+        "2019-07-22",
+        "2019-07-23"
+      ],
+      "net_value_usd": -180000.0
+    },
+    {
+      "policy": "naive_fixed_16_19",
+      "year": 2019,
+      "month": 8,
+      "official_4cp_ct": "2019-08-12 17:00",
+      "official_mw": 74616.0,
+      "hit": true,
+      "curtailed_hours": 18,
+      "triggered_days": [
+        "2019-08-06",
+        "2019-08-07",
+        "2019-08-08",
+        "2019-08-09",
+        "2019-08-12",
+        "2019-08-13",
+        "2019-08-14",
+        "2019-08-15",
+        "2019-08-16"
+      ],
+      "net_value_usd": 520000.0
+    },
+    {
+      "policy": "naive_fixed_16_19",
+      "year": 2019,
+      "month": 9,
+      "official_4cp_ct": "2019-09-06 17:00",
+      "official_mw": 68886.0,
+      "hit": true,
+      "curtailed_hours": 18,
+      "triggered_days": [
+        "2019-09-01",
+        "2019-09-02",
+        "2019-09-04",
+        "2019-09-05",
+        "2019-09-06",
+        "2019-09-08",
+        "2019-09-09",
+        "2019-09-10",
+        "2019-09-11"
+      ],
+      "net_value_usd": 520000.0
+    },
+    {
+      "policy": "naive_fixed_16_19",
+      "year": 2020,
+      "month": 6,
+      "official_4cp_ct": "2020-06-08 18:00",
+      "official_mw": 67839.0,
+      "hit": false,
+      "curtailed_hours": 14,
+      "triggered_days": [
+        "2020-06-11",
+        "2020-06-12",
+        "2020-06-15",
+        "2020-06-16",
+        "2020-06-22",
+        "2020-06-24",
+        "2020-06-25"
+      ],
+      "net_value_usd": -140000.0
+    },
+    {
+      "policy": "naive_fixed_16_19",
+      "year": 2020,
+      "month": 7,
+      "official_4cp_ct": "2020-07-13 16:45",
+      "official_mw": 74028.0,
+      "hit": false,
+      "curtailed_hours": 18,
+      "triggered_days": [
+        "2020-07-08",
+        "2020-07-09",
+        "2020-07-10",
+        "2020-07-11",
+        "2020-07-15",
+        "2020-07-16",
+        "2020-07-17",
+        "2020-07-18",
+        "2020-07-19"
+      ],
+      "net_value_usd": -180000.0
+    },
+    {
+      "policy": "naive_fixed_16_19",
+      "year": 2020,
+      "month": 8,
+      "official_4cp_ct": "2020-08-13 16:45",
+      "official_mw": 74235.0,
+      "hit": true,
+      "curtailed_hours": 18,
+      "triggered_days": [
+        "2020-08-06",
+        "2020-08-10",
+        "2020-08-11",
+        "2020-08-13",
+        "2020-08-14",
+        "2020-08-15",
+        "2020-08-16",
+        "2020-08-17",
+        "2020-08-18"
+      ],
+      "net_value_usd": 520000.0
+    },
+    {
+      "policy": "naive_fixed_16_19",
+      "year": 2020,
+      "month": 9,
+      "official_4cp_ct": "2020-09-01 14:30",
+      "official_mw": 64829.0,
+      "hit": false,
+      "curtailed_hours": 18,
+      "triggered_days": [
+        "2020-09-01",
+        "2020-09-02",
+        "2020-09-03",
+        "2020-09-04",
+        "2020-09-05",
+        "2020-09-06",
+        "2020-09-07",
+        "2020-09-08",
+        "2020-09-14"
+      ],
+      "net_value_usd": -180000.0
+    },
+    {
+      "policy": "seasonal_j7",
+      "year": 2018,
+      "month": 6,
+      "official_4cp_ct": "2018-06-27 17:00",
+      "official_mw": 69255.0,
+      "hit": false,
+      "curtailed_hours": 0,
+      "triggered_days": [],
+      "net_value_usd": 0.0
+    },
+    {
+      "policy": "seasonal_j7",
+      "year": 2018,
+      "month": 7,
+      "official_4cp_ct": "2018-07-19 17:00",
+      "official_mw": 73539.0,
+      "hit": false,
+      "curtailed_hours": 0,
+      "triggered_days": [],
+      "net_value_usd": 0.0
+    },
+    {
+      "policy": "seasonal_j7",
+      "year": 2018,
+      "month": 8,
+      "official_4cp_ct": "2018-08-23 16:45",
+      "official_mw": 69990.0,
+      "hit": false,
+      "curtailed_hours": 6,
+      "triggered_days": [
+        "2018-08-01",
+        "2018-08-02",
+        "2018-08-05"
+      ],
+      "net_value_usd": -60000.0
+    },
+    {
+      "policy": "seasonal_j7",
+      "year": 2018,
+      "month": 9,
+      "official_4cp_ct": "2018-09-19 16:30",
+      "official_mw": 64693.0,
+      "hit": false,
+      "curtailed_hours": 14,
+      "triggered_days": [
+        "2018-09-01",
+        "2018-09-02",
+        "2018-09-03",
+        "2018-09-04",
+        "2018-09-05",
+        "2018-09-06",
+        "2018-09-07"
+      ],
+      "net_value_usd": -140000.0
+    },
+    {
+      "policy": "seasonal_j7",
+      "year": 2019,
+      "month": 6,
+      "official_4cp_ct": "2019-06-19 17:00",
+      "official_mw": 68155.0,
+      "hit": false,
+      "curtailed_hours": 0,
+      "triggered_days": [],
+      "net_value_usd": 0.0
+    },
+    {
+      "policy": "seasonal_j7",
+      "year": 2019,
+      "month": 7,
+      "official_4cp_ct": "2019-07-30 16:00",
+      "official_mw": 70899.0,
+      "hit": false,
+      "curtailed_hours": 0,
+      "triggered_days": [],
+      "net_value_usd": 0.0
+    },
+    {
+      "policy": "seasonal_j7",
+      "year": 2019,
+      "month": 8,
+      "official_4cp_ct": "2019-08-12 17:00",
+      "official_mw": 74616.0,
+      "hit": false,
+      "curtailed_hours": 2,
+      "triggered_days": [
+        "2019-08-06"
+      ],
+      "net_value_usd": -20000.0
+    },
+    {
+      "policy": "seasonal_j7",
+      "year": 2019,
+      "month": 9,
+      "official_4cp_ct": "2019-09-06 17:00",
+      "official_mw": 68886.0,
+      "hit": false,
+      "curtailed_hours": 6,
+      "triggered_days": [
+        "2019-09-01",
+        "2019-09-02",
+        "2019-09-05"
+      ],
+      "net_value_usd": -60000.0
+    },
+    {
+      "policy": "seasonal_j7",
+      "year": 2020,
+      "month": 6,
+      "official_4cp_ct": "2020-06-08 18:00",
+      "official_mw": 67839.0,
+      "hit": false,
+      "curtailed_hours": 0,
+      "triggered_days": [],
+      "net_value_usd": 0.0
+    },
+    {
+      "policy": "seasonal_j7",
+      "year": 2020,
+      "month": 7,
+      "official_4cp_ct": "2020-07-13 16:45",
+      "official_mw": 74028.0,
+      "hit": false,
+      "curtailed_hours": 0,
+      "triggered_days": [],
+      "net_value_usd": 0.0
+    },
+    {
+      "policy": "seasonal_j7",
+      "year": 2020,
+      "month": 8,
+      "official_4cp_ct": "2020-08-13 16:45",
+      "official_mw": 74235.0,
+      "hit": false,
+      "curtailed_hours": 0,
+      "triggered_days": [],
+      "net_value_usd": 0.0
+    },
+    {
+      "policy": "seasonal_j7",
+      "year": 2020,
+      "month": 9,
+      "official_4cp_ct": "2020-09-01 14:30",
+      "official_mw": 64829.0,
+      "hit": false,
+      "curtailed_hours": 14,
+      "triggered_days": [
+        "2020-09-01",
+        "2020-09-02",
+        "2020-09-03",
+        "2020-09-04",
+        "2020-09-05",
+        "2020-09-06",
+        "2020-09-07"
+      ],
+      "net_value_usd": -140000.0
+    },
+    {
+      "policy": "timestral_q50",
+      "year": 2018,
+      "month": 6,
+      "official_4cp_ct": "2018-06-27 17:00",
+      "official_mw": 69255.0,
+      "hit": false,
+      "curtailed_hours": 4,
+      "triggered_days": [
+        "2018-06-01",
+        "2018-06-06"
+      ],
+      "net_value_usd": -40000.0
+    },
+    {
+      "policy": "timestral_q50",
+      "year": 2018,
+      "month": 7,
+      "official_4cp_ct": "2018-07-19 17:00",
+      "official_mw": 73539.0,
+      "hit": true,
+      "curtailed_hours": 6,
+      "triggered_days": [
+        "2018-07-18",
+        "2018-07-19",
+        "2018-07-23"
+      ],
+      "net_value_usd": 640000.0
+    },
+    {
+      "policy": "timestral_q50",
+      "year": 2018,
+      "month": 8,
+      "official_4cp_ct": "2018-08-23 16:45",
+      "official_mw": 69990.0,
+      "hit": true,
+      "curtailed_hours": 8,
+      "triggered_days": [
+        "2018-08-08",
+        "2018-08-16",
+        "2018-08-23",
+        "2018-08-24"
+      ],
+      "net_value_usd": 620000.0
+    },
+    {
+      "policy": "timestral_q50",
+      "year": 2018,
+      "month": 9,
+      "official_4cp_ct": "2018-09-19 16:30",
+      "official_mw": 64693.0,
+      "hit": false,
+      "curtailed_hours": 4,
+      "triggered_days": [
+        "2018-09-01",
+        "2018-09-20"
+      ],
+      "net_value_usd": -40000.0
+    },
+    {
+      "policy": "timestral_q50",
+      "year": 2019,
+      "month": 6,
+      "official_4cp_ct": "2019-06-19 17:00",
+      "official_mw": 68155.0,
+      "hit": false,
+      "curtailed_hours": 2,
+      "triggered_days": [
+        "2019-06-21"
+      ],
+      "net_value_usd": -20000.0
+    },
+    {
+      "policy": "timestral_q50",
+      "year": 2019,
+      "month": 7,
+      "official_4cp_ct": "2019-07-30 16:00",
+      "official_mw": 70899.0,
+      "hit": false,
+      "curtailed_hours": 0,
+      "triggered_days": [],
+      "net_value_usd": 0.0
+    },
+    {
+      "policy": "timestral_q50",
+      "year": 2019,
+      "month": 8,
+      "official_4cp_ct": "2019-08-12 17:00",
+      "official_mw": 74616.0,
+      "hit": true,
+      "curtailed_hours": 8,
+      "triggered_days": [
+        "2019-08-01",
+        "2019-08-06",
+        "2019-08-07",
+        "2019-08-12"
+      ],
+      "net_value_usd": 620000.0
+    },
+    {
+      "policy": "timestral_q50",
+      "year": 2019,
+      "month": 9,
+      "official_4cp_ct": "2019-09-06 17:00",
+      "official_mw": 68886.0,
+      "hit": false,
+      "curtailed_hours": 6,
+      "triggered_days": [
+        "2019-09-03",
+        "2019-09-04",
+        "2019-09-09"
+      ],
+      "net_value_usd": -60000.0
+    },
+    {
+      "policy": "timestral_q50",
+      "year": 2020,
+      "month": 6,
+      "official_4cp_ct": "2020-06-08 18:00",
+      "official_mw": 67839.0,
+      "hit": false,
+      "curtailed_hours": 2,
+      "triggered_days": [
+        "2020-06-09"
+      ],
+      "net_value_usd": -20000.0
+    },
+    {
+      "policy": "timestral_q50",
+      "year": 2020,
+      "month": 7,
+      "official_4cp_ct": "2020-07-13 16:45",
+      "official_mw": 74028.0,
+      "hit": true,
+      "curtailed_hours": 4,
+      "triggered_days": [
+        "2020-07-09",
+        "2020-07-13"
+      ],
+      "net_value_usd": 660000.0
+    },
+    {
+      "policy": "timestral_q50",
+      "year": 2020,
+      "month": 8,
+      "official_4cp_ct": "2020-08-13 16:45",
+      "official_mw": 74235.0,
+      "hit": true,
+      "curtailed_hours": 10,
+      "triggered_days": [
+        "2020-08-07",
+        "2020-08-10",
+        "2020-08-11",
+        "2020-08-13",
+        "2020-08-31"
+      ],
+      "net_value_usd": 600000.0
+    },
+    {
+      "policy": "timestral_q50",
+      "year": 2020,
+      "month": 9,
+      "official_4cp_ct": "2020-09-01 14:30",
+      "official_mw": 64829.0,
+      "hit": false,
+      "curtailed_hours": 6,
+      "triggered_days": [
+        "2020-09-01",
+        "2020-09-02",
+        "2020-09-08"
+      ],
+      "net_value_usd": -60000.0
+    },
+    {
+      "policy": "timestral_q90_raw_rm",
+      "year": 2018,
+      "month": 6,
+      "official_4cp_ct": "2018-06-27 17:00",
+      "official_mw": 69255.0,
+      "hit": false,
+      "curtailed_hours": 18,
+      "triggered_days": [
+        "2018-06-01",
+        "2018-06-02",
+        "2018-06-06",
+        "2018-06-07",
+        "2018-06-11",
+        "2018-06-12",
+        "2018-06-13",
+        "2018-06-14",
+        "2018-06-25"
+      ],
+      "net_value_usd": -180000.0
+    },
+    {
+      "policy": "timestral_q90_raw_rm",
+      "year": 2018,
+      "month": 7,
+      "official_4cp_ct": "2018-07-19 17:00",
+      "official_mw": 73539.0,
+      "hit": true,
+      "curtailed_hours": 18,
+      "triggered_days": [
+        "2018-07-01",
+        "2018-07-02",
+        "2018-07-03",
+        "2018-07-12",
+        "2018-07-16",
+        "2018-07-17",
+        "2018-07-18",
+        "2018-07-19",
+        "2018-07-20"
+      ],
+      "net_value_usd": 520000.0
+    },
+    {
+      "policy": "timestral_q90_raw_rm",
+      "year": 2018,
+      "month": 8,
+      "official_4cp_ct": "2018-08-23 16:45",
+      "official_mw": 69990.0,
+      "hit": false,
+      "curtailed_hours": 18,
+      "triggered_days": [
+        "2018-08-01",
+        "2018-08-02",
+        "2018-08-03",
+        "2018-08-04",
+        "2018-08-06",
+        "2018-08-07",
+        "2018-08-08",
+        "2018-08-09",
+        "2018-08-10"
+      ],
+      "net_value_usd": -180000.0
+    },
+    {
+      "policy": "timestral_q90_raw_rm",
+      "year": 2018,
+      "month": 9,
+      "official_4cp_ct": "2018-09-19 16:30",
+      "official_mw": 64693.0,
+      "hit": true,
+      "curtailed_hours": 18,
+      "triggered_days": [
+        "2018-09-01",
+        "2018-09-02",
+        "2018-09-04",
+        "2018-09-05",
+        "2018-09-06",
+        "2018-09-17",
+        "2018-09-18",
+        "2018-09-19",
+        "2018-09-20"
+      ],
+      "net_value_usd": 520000.0
+    },
+    {
+      "policy": "timestral_q90_raw_rm",
+      "year": 2019,
+      "month": 6,
+      "official_4cp_ct": "2019-06-19 17:00",
+      "official_mw": 68155.0,
+      "hit": true,
+      "curtailed_hours": 18,
+      "triggered_days": [
+        "2019-06-01",
+        "2019-06-02",
+        "2019-06-03",
+        "2019-06-04",
+        "2019-06-09",
+        "2019-06-10",
+        "2019-06-18",
+        "2019-06-19",
+        "2019-06-20"
+      ],
+      "net_value_usd": 520000.0
+    },
+    {
+      "policy": "timestral_q90_raw_rm",
+      "year": 2019,
+      "month": 7,
+      "official_4cp_ct": "2019-07-30 16:00",
+      "official_mw": 70899.0,
+      "hit": false,
+      "curtailed_hours": 18,
+      "triggered_days": [
+        "2019-07-01",
+        "2019-07-02",
+        "2019-07-03",
+        "2019-07-05",
+        "2019-07-08",
+        "2019-07-09",
+        "2019-07-10",
+        "2019-07-12",
+        "2019-07-16"
+      ],
+      "net_value_usd": -180000.0
+    },
+    {
+      "policy": "timestral_q90_raw_rm",
+      "year": 2019,
+      "month": 8,
+      "official_4cp_ct": "2019-08-12 17:00",
+      "official_mw": 74616.0,
+      "hit": true,
+      "curtailed_hours": 18,
+      "triggered_days": [
+        "2019-08-01",
+        "2019-08-02",
+        "2019-08-06",
+        "2019-08-07",
+        "2019-08-08",
+        "2019-08-09",
+        "2019-08-12",
+        "2019-08-13",
+        "2019-08-14"
+      ],
+      "net_value_usd": 520000.0
+    },
+    {
+      "policy": "timestral_q90_raw_rm",
+      "year": 2019,
+      "month": 9,
+      "official_4cp_ct": "2019-09-06 17:00",
+      "official_mw": 68886.0,
+      "hit": true,
+      "curtailed_hours": 18,
+      "triggered_days": [
+        "2019-09-01",
+        "2019-09-02",
+        "2019-09-03",
+        "2019-09-04",
+        "2019-09-05",
+        "2019-09-06",
+        "2019-09-08",
+        "2019-09-09",
+        "2019-09-10"
+      ],
+      "net_value_usd": 520000.0
+    },
+    {
+      "policy": "timestral_q90_raw_rm",
+      "year": 2020,
+      "month": 6,
+      "official_4cp_ct": "2020-06-08 18:00",
+      "official_mw": 67839.0,
+      "hit": false,
+      "curtailed_hours": 18,
+      "triggered_days": [
+        "2020-06-01",
+        "2020-06-02",
+        "2020-06-03",
+        "2020-06-04",
+        "2020-06-05",
+        "2020-06-08",
+        "2020-06-09",
+        "2020-06-15",
+        "2020-06-18"
+      ],
+      "net_value_usd": -180000.0
+    },
+    {
+      "policy": "timestral_q90_raw_rm",
+      "year": 2020,
+      "month": 7,
+      "official_4cp_ct": "2020-07-13 16:45",
+      "official_mw": 74028.0,
+      "hit": true,
+      "curtailed_hours": 18,
+      "triggered_days": [
+        "2020-07-01",
+        "2020-07-02",
+        "2020-07-05",
+        "2020-07-06",
+        "2020-07-09",
+        "2020-07-10",
+        "2020-07-11",
+        "2020-07-13",
+        "2020-07-14"
+      ],
+      "net_value_usd": 520000.0
+    },
+    {
+      "policy": "timestral_q90_raw_rm",
+      "year": 2020,
+      "month": 8,
+      "official_4cp_ct": "2020-08-13 16:45",
+      "official_mw": 74235.0,
+      "hit": false,
+      "curtailed_hours": 18,
+      "triggered_days": [
+        "2020-08-01",
+        "2020-08-02",
+        "2020-08-03",
+        "2020-08-04",
+        "2020-08-05",
+        "2020-08-06",
+        "2020-08-07",
+        "2020-08-09",
+        "2020-08-10"
+      ],
+      "net_value_usd": -180000.0
+    },
+    {
+      "policy": "timestral_q90_raw_rm",
+      "year": 2020,
+      "month": 9,
+      "official_4cp_ct": "2020-09-01 14:30",
+      "official_mw": 64829.0,
+      "hit": false,
+      "curtailed_hours": 16,
+      "triggered_days": [
+        "2020-09-01",
+        "2020-09-02",
+        "2020-09-03",
+        "2020-09-04",
+        "2020-09-07",
+        "2020-09-08",
+        "2020-09-09",
+        "2020-09-14"
+      ],
+      "net_value_usd": -160000.0
+    },
+    {
+      "policy": "timestral_c_star_causal",
+      "year": 2018,
+      "month": 6,
+      "official_4cp_ct": "2018-06-27 17:00",
+      "official_mw": 69255.0,
+      "hit": true,
+      "curtailed_hours": 16,
+      "triggered_days": [
+        "2018-06-01",
+        "2018-06-06",
+        "2018-06-07",
+        "2018-06-11",
+        "2018-06-12",
+        "2018-06-27",
+        "2018-06-28",
+        "2018-06-29"
+      ],
+      "net_value_usd": 540000.0
+    },
+    {
+      "policy": "timestral_c_star_causal",
+      "year": 2018,
+      "month": 7,
+      "official_4cp_ct": "2018-07-19 17:00",
+      "official_mw": 73539.0,
+      "hit": true,
+      "curtailed_hours": 14,
+      "triggered_days": [
+        "2018-07-03",
+        "2018-07-17",
+        "2018-07-18",
+        "2018-07-19",
+        "2018-07-23",
+        "2018-07-24",
+        "2018-07-30"
+      ],
+      "net_value_usd": 560000.0
+    },
+    {
+      "policy": "timestral_c_star_causal",
+      "year": 2018,
+      "month": 8,
+      "official_4cp_ct": "2018-08-23 16:45",
+      "official_mw": 69990.0,
+      "hit": true,
+      "curtailed_hours": 16,
+      "triggered_days": [
+        "2018-08-07",
+        "2018-08-08",
+        "2018-08-16",
+        "2018-08-20",
+        "2018-08-22",
+        "2018-08-23",
+        "2018-08-24",
+        "2018-08-28"
+      ],
+      "net_value_usd": 540000.0
+    },
+    {
+      "policy": "timestral_c_star_causal",
+      "year": 2018,
+      "month": 9,
+      "official_4cp_ct": "2018-09-19 16:30",
+      "official_mw": 64693.0,
+      "hit": true,
+      "curtailed_hours": 10,
+      "triggered_days": [
+        "2018-09-01",
+        "2018-09-05",
+        "2018-09-18",
+        "2018-09-19",
+        "2018-09-20"
+      ],
+      "net_value_usd": 600000.0
+    },
+    {
+      "policy": "timestral_c_star_causal",
+      "year": 2019,
+      "month": 6,
+      "official_4cp_ct": "2019-06-19 17:00",
+      "official_mw": 68155.0,
+      "hit": true,
+      "curtailed_hours": 6,
+      "triggered_days": [
+        "2019-06-19",
+        "2019-06-20",
+        "2019-06-21"
+      ],
+      "net_value_usd": 640000.0
+    },
+    {
+      "policy": "timestral_c_star_causal",
+      "year": 2019,
+      "month": 7,
+      "official_4cp_ct": "2019-07-30 16:00",
+      "official_mw": 70899.0,
+      "hit": false,
+      "curtailed_hours": 10,
+      "triggered_days": [
+        "2019-07-08",
+        "2019-07-10",
+        "2019-07-16",
+        "2019-07-17",
+        "2019-07-18"
+      ],
+      "net_value_usd": -100000.0
+    },
+    {
+      "policy": "timestral_c_star_causal",
+      "year": 2019,
+      "month": 8,
+      "official_4cp_ct": "2019-08-12 17:00",
+      "official_mw": 74616.0,
+      "hit": true,
+      "curtailed_hours": 18,
+      "triggered_days": [
+        "2019-08-01",
+        "2019-08-02",
+        "2019-08-06",
+        "2019-08-07",
+        "2019-08-08",
+        "2019-08-09",
+        "2019-08-12",
+        "2019-08-13",
+        "2019-08-14"
+      ],
+      "net_value_usd": 520000.0
+    },
+    {
+      "policy": "timestral_c_star_causal",
+      "year": 2019,
+      "month": 9,
+      "official_4cp_ct": "2019-09-06 17:00",
+      "official_mw": 68886.0,
+      "hit": false,
+      "curtailed_hours": 14,
+      "triggered_days": [
+        "2019-09-02",
+        "2019-09-03",
+        "2019-09-04",
+        "2019-09-05",
+        "2019-09-09",
+        "2019-09-10",
+        "2019-09-16"
+      ],
+      "net_value_usd": -140000.0
+    },
+    {
+      "policy": "timestral_c_star_causal",
+      "year": 2020,
+      "month": 6,
+      "official_4cp_ct": "2020-06-08 18:00",
+      "official_mw": 67839.0,
+      "hit": false,
+      "curtailed_hours": 4,
+      "triggered_days": [
+        "2020-06-08",
+        "2020-06-09"
+      ],
+      "net_value_usd": -40000.0
+    },
+    {
+      "policy": "timestral_c_star_causal",
+      "year": 2020,
+      "month": 7,
+      "official_4cp_ct": "2020-07-13 16:45",
+      "official_mw": 74028.0,
+      "hit": true,
+      "curtailed_hours": 12,
+      "triggered_days": [
+        "2020-07-06",
+        "2020-07-09",
+        "2020-07-10",
+        "2020-07-13",
+        "2020-07-14",
+        "2020-07-15"
+      ],
+      "net_value_usd": 580000.0
+    },
+    {
+      "policy": "timestral_c_star_causal",
+      "year": 2020,
+      "month": 8,
+      "official_4cp_ct": "2020-08-13 16:45",
+      "official_mw": 74235.0,
+      "hit": true,
+      "curtailed_hours": 16,
+      "triggered_days": [
+        "2020-08-05",
+        "2020-08-06",
+        "2020-08-07",
+        "2020-08-10",
+        "2020-08-11",
+        "2020-08-12",
+        "2020-08-13",
+        "2020-08-31"
+      ],
+      "net_value_usd": 540000.0
+    },
+    {
+      "policy": "timestral_c_star_causal",
+      "year": 2020,
+      "month": 9,
+      "official_4cp_ct": "2020-09-01 14:30",
+      "official_mw": 64829.0,
+      "hit": false,
+      "curtailed_hours": 10,
+      "triggered_days": [
+        "2020-09-01",
+        "2020-09-02",
+        "2020-09-03",
+        "2020-09-07",
+        "2020-09-08"
+      ],
+      "net_value_usd": -100000.0
+    }
+  ],
+  "total_runtime_s": 23.04
+}

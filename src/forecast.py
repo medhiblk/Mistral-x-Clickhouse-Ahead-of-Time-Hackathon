@@ -144,6 +144,60 @@ def forecast_via_clickhouse_sql(
     return _finalize_bundle(points, snapshot, sql_forecast, backend=f"clickhouse_sql:{fn}")
 
 
+def forecast_via_local_timestral(
+    snapshot: ErcotStateSnapshot,
+    run_id: str,
+    langfuse_trace_id: str,
+    horizon: int = 48,
+    local_files_only: bool = True,
+) -> ForecastBundle:
+    """Run REAL local `mistralai/Timestral-209M` (21 quantiles, ~55 ms CPU) on ClickHouse history.
+
+    Used when ClickHouse Cloud does not expose the executable SQL UDF directly; every forecast
+    row is immediately persisted into ClickHouse `forecasts` with model_size='209m'.
+    """
+    from src.timestral_engine import forecast_hourly_series
+
+    fc_res = forecast_hourly_series(
+        snapshot.history_values_mw,
+        forecast_origin=snapshot.as_of_timestamp,
+        horizon=horizon,
+        run_id=run_id,
+        langfuse_trace_id=langfuse_trace_id,
+        series_id=snapshot.series_id,
+        local_files_only=local_files_only,
+    )
+    # Attach Timestral-native quantile exceedance anomaly score to each point
+    enriched: list[ForecastPoint] = []
+    for pt in fc_res.points:
+        p_exc = exceedance_probability_from_quantiles(pt.quantiles_21, snapshot.monthly_running_max_mw)
+        enriched.append(
+            ForecastPoint(
+                run_id=pt.run_id,
+                langfuse_trace_id=pt.langfuse_trace_id,
+                forecast_origin=pt.forecast_origin,
+                target_timestamp=pt.target_timestamp,
+                horizon_step=pt.horizon_step,
+                series_id=pt.series_id,
+                quantiles_21=pt.quantiles_21,
+                model_name="timestral",
+                model_size="209m",
+                anomaly_score=round(p_exc, 4),
+            )
+        )
+    sql_note = (
+        f"-- ClickHouse SQL extracted {len(snapshot.history_values_mw)}h ERCOT_SYSTEM aggregate -> "
+        f"Timestral-209M ({fc_res.device}, {fc_res.latency_ms:.0f} ms) -> INSERT INTO forecasts\n"
+        f"{snapshot.sql_query}"
+    )
+    return _finalize_bundle(
+        enriched,
+        snapshot,
+        sql_note,
+        backend=f"local_timestral_209m:{fc_res.device} ({fc_res.latency_ms:.0f}ms)",
+    )
+
+
 def forecast_dry_run_fixture(
     snapshot: ErcotStateSnapshot,
     run_id: str,
@@ -206,14 +260,17 @@ def _finalize_bundle(
     sql_query: str,
     backend: str,
 ) -> ForecastBundle:
-    peak_step = max(points, key=lambda p: p.q90)
+    # Select operational peak over the actionable day-ahead 24h window (while persisting all 48h)
+    day_window = points[:24] if len(points) >= 24 else points
+    peak_step = max(day_window, key=lambda p: p.q90)
     peak_prob = exceedance_probability_from_quantiles(
         peak_step.quantiles_21,
         snapshot.monthly_running_max_mw,
     )
-    # Timestral-native regime anomaly: extreme spread (> 25% of median) or inverted/broken tail
+    # Timestral-native regime anomaly: flag extreme tail blowup (>50% relative spread on 24h peak)
+    # or physically impossible negative lower bound (e.g., censored grid emergency like Uri).
     rel_spread = (peak_step.q99 - peak_step.q01) / max(1.0, peak_step.q50)
-    anomaly_flag = rel_spread > 0.35
+    anomaly_flag = (rel_spread > 0.50) or (peak_step.q01 <= 0.0)
 
     j7_preds = compute_seasonal_j7_baseline(snapshot.history_values_mw, horizon=len(points))
     return ForecastBundle(
@@ -223,5 +280,5 @@ def _finalize_bundle(
         peak_step=peak_step,
         peak_exceedance_prob=round(peak_prob, 4),
         timestral_anomaly_flag=anomaly_flag,
-        seasonal_j7_peak_mw=max(j7_preds),
+        seasonal_j7_peak_mw=max(j7_preds[:24]) if len(j7_preds) >= 24 else max(j7_preds),
     )

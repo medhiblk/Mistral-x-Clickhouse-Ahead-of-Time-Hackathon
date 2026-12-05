@@ -23,9 +23,9 @@ class TestContractsAndMath(unittest.TestCase):
         cfg = EconomicConfig()
         # 40 MW * ($70k / 4 peaks) = $700,000 per single summer peak
         self.assertAlmostEqual(cfg.exposure_per_peak_usd, 700_000.0)
-        # 3h * $1,500/MWh = $4,500/MW vs $17,500/MW per peak => c* ~= 25.71%
+        # 3h * $250/MWh = $750/MW vs $17,500/MW per peak => c* ~= 4.29%
         c_star = cfg.critical_probability_threshold(window_hours=3.0)
-        self.assertAlmostEqual(c_star, 4_500.0 / 17_500.0, places=5)
+        self.assertAlmostEqual(c_star, 750.0 / 17_500.0, places=5)
 
     def test_exceedance_probability_interpolates_21_quantiles(self) -> None:
         # Linear quantiles from 60,000 MW (q01) to 80,000 MW (q99)
@@ -109,7 +109,7 @@ class TestDeterministicCriticVeto(unittest.TestCase):
         self.assertFalse(verdict_inc.constraints_pass)
 
     def test_vetoes_when_monthly_budget_exceeded(self) -> None:
-        plan = self._base_plan(("train-llm-v4-batch",), monthly_hours_already_used=11.0)
+        plan = self._base_plan(("train-llm-v4-batch",), monthly_hours_already_used=17.0)
         verdict = evaluate_plan(plan)
         self.assertEqual(verdict.verdict, "VETO")
         self.assertFalse(verdict.constraints_pass)

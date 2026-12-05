@@ -42,7 +42,7 @@ def main(argv: list[str] | None = None) -> int:
     try:
         from dotenv import load_dotenv  # type: ignore[import-not-found]
 
-        load_dotenv()
+        load_dotenv(override=True)
     except ImportError:
         pass
 

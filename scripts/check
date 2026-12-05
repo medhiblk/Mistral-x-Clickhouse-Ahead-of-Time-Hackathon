@@ -19,20 +19,29 @@ if git ls-files -z | xargs -0 grep -EIn '(sk-lf-[A-Za-z0-9_-]{12,}|pk-lf-[A-Za-z
 fi
 echo "    OK: no real secrets detected"
 
+PYTHON_BIN="${ROOT_DIR}/.venv/bin/python"
+if [ ! -x "$PYTHON_BIN" ]; then
+  PYTHON_BIN="python3"
+fi
+RUFF_BIN="${ROOT_DIR}/.venv/bin/ruff"
+if [ ! -x "$RUFF_BIN" ]; then
+  RUFF_BIN="$(command -v ruff || true)"
+fi
+
 echo "==> 3. Python syntax check (src/ & tests/)"
-python3 -m compileall -q src tests
+"$PYTHON_BIN" -m compileall -q src tests
 echo "    OK: syntax valid"
 
 echo "==> 4. Unit tests (pytest if installed, else stdlib unittest)"
-if python3 -c "import pytest" 2>/dev/null; then
-  python3 -m pytest -q -x
+if "$PYTHON_BIN" -c "import pytest" 2>/dev/null; then
+  "$PYTHON_BIN" -m pytest -q -x
 else
-  python3 -m unittest discover -s tests -v
+  "$PYTHON_BIN" -m unittest discover -s tests -v
 fi
 
-if command -v ruff >/dev/null 2>&1; then
+if [ -n "$RUFF_BIN" ]; then
   echo "==> 5. Ruff lint"
-  ruff check src tests
+  "$RUFF_BIN" check src tests
 fi
 
 echo "ALL CHECKS PASSED"

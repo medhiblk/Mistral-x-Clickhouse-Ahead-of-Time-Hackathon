@@ -4,6 +4,7 @@ version = "0.1.0"
 description = "ERCOT 4CP Predictive GPU Curtailment Multi-Agent System (Mistral x ClickHouse Ahead of Time Hackathon)"
 requires-python = ">=3.12"
 dependencies = [
+    "altair>=5.4.0",
     "clickhouse-connect>=0.8.0",
     "langfuse>=2.50.0",
     "mistralai>=1.2.0",

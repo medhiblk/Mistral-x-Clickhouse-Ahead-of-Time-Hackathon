@@ -14,7 +14,7 @@ import csv
 import json
 import os
 from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -180,7 +180,7 @@ class ClickHouseERCOTClient:
     def query_ercot_state(
         self,
         as_of_timestamp: datetime,
-        history_hours: int = 336,
+        history_hours: int = 720,
         series_id: str = "ERCOT_SYSTEM",
     ) -> ErcotStateSnapshot:
         """Query strictly causal ERCOT history and monthly running max up to `as_of_timestamp`."""
@@ -247,7 +247,31 @@ class ClickHouseERCOTClient:
         lag_hours = max(0.0, (as_of_timestamp - latest_ts).total_seconds() / 3600.0)
 
         rm_rows = client.query(sql_running_max).result_rows
-        running_max = float(rm_rows[0][0]) if rm_rows and rm_rows[0][0] is not None else max(values[-24:])
+        raw_running_max = float(rm_rows[0][0]) if rm_rows and rm_rows[0][0] is not None else max(values[-24:])
+        # Strictly causal prior-years monthly-peak floor (year < current_year, zero leakage)
+        prior_floor = 0.0
+        if series_id == "ERCOT_SYSTEM":
+            pf_rows = client.query(
+                f"""
+                SELECT quantileExact(0.50)(monthly_max_mw)
+                FROM (
+                    SELECT toYear({self.timestamp_col}) AS y, max(system_mw) AS monthly_max_mw
+                    FROM (
+                        SELECT {self.timestamp_col}, sum({self.value_col}) AS system_mw
+                        FROM {self.ercot_table}
+                        WHERE toMonth({self.timestamp_col}) = {int(as_of_timestamp.month)}
+                          AND toYear({self.timestamp_col}) >= {int(as_of_timestamp.year - 5)}
+                          AND toYear({self.timestamp_col}) < {int(as_of_timestamp.year)}
+                        GROUP BY {self.timestamp_col}
+                        HAVING count() = 8
+                    )
+                    GROUP BY y
+                )
+                """
+            ).result_rows
+            if pf_rows and pf_rows[0][0] is not None:
+                prior_floor = float(pf_rows[0][0])
+        running_max = max(raw_running_max, prior_floor)
 
         return ErcotStateSnapshot(
             as_of_timestamp=as_of_timestamp,
@@ -313,17 +337,20 @@ class ClickHouseERCOTClient:
             "latency_ms",
             "payload_json",
         ]
+        def _as_utc(dt: datetime) -> datetime:
+            return dt.replace(tzinfo=UTC) if dt.tzinfo is None else dt
+
         row = [
             record.run_id,
             record.langfuse_trace_id,
             record.agent_role,
             record.model_name,
-            record.as_of_timestamp,
+            _as_utc(record.as_of_timestamp),
             record.series_id,
             record.proposed_mw,
             record.safe_mw,
-            record.window_start,
-            record.window_end,
+            _as_utc(record.window_start),
+            _as_utc(record.window_end),
             record.p_exceed_max,
             record.cost_threshold,
             record.critic_verdict,
@@ -363,7 +390,7 @@ class InMemoryERCOTStore:
     def query_ercot_state(
         self,
         as_of_timestamp: datetime,
-        history_hours: int = 336,
+        history_hours: int = 720,
         series_id: str = "ERCOT_SYSTEM",
     ) -> ErcotStateSnapshot:
         month_start = as_of_timestamp.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
