@@ -30,6 +30,10 @@ Operator Trigger / Holdout Cutoff (AS_OF)
 
 ---
 
+## Dataset choisi et cas difficile
+
+Utiliser la table horaire `ercot` du hackathon pour la prévision, et les labels ERCOT/PUCT à 15 minutes pour évaluer la décision. Le **1er septembre 2020 à 14 h 30 CT** est le cas public à rejouer. La règle fixe 16 h–19 h le manque et l’API EIA-930 corrobore la fenêtre horaire. Le test doit comparer J−7, q50, q90 et la règle coût/probabilité sous un même plafond d’heures appliqué en ordre chronologique. [Comparatif des cinq sources, chiffres et limites du score](docs/ERCOT_DATASET_CHALLENGE.md)
+
 ## Quickstart
 
 ```bash
