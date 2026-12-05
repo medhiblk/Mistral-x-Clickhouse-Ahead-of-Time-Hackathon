@@ -818,3 +818,19 @@ button:disabled { cursor: not-allowed; opacity: 0.42; }
   .diff-summary, .kpis, .cards4, .figs, .ood-grid, .experiments, .drawer-grid, .wx-kpis { grid-template-columns: minmax(0, 1fr); }
   .wx-spot-head, .wx-spot-row { grid-template-columns: 100px minmax(40px, 1fr) 72px 96px; }
 }
+
+/* ==========================================================================
+   No side-stripe cards (operator request): drop every decorative left/right
+   accent band. Status is carried by tint + tag, never by a side bar.
+   ========================================================================== */
+.telemetry div, .telemetry .t-wide, .stat, .stat.is-cqr, .stat.is-flame,
+.node.s-veto .node-card, .node.s-go .node-card {
+  border-left: 1px solid var(--chrome);
+}
+.node.s-veto .node-card { border-left-color: #f5a3a3; background: #fff5f5; }
+.node.s-go .node-card { border-left-color: #9fd8bf; background: #f3fbf7; }
+.banner, .gate-lock, .receipt, .receipt.is-reject, .receipt.is-error, .policy.is-best, .honest { border-left: 0; }
+.hud { border-left: 1.5px solid var(--prime-night); }
+.math-guard { border-left: 0; border-right: 0; }
+.armor-in { padding-left: 24px; }
+.armor-in::before, .btn-approve::before, .draft::before, .rail-link::before { display: none; }

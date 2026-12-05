@@ -1,0 +1,1047 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>COUPE LES GPU · 3-minute demo cockpit</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 5 5'%3E%3Crect width='5' height='1' fill='%23ffd800'/%3E%3Crect y='1' width='5' height='1' fill='%23ffaf00'/%3E%3Crect y='2' width='5' height='1' fill='%23ff8205'/%3E%3Crect y='3' width='5' height='1' fill='%23fa500f'/%3E%3Crect y='4' width='5' height='1' fill='%23e10500'/%3E%3C/svg%3E" />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,100..900&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet" />
+<style>
+/* ==========================================================================
+   COUPE LES GPU · single-screen demo cockpit (frontend/demo.html)
+   Self-contained: same JSON API as the full cockpit (src/api.py), no scroll.
+   ========================================================================== */
+:root {
+  --paper: #fffaeb; --plate: #ffffff; --steel: #f8fafc; --rule: #e2e8f0; --rule-2: #cbd5e1;
+  --ink: #0b1220; --ink-2: #334155; --ink-3: #64748b;
+  --prime: #1d4ed8; --prime-deep: #0f2c8c; --prime-night: #0b1b4d; --prime-hi: #bfdbfe;
+  --energon: #38bdf8;
+  --crimson: #dc1414; --crimson-bg: #fde8e8; --crimson-line: #f5a3a3;
+  --go: #047857; --go-bg: #e3f5ec; --go-line: #9fd8bf;
+  --hold: #a35f00; --hold-bg: #fff3d6;
+  --f1: #ffd800; --f2: #ffaf00; --f3: #ff8205; --f4: #fa500f; --f5: #e10500;
+  --flame-h: linear-gradient(90deg, var(--f1) 0 20%, var(--f2) 20% 40%, var(--f3) 40% 60%, var(--f4) 60% 80%, var(--f5) 80% 100%);
+  --font: "Archivo", "Helvetica Neue", Arial, sans-serif;
+  --mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace;
+  --gap: clamp(8px, 0.8vw, 12px);
+}
+* { box-sizing: border-box; margin: 0; }
+html, body { height: 100%; }
+body {
+  font-family: var(--font); color: var(--ink); background: var(--paper); overflow: hidden;
+  background-image: linear-gradient(rgba(29, 78, 216, 0.035) 1px, transparent 1px), linear-gradient(90deg, rgba(29, 78, 216, 0.035) 1px, transparent 1px);
+  background-size: 28px 28px; -webkit-font-smoothing: antialiased;
+}
+button, input, select { font: inherit; color: inherit; }
+button { cursor: pointer; }
+button:disabled { cursor: not-allowed; }
+.num, .mono { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+code { font-family: var(--mono); font-size: 0.92em; }
+a { color: var(--prime); }
+
+.app { height: 100vh; width: 100vw; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: 5px auto auto minmax(0, 1fr) auto; overflow: hidden; }
+.app > * { min-width: 0; }
+.flame { background: var(--flame-h); }
+.flame.is-running { background-size: 200% 100%; animation: march 1.1s linear infinite; }
+@keyframes march { to { background-position: -200% 0; } }
+
+/* ---- top bar ------------------------------------------------------------ */
+.top { display: flex; align-items: center; gap: clamp(8px, 1.1vw, 18px); padding: 7px 16px; border-bottom: 1px solid var(--rule-2); background: rgba(255, 250, 235, 0.92); }
+.brand { display: flex; align-items: center; gap: 9px; flex: none; }
+.mark { display: grid; grid-template-columns: repeat(5, 5px); grid-auto-rows: 5px; gap: 0; }
+.mark i { display: block; }
+.brand b { font-weight: 900; font-stretch: 122%; font-size: clamp(15px, 1.35vw, 20px); letter-spacing: -0.01em; white-space: nowrap; }
+.brand small { display: block; font-size: 10.5px; color: var(--ink-3); font-weight: 650; white-space: nowrap; }
+.ctx { display: flex; flex-direction: column; min-width: 0; flex: none; }
+label.ctx { flex: 0 1 auto; }
+.ctx > span:first-child { font-size: 9.5px; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink-3); }
+.ctx select { border: 0; background: transparent; font-weight: 750; font-size: 13px; max-width: 21vw; width: 100%; padding: 0; outline: none; text-overflow: ellipsis; }
+.ctx .v { font-size: 13px; font-weight: 700; white-space: nowrap; }
+.seg { display: inline-flex; border: 1.5px solid var(--prime-night); }
+.seg button { white-space: nowrap; border: 0; background: var(--plate); padding: 2px 10px; font-size: 12px; font-weight: 750; color: var(--ink-3); }
+.seg button.on { background: var(--prime); color: #fff; }
+.stack { display: flex; gap: 6px; margin-left: auto; list-style: none; padding: 0; flex-wrap: nowrap; min-width: 0; overflow: hidden; }
+.stack li { flex: none; display: flex; align-items: center; gap: 5px; font-size: 10.5px; font-weight: 700; padding: 3px 6px; border: 1px solid var(--rule-2); background: var(--plate); white-space: nowrap; color: var(--ink-2); }
+.stack li i { width: 7px; height: 7px; border-radius: 50%; background: var(--rule-2); }
+.stack li[data-s="ok"] i { background: var(--go); box-shadow: 0 0 0 3px rgba(4, 120, 87, 0.15); }
+.stack li[data-s="warn"] i { background: transparent; border: 2px solid var(--f3); }
+.btn-run { flex: none; border: 0; background: var(--prime-night); color: #fff; font-weight: 850; font-stretch: 112%; font-size: 13.5px; padding: 9px 16px; white-space: nowrap; position: relative; overflow: hidden; }
+.btn-run:hover { background: var(--prime-deep); }
+.btn-run.is-running::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: var(--flame-h); background-size: 200% 100%; animation: march 0.9s linear infinite; }
+.btn-red { flex: none; border: 1.5px solid var(--crimson); background: var(--plate); color: var(--crimson); font-weight: 850; font-size: 12.5px; padding: 8px 12px; white-space: nowrap; }
+.btn-red[aria-pressed="true"] { background: var(--crimson); color: #fff; }
+
+/* ---- beats bar ---------------------------------------------------------- */
+.beats { display: flex; align-items: center; gap: 10px; padding: 6px 16px; min-width: 0; }
+.beats ol { display: flex; gap: 4px; list-style: none; padding: 0; flex: none; }
+.beat { display: flex; align-items: center; gap: 6px; border: 1px solid var(--rule-2); background: var(--plate); padding: 4px 10px 4px 5px; font-size: 12px; font-weight: 750; color: var(--ink-3); white-space: nowrap; transition: background 0.2s, color 0.2s, border-color 0.2s; }
+.beat b { display: grid; place-items: center; width: 19px; height: 19px; background: var(--rule); color: var(--ink-2); font-family: var(--mono); font-size: 11px; }
+.beat.done b { background: var(--prime-hi); color: var(--prime-night); }
+.beat.on { background: var(--prime-night); border-color: var(--prime-night); color: #fff; }
+.beat.on b { background: var(--f1); color: var(--ink); }
+.caption { flex: 1; min-width: 0; font-size: clamp(12px, 0.98vw, 14.5px); font-weight: 600; color: var(--ink-2); line-height: 1.3; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.caption b { color: var(--ink); font-weight: 850; }
+.caption.swap { animation: cap 0.35s ease both; }
+@keyframes cap { from { opacity: 0; transform: translateY(4px); } }
+.keys { flex: none; font-size: 10.5px; color: var(--ink-3); font-family: var(--mono); white-space: nowrap; }
+.keys kbd { border: 1px solid var(--rule-2); background: var(--plate); padding: 0 4px; font-family: inherit; }
+
+/* ---- main grid ---------------------------------------------------------- */
+.grid { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr) minmax(280px, 0.72fr); gap: var(--gap); padding: 2px 16px 8px; min-height: 0; }
+.col { display: flex; flex-direction: column; gap: var(--gap); min-height: 0; min-width: 0; }
+.card { background: var(--plate); border: 1px solid var(--rule-2); min-height: 0; min-width: 0; display: flex; flex-direction: column; transition: opacity 0.35s ease, box-shadow 0.35s ease, filter 0.35s ease; }
+.card-h { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; padding: 9px 12px 0; }
+.card-h h2 { font-size: 13px; font-weight: 850; font-stretch: 112%; color: var(--prime-night); white-space: nowrap; }
+.card-h .sub { font-size: 10.5px; color: var(--ink-3); font-family: var(--mono); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+body[data-beat]:not([data-beat="0"]) .card:not(.focus) { opacity: 0.38; filter: saturate(0.5); }
+.card.focus { box-shadow: 0 0 0 2px var(--prime), 0 10px 30px rgba(11, 27, 77, 0.16); }
+
+.tag { display: inline-flex; align-items: center; gap: 5px; font-size: 10.5px; font-weight: 800; padding: 2px 7px; border: 1px solid var(--rule-2); background: var(--steel); color: var(--ink-2); white-space: nowrap; }
+.tag.go { background: var(--go-bg); border-color: var(--go-line); color: var(--go); }
+.tag.veto { background: var(--crimson-bg); border-color: var(--crimson-line); color: var(--crimson); }
+.tag.hold { background: var(--hold-bg); border-color: #f0d28a; color: var(--hold); }
+.tag.dark { background: rgba(255, 255, 255, 0.12); border-color: rgba(255, 255, 255, 0.35); color: #fff; }
+
+/* ---- prescription ------------------------------------------------------- */
+.rx { color: #fff; border-color: var(--prime-night); padding: clamp(10px, 1vw, 14px) clamp(12px, 1.2vw, 18px); gap: clamp(7px, 0.7vw, 10px);
+  background: radial-gradient(520px 200px at 94% 0%, rgba(56, 189, 248, 0.22), transparent 70%), linear-gradient(160deg, #2457e6 0%, var(--prime) 36%, var(--prime-deep) 78%, var(--prime-night) 100%); }
+.rx-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.eyebrow { font-size: 10.5px; font-weight: 800; letter-spacing: 0.1em; text-transform: uppercase; color: var(--f1); white-space: nowrap; }
+.rx-tags { display: flex; gap: 5px; flex-wrap: wrap; justify-content: flex-end; }
+.rx h1 { font-size: clamp(19px, 2.05vw, 32px); line-height: 1.06; font-weight: 900; font-stretch: 120%; letter-spacing: -0.02em; text-wrap: balance; }
+.rx-why { font-size: clamp(11.5px, 0.92vw, 13.5px); color: #dbe7ff; line-height: 1.35; }
+.rx-why b { color: #fff; }
+.kpis { display: grid; grid-template-columns: 1.5fr 1fr 1fr 1fr; gap: 8px; }
+.kpi { background: rgba(255, 255, 255, 0.08); border: 1px solid rgba(226, 232, 240, 0.3); padding: 6px 10px; min-width: 0; }
+.kpi dt { font-size: 9.5px; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; color: #c7d7fe; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.kpi dd { font-family: var(--mono); font-size: clamp(15px, 1.4vw, 21px); font-weight: 700; line-height: 1.15; white-space: nowrap; }
+.kpi small { display: block; font-size: 9.5px; color: #9fb4ea; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.kpi .pos { color: #86efac; } .kpi .neg { color: #fca5a5; }
+.gauge { display: flex; align-items: center; gap: 10px; margin-top: 11px; }
+.gauge-track { position: relative; flex: 1; height: 10px; background: rgba(255, 255, 255, 0.14); border: 1px solid rgba(226, 232, 240, 0.5); }
+.gauge-fill { position: absolute; left: 0; top: 0; bottom: 0; width: 0; background: var(--flame-h); transition: width 0.9s cubic-bezier(0.2, 0.9, 0.2, 1); }
+.gauge-c { position: absolute; top: -5px; bottom: -5px; width: 3px; background: var(--energon); left: 25%; transition: left 0.5s; }
+.gauge-c span { position: absolute; bottom: 100%; left: 50%; transform: translateX(-50%); font-family: var(--mono); font-size: 9.5px; font-weight: 700; color: #bae6fd; white-space: nowrap; }
+
+/* ---- fan chart ---------------------------------------------------------- */
+.fan { flex: 1; }
+.fan-stage { position: relative; flex: 1; min-height: 0; margin: 2px 6px 4px; }
+.fan-stage svg { position: absolute; inset: 0; width: 100%; height: 100%; display: block; overflow: visible; }
+.fan-stage text { font-family: var(--mono); font-size: 10px; fill: var(--ink-3); }
+.fan-stage .t-strong { fill: var(--ink); font-weight: 700; }
+.fan-stage .t-thr { fill: var(--f4); font-weight: 700; }
+.fan-stage .t-prime { fill: var(--prime); font-weight: 700; }
+.legend { display: flex; gap: 12px; list-style: none; padding: 0 12px 8px; font-size: 10.5px; color: var(--ink-3); font-weight: 650; white-space: nowrap; overflow: hidden; }
+.legend i { display: inline-block; width: 16px; height: 8px; vertical-align: middle; margin-right: 4px; }
+.lg-b2 { background: rgba(29, 78, 216, 0.12); } .lg-b1 { background: rgba(29, 78, 216, 0.3); }
+.lg-q50 { height: 2.5px !important; background: var(--prime-night); } .lg-thr { height: 0 !important; border-top: 2px dashed var(--f4); }
+.lg-win { background: rgba(255, 175, 0, 0.28); } .lg-real { height: 0 !important; border-top: 2px dotted var(--ink); }
+.tip { position: absolute; pointer-events: none; background: var(--prime-night); color: #fff; font-family: var(--mono); font-size: 10.5px; padding: 6px 8px; line-height: 1.45; white-space: nowrap; z-index: 3; }
+.wipe { animation: wipe 1.2s cubic-bezier(0.3, 0.8, 0.2, 1) both; transform-box: fill-box; transform-origin: left center; }
+@keyframes wipe { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+.pop { animation: pop 0.4s cubic-bezier(0.2, 1.4, 0.4, 1) 1.1s both; transform-box: fill-box; transform-origin: center; }
+@keyframes pop { from { transform: scale(0); opacity: 0; } }
+.fade-late { animation: fade 0.5s ease 1.15s both; }
+@keyframes fade { from { opacity: 0; } }
+
+/* ---- agent exchange ----------------------------------------------------- */
+.chat-meta { display: flex; gap: 6px; padding: 6px 12px 8px; border-bottom: 1px solid var(--rule); flex-wrap: wrap; align-items: center; }
+.chat-meta .tag b { font-family: var(--mono); color: var(--ink); }
+.chat-meta a { margin-left: auto; font-size: 11px; font-weight: 800; text-decoration: none; white-space: nowrap; }
+.chat-body { position: relative; flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: none; padding: 10px 12px 10px; display: flex; flex-direction: column; gap: 7px; }
+.chat-body::-webkit-scrollbar { display: none; }
+.msg { position: relative; display: grid; grid-template-columns: 28px minmax(0, 1fr); gap: 8px; animation: rise 0.38s cubic-bezier(0.2, 0.9, 0.2, 1) both; }
+@keyframes rise { from { opacity: 0; transform: translateY(10px); } }
+.msg:not(:last-child)::after { content: ""; position: absolute; left: 13px; top: 30px; bottom: -7px; width: 2px; background: var(--rule-2); }
+.av { width: 28px; height: 28px; display: grid; place-items: center; font-family: var(--mono); font-weight: 700; font-size: 10.5px; color: #fff; background: var(--ink); z-index: 1; animation: snap 0.3s cubic-bezier(0.2, 1.5, 0.4, 1) both; }
+@keyframes snap { from { transform: scale(0.3) rotate(-20deg); opacity: 0; } }
+.r-orchestrator .av { background: linear-gradient(180deg, var(--f1), var(--f3) 55%, var(--f5)); color: var(--ink); }
+.r-data .av { background: var(--f1); color: var(--ink); }
+.r-forecast .av { background: var(--prime); }
+.r-critic .av { background: var(--prime-night); }
+.r-critic.veto .av { background: var(--crimson); }
+.r-critic.go .av { background: var(--go); }
+.r-drafter .av { background: var(--f3); color: var(--ink); }
+.r-human .av { background: var(--plate); color: var(--prime-night); box-shadow: inset 0 0 0 2px var(--prime-night); }
+.bub { background: var(--steel); border: 1px solid var(--rule); padding: 6px 9px 7px; min-width: 0; }
+.msg.veto .bub { background: var(--crimson-bg); border-color: var(--crimson-line); }
+.msg.go .bub { background: var(--go-bg); border-color: var(--go-line); }
+.msg.r-human .bub { background: #f0f9ff; border: 1px dashed var(--energon); }
+.msg.veto { animation: rise 0.38s cubic-bezier(0.2, 0.9, 0.2, 1) both, shake 0.4s ease 0.3s; }
+@keyframes shake { 20% { transform: translateX(-4px); } 40% { transform: translateX(4px); } 60% { transform: translateX(-3px); } 80% { transform: translateX(2px); } }
+.m-h { display: flex; align-items: baseline; gap: 6px; min-width: 0; }
+.m-who { font-size: 12px; font-weight: 850; white-space: nowrap; }
+.m-tool { font-family: var(--mono); font-size: 10px; font-weight: 600; color: var(--prime); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.m-model { margin-left: auto; font-family: var(--mono); font-size: 9.5px; color: var(--ink-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 46%; }
+.m-tx { font-size: 11.5px; color: var(--ink-2); line-height: 1.38; margin-top: 2px; overflow-wrap: anywhere; }
+.m-tx.clamp { display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; cursor: pointer; }
+.m-tx.clamp.open { -webkit-line-clamp: unset; }
+.m-list { list-style: none; padding: 0; margin-top: 3px; font-size: 11px; color: #8f0d0d; line-height: 1.35; }
+.m-list li::before { content: "✕ "; font-weight: 800; }
+.typing { display: flex; align-items: center; gap: 8px; font-size: 11.5px; color: var(--ink-3); font-weight: 650; padding-left: 36px; }
+.dots { display: inline-flex; gap: 3px; }
+.dots i { width: 5px; height: 5px; border-radius: 50%; background: var(--prime); animation: dot 0.9s ease-in-out infinite; }
+.dots i:nth-child(2) { animation-delay: 0.15s; } .dots i:nth-child(3) { animation-delay: 0.3s; }
+@keyframes dot { 0%, 100% { opacity: 0.25; transform: translateY(0); } 50% { opacity: 1; transform: translateY(-3px); } }
+.replay { border: 1px solid var(--rule-2); background: var(--plate); font-size: 10.5px; font-weight: 750; padding: 1px 7px; color: var(--ink-2); }
+
+/* ---- gate --------------------------------------------------------------- */
+.gate { padding-bottom: 10px; }
+.gate-in { padding: 4px 12px 0; display: flex; flex-direction: column; gap: 7px; }
+.status { font-weight: 900; font-stretch: 122%; font-size: clamp(24px, 2.5vw, 38px); line-height: 1; letter-spacing: -0.01em; padding: 8px 10px; text-align: center; border: 1.5px solid var(--rule-2); color: var(--ink-3); background: var(--steel); transition: background 0.3s, color 0.3s, border-color 0.3s; }
+.status[data-s="go"] { background: var(--go-bg); border-color: var(--go); color: var(--go); }
+.status[data-s="veto"] { background: var(--crimson-bg); border-color: var(--crimson); color: var(--crimson); }
+.status[data-s="abstain"] { background: var(--hold-bg); border-color: var(--hold); color: var(--hold); }
+.status[data-s="approved"] { background: var(--prime-night); border-color: var(--prime-night); color: #fff; }
+.status[data-s="held"] { background: var(--steel); border-color: var(--ink-2); color: var(--ink-2); }
+.status.bump { animation: bump 0.45s cubic-bezier(0.2, 1.5, 0.4, 1); }
+@keyframes bump { from { transform: scale(0.9); } }
+.g-mw { display: flex; align-items: baseline; gap: 6px; }
+.g-mw b { font-family: var(--mono); font-size: clamp(26px, 2.6vw, 40px); line-height: 1; color: var(--prime-night); }
+.g-mw span { font-weight: 850; font-size: 13px; color: var(--ink-2); }
+.g-mw em { margin-left: auto; font-style: normal; font-family: var(--mono); font-size: 11px; font-weight: 600; color: var(--ink-2); text-align: right; line-height: 1.3; }
+.g-why { font-size: 11px; color: var(--ink-2); line-height: 1.35; min-height: 2.7em; }
+.g-btns { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.g-btns button { border: 1.5px solid var(--prime-night); background: var(--plate); font-weight: 800; font-size: 12.5px; padding: 7px 6px; }
+.g-btns button:disabled { opacity: 0.4; }
+#b-approve { grid-column: span 2; background: var(--go); border-color: var(--go); color: #fff; font-size: 15px; font-stretch: 112%; padding: 10px; }
+#b-approve:not(:disabled) { animation: breathe 1.8s ease-in-out infinite; }
+@keyframes breathe { 0%, 100% { box-shadow: 0 0 0 0 rgba(4, 120, 87, 0.45); } 50% { box-shadow: 0 0 0 7px rgba(4, 120, 87, 0); } }
+.gate input { width: 100%; border: 1px solid var(--rule-2); background: var(--steel); padding: 5px 8px; font-size: 11.5px; outline: none; }
+.gate input:focus { border-color: var(--prime); }
+.receipt { font-size: 11px; line-height: 1.4; padding: 6px 8px; background: var(--go-bg); border: 1px solid var(--go-line); }
+.receipt.err { background: var(--crimson-bg); border-color: var(--crimson-line); color: #8f0d0d; }
+
+/* ---- jobs --------------------------------------------------------------- */
+.jobs { flex: 1; }
+.jobs-list { flex: 1; min-height: 0; overflow: hidden; padding: 6px 12px 10px; display: flex; flex-direction: column; gap: 5px; }
+.job { border: 1px solid var(--rule); background: var(--steel); padding: 5px 8px; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 1px 8px; transition: background 0.35s, border-color 0.35s; }
+.job .id { font-family: var(--mono); font-size: 11.5px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.job .meta { font-size: 10.5px; color: var(--ink-3); grid-column: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.job .st { grid-row: span 2; align-self: center; }
+.job .why { grid-column: span 2; font-size: 10.5px; color: #8f0d0d; line-height: 1.3; }
+.job.blocked { background: var(--crimson-bg); border-color: var(--crimson-line); }
+.job.safe { background: var(--go-bg); border-color: var(--go-line); }
+.flexp { font-family: var(--mono); font-weight: 700; font-size: 9.5px; padding: 0 4px; border: 1px solid var(--rule-2); background: var(--plate); margin-right: 4px; }
+
+/* ---- dock + sheet ------------------------------------------------------- */
+.dock { display: flex; align-items: center; gap: 6px; padding: 0 16px 8px; min-width: 0; }
+.dock > span { font-size: 10px; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink-3); white-space: nowrap; }
+.dock button { flex: none; border: 1px solid var(--rule-2); background: var(--plate); font-size: 11.5px; font-weight: 750; padding: 4px 10px; color: var(--ink-2); white-space: nowrap; }
+.dock button:hover, .dock button.on { background: var(--prime); border-color: var(--prime); color: #fff; }
+.dock .note { margin-left: auto; min-width: 0; white-space: nowrap; font-size: 10.5px; letter-spacing: 0; text-transform: none; font-weight: 600; overflow: hidden; text-overflow: ellipsis; }
+.sheet { position: fixed; inset: 0; z-index: 40; background: rgba(11, 27, 77, 0.45); display: grid; place-items: center; animation: fade 0.2s ease; }
+.sheet[hidden] { display: none; }
+.sheet-in { width: min(1240px, 94vw); height: min(820px, 88vh); background: var(--plate); border: 1.5px solid var(--prime-night); display: flex; flex-direction: column; animation: rise 0.3s cubic-bezier(0.2, 0.9, 0.2, 1); box-shadow: 0 30px 80px rgba(11, 27, 77, 0.4); }
+.sheet-h { display: flex; align-items: center; gap: 6px; padding: 10px 14px; border-bottom: 1px solid var(--rule-2); background: var(--steel); }
+.sheet-h button { border: 1px solid var(--rule-2); background: var(--plate); font-size: 12px; font-weight: 750; padding: 5px 11px; color: var(--ink-2); }
+.sheet-h button.on { background: var(--prime); border-color: var(--prime); color: #fff; }
+.sheet-h .x { margin-left: auto; font-weight: 900; }
+.sheet-b { flex: 1; min-height: 0; overflow-y: auto; padding: 16px 20px 22px; font-size: 13px; line-height: 1.45; color: var(--ink-2); }
+.sheet-b h3 { font-size: 12px; font-weight: 850; letter-spacing: 0.06em; text-transform: uppercase; color: var(--prime-night); margin: 16px 0 7px; }
+.sheet-b h3:first-child { margin-top: 0; }
+.sheet-b .lede { font-size: 14px; color: var(--ink); font-weight: 600; max-width: 110ch; }
+.sheet-b table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+.sheet-b th { text-align: left; font-size: 10.5px; letter-spacing: 0.05em; text-transform: uppercase; color: var(--ink-3); padding: 5px 8px; border-bottom: 1.5px solid var(--rule-2); white-space: nowrap; }
+.sheet-b td { padding: 6px 8px; border-bottom: 1px solid var(--rule); vertical-align: top; }
+.sheet-b td.r, .sheet-b th.r { text-align: right; font-family: var(--mono); font-variant-numeric: tabular-nums; }
+.sheet-b tr.best td { background: #edf2ff; font-weight: 700; color: var(--ink); }
+.hits { display: inline-flex; gap: 2px; vertical-align: middle; margin-right: 6px; }
+.hits i { width: 8px; height: 12px; background: var(--rule); } .hits i.h { background: var(--prime); }
+.stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 8px; }
+.stat { border: 1px solid var(--rule-2); background: var(--steel); padding: 8px 11px; }
+.stat b { display: block; font-family: var(--mono); font-size: 19px; color: var(--ink); }
+.stat span { font-size: 11px; color: var(--ink-3); font-weight: 650; }
+.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 8px; }
+.ex { border: 1px solid var(--rule-2); padding: 9px 11px; font-size: 12px; }
+.ex.win { background: var(--go-bg); border-color: var(--go-line); } .ex.miss { background: var(--hold-bg); border-color: #f0d28a; }
+.ex b { display: block; font-size: 13px; color: var(--ink); margin-bottom: 2px; }
+.honest { background: var(--hold-bg); border: 1px solid #f0d28a; padding: 9px 12px; color: #4a3200; font-size: 12.5px; margin-top: 10px; }
+.figs { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.figs img { width: 100%; border: 1px solid var(--rule-2); display: block; }
+pre.sql { background: var(--prime-night); color: #dbe7ff; font-family: var(--mono); font-size: 11.5px; line-height: 1.5; padding: 11px 13px; overflow-x: auto; white-space: pre-wrap; margin-bottom: 8px; }
+.src { display: grid; grid-template-columns: 1.5fr 1fr; gap: 22px; }
+.src ul { padding-left: 16px; display: flex; flex-direction: column; gap: 7px; font-size: 12.5px; }
+.src li b { color: var(--ink); }
+.hyp { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px; }
+.hyp label { display: flex; flex-direction: column; gap: 3px; font-size: 11.5px; font-weight: 750; color: var(--ink); }
+.hyp label em { font-style: normal; font-weight: 500; color: var(--ink-3); }
+.hyp input, .hyp select { border: 1.5px solid var(--rule-2); background: var(--steel); padding: 6px 8px; font-family: var(--mono); font-size: 13px; outline: none; }
+.btn-solid { border: 0; background: var(--prime); color: #fff; font-weight: 800; padding: 8px 14px; font-size: 13px; text-decoration: none; display: inline-block; }
+
+@media (max-height: 760px) {
+  .rx-why { display: none; }
+  .legend { display: none; }
+  .g-why { min-height: 0; }
+}
+@media (max-height: 800px) {
+  .chat-body { gap: 5px; padding-top: 7px; }
+  .bub { padding: 4px 8px 5px; }
+  .m-tx { font-size: 11px; line-height: 1.3; }
+  .m-tx.clamp { -webkit-line-clamp: 2; }
+  .av { width: 24px; height: 24px; }
+  .msg { grid-template-columns: 24px minmax(0, 1fr); }
+  .msg:not(:last-child)::after { left: 11px; top: 26px; }
+}
+@media (max-width: 1180px) { .keys, .brand small { display: none; } }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: 0.01ms !important; animation-delay: 0ms !important; transition-duration: 0.01ms !important; } }
+</style>
+</head>
+<body data-beat="0">
+<div class="app">
+  <div class="flame" id="flame"></div>
+
+  <header class="top">
+    <div class="brand">
+      <span class="mark" id="mark" aria-hidden="true"></span>
+      <span><b>COUPE LES GPU</b><small>ERCOT 4CP · GPU-flex prescriptive cockpit</small></span>
+    </div>
+    <label class="ctx"><span>Scenario</span><select id="scenario"><option>Loading…</option></select></label>
+    <div class="ctx" title="Strict causal cutoff: agents read nothing after this timestamp"><span>As of (CT)</span><span class="v num" id="asof">—</span></div>
+    <div class="ctx"><span>Mode</span><div class="seg"><button type="button" data-mode="live" class="on">Live</button><button type="button" data-mode="dry">Dry-run</button></div></div>
+    <ul class="stack">
+      <li id="c-ch"><i></i>ClickHouse</li><li id="c-ts"><i></i>Timestral</li><li id="c-llm"><i></i>Mistral</li><li id="c-lf"><i></i>Langfuse</li>
+    </ul>
+    <button type="button" class="btn-run" id="run">▶ Run 5 agents</button>
+    <button type="button" class="btn-red" id="red" aria-pressed="false" title="Red Button: lock every approval">■ Pause all</button>
+  </header>
+
+  <nav class="beats" aria-label="Demo beats">
+    <ol id="beats">
+      <li><button type="button" class="beat" data-beat="1"><b>1</b>Stakes</button></li>
+      <li><button type="button" class="beat" data-beat="2"><b>2</b>Forecast</button></li>
+      <li><button type="button" class="beat" data-beat="3"><b>3</b>VETO → GO</button></li>
+      <li><button type="button" class="beat" data-beat="4"><b>4</b>Sign-off</button></li>
+      <li><button type="button" class="beat" data-beat="5"><b>5</b>Evidence</button></li>
+    </ol>
+    <p class="caption" id="caption">Press <b>→</b> to start the 5-beat walkthrough, or explore freely.</p>
+    <span class="keys"><kbd>←</kbd> <kbd>→</kbd> beats · <kbd>R</kbd> run · <kbd>Esc</kbd> overview</span>
+  </nav>
+
+  <main class="grid">
+    <section class="col">
+      <article class="card rx" id="card-rx">
+        <div class="rx-top">
+          <span class="eyebrow">Operator prescription</span>
+          <span class="rx-tags" id="rx-tags"></span>
+        </div>
+        <h1 id="rx-h">Rolling out the agents…</h1>
+        <p class="rx-why" id="rx-why">Mistral Large 4 picks the series and horizon. Timestral forecasts 21 quantiles from ClickHouse.</p>
+        <div class="gauge" title="Act when P(new monthly peak) exceeds the cost threshold c*">
+          <div class="gauge-track"><div class="gauge-fill" id="g-fill"></div><div class="gauge-c" id="g-c"><span id="g-c-l">c*</span></div></div>
+        </div>
+        <dl class="kpis">
+          <div class="kpi"><dt>P(new peak) vs c*</dt><dd id="k-p">—</dd><small id="k-p-s">act when P &gt; c*</small></div>
+          <div class="kpi"><dt>Expected net</dt><dd id="k-net">—</dd><small>P × gross − cost</small></div>
+          <div class="kpi"><dt>Gross if hit</dt><dd id="k-gross">—</dd><small id="k-gross-s">MW × tariff ÷ peaks</small></div>
+          <div class="kpi"><dt>Curb cost</dt><dd id="k-cost">—</dd><small id="k-cost-s">MW × h × $/MWh</small></div>
+        </dl>
+      </article>
+
+      <article class="card fan" id="card-fan">
+        <div class="card-h"><h2>Timestral · 21-quantile forecast · ERCOT system load</h2><span class="sub" id="fan-sub">48 h ahead</span></div>
+        <div class="fan-stage" id="fan-stage"><svg id="fan-svg" role="img" aria-label="ERCOT system load quantile forecast"></svg><div class="tip" id="tip" hidden></div></div>
+        <ul class="legend" aria-hidden="true">
+          <li><i class="lg-b2"></i>q05–q95</li><li><i class="lg-b1"></i>q10–q90</li><li><i class="lg-q50"></i>q50 median</li>
+          <li><i class="lg-thr"></i>Running monthly max</li><li><i class="lg-win"></i>Curb window</li><li><i class="lg-real"></i>Realized</li>
+        </ul>
+      </article>
+    </section>
+
+    <section class="card chat" id="card-chat">
+      <div class="card-h"><h2>Agent exchange</h2><span class="sub" id="chat-run">—</span></div>
+      <div class="chat-meta">
+        <span class="tag">wall <b id="m-wall">—</b></span>
+        <span class="tag">LLM cost <b id="m-cost">—</b></span>
+        <button type="button" class="replay" id="replay" title="Replay the exchange">↻ replay</button>
+        <a id="m-trace" href="#" target="_blank" rel="noopener noreferrer">Langfuse trace ↗</a>
+      </div>
+      <div class="chat-body" id="chat" aria-live="polite"></div>
+    </section>
+
+    <section class="col">
+      <article class="card gate" id="card-gate">
+        <div class="card-h"><h2>Human sign-off</h2><span class="sub">sandbox only</span></div>
+        <div class="gate-in">
+          <div class="status" id="g-status" data-s="pending">—</div>
+          <div class="g-mw"><b id="g-mw">—</b><span>MW</span><em id="g-win">—</em></div>
+          <p class="g-why" id="g-why">Waiting for the agents.</p>
+          <div class="g-btns">
+            <button type="button" id="b-approve" disabled>Approve</button>
+            <button type="button" id="b-halve" disabled>Halve</button>
+            <button type="button" id="b-hold" disabled>Hold</button>
+          </div>
+          <input type="text" id="g-note" maxlength="280" placeholder="Operator note → saved with the Langfuse ANNOTATION" />
+          <div class="receipt" id="g-receipt" hidden></div>
+        </div>
+      </article>
+      <article class="card jobs" id="card-jobs">
+        <div class="card-h"><h2>GPU job registry</h2><span class="sub">synthetic · code Critic</span></div>
+        <div class="jobs-list" id="jobs"></div>
+      </article>
+    </section>
+  </main>
+
+  <footer class="dock">
+    <span>Optional</span>
+    <button type="button" data-sheet="backtest">Backtest &amp; honest misses</button>
+    <button type="button" data-sheet="ood">2024 out-of-sample</button>
+    <button type="button" data-sheet="weather">Weather ablation</button>
+    <button type="button" data-sheet="sql">ClickHouse SQL &amp; 8 zones</button>
+    <button type="button" data-sheet="langfuse">Langfuse evals</button>
+    <button type="button" data-sheet="hyp">Hypotheses</button>
+    <button type="button" data-sheet="sources">Sources</button>
+    <span class="note" id="notice"></span>
+  </footer>
+</div>
+
+<div class="sheet" id="sheet" hidden role="dialog" aria-modal="true">
+  <div class="sheet-in">
+    <div class="sheet-h" id="sheet-h"></div>
+    <div class="sheet-b" id="sheet-b"></div>
+  </div>
+</div>
+
+<script>
+(() => {
+  "use strict";
+  // ---------------------------------------------------------------- helpers
+  const $ = (id) => document.getElementById(id);
+  const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const isNum = (v) => v !== null && v !== "" && Number.isFinite(Number(v));
+  const fmtN = (v, d = 0) => (isNum(v) ? Number(v).toLocaleString("en-US", { minimumFractionDigits: d, maximumFractionDigits: d }) : "—");
+  const fmtGW = (v, d = 2) => (isNum(v) ? (Number(v) / 1000).toFixed(d) : "—");
+  const fmtPct = (v, d = 1) => (isNum(v) ? `${(Number(v) * 100).toFixed(d)}%` : "—");
+  const fmtUsd = (v, sign) => {
+    if (!isNum(v)) return "—";
+    const a = Math.abs(Number(v));
+    const s = a >= 1e6 ? `$${(a / 1e6).toFixed(2)}M` : `$${fmtN(a)}`;
+    return (Number(v) < 0 ? "−" : sign ? "+" : "") + s;
+  };
+  const TS = /^(\d{4})-(\d\d)-(\d\d)[T ](\d\d):(\d\d)/;
+  const parseTs = (s) => { const m = TS.exec(String(s || "")); return m ? Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4], +m[5]) : NaN; };
+  const fmtTs = (s) => { const m = TS.exec(String(s || "")); return m ? `${m[1]}-${m[2]}-${m[3]} ${m[4]}:${m[5]}` : "—"; };
+  const fmtHM = (s) => { const m = TS.exec(String(s || "")); return m ? `${m[4]}:${m[5]}` : "—"; };
+  const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  const fmtDay = (s) => { const m = TS.exec(String(s || "")); return m ? `${MON[+m[2] - 1]} ${+m[3]}, ${m[1]}` : "—"; };
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+  async function api(url, opts = {}, timeout = 60000) {
+    const ctl = new AbortController();
+    const t = setTimeout(() => ctl.abort(), timeout);
+    try {
+      const r = await fetch(url, { ...opts, headers: { "content-type": "application/json" }, signal: ctl.signal });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok || (j && j.error)) { const e = new Error((j && j.error) || `HTTP ${r.status}`); e.status = r.status; throw e; }
+      return j;
+    } catch (e) {
+      if (e.name === "AbortError") throw new Error("timeout");
+      throw e;
+    } finally { clearTimeout(t); }
+  }
+
+  // ------------------------------------------------------------------ state
+  const FIXTURE_AS_OF = "2020-08-12T06:00:00"; // dry-run in-memory fixture only covers Aug 2–16, 2020
+  const GPUS_PER_MW = 700;
+  const REFERENCE_TRACE_URL = "https://cloud.langfuse.com/project/cmxacpdoh00g0ad0eba49uq2s/traces/403b37de2487cfc0036ad0b0371980de";
+  const DEFAULT_H = { tariff: 70000, flex: 40, cost: 250, budget: 18, peaks: 4, window: 2, used: 4, cqr: true };
+  const S = { mode: "live", run: null, runDry: false, running: false, paused: false, hitl: null, hitlBusy: false,
+    stage: "idle", beat: 0, scenarios: [], backtest: null, ood: null, wx: null, h: { ...DEFAULT_H }, playId: 0, sheet: null, fallback: "" };
+
+  // ---------------------------------------------------------------- top bar
+  function renderMark() {
+    const rows = ["10001", "11011", "10101", "10001", "10001"];
+    const cols = ["var(--f1)", "var(--f2)", "var(--f3)", "var(--f4)", "var(--f5)"];
+    $("mark").innerHTML = rows.map((r, y) => [...r].map((c) => `<i style="background:${c === "1" ? cols[y] : "transparent"}"></i>`).join("")).join("");
+  }
+  function chip(id, ok, label) { const el = $(id); el.dataset.s = ok ? "ok" : "warn"; el.lastChild.textContent = label; }
+  function renderStack() {
+    const run = S.run; if (!run) return;
+    const live = !S.runDry;
+    const llm = /live/i.test(run.orchestrator_mode || "");
+    chip("c-ch", live, "ClickHouse"); $("c-ch").title = live ? "Live ClickHouse Cloud" : "Offline in-memory fixture";
+    chip("c-ts", live && /timestral/i.test(run.forecast_backend || ""), "Timestral"); $("c-ts").title = run.forecast_backend || "";
+    chip("c-llm", llm, "Mistral"); $("c-llm").title = run.orchestrator_mode || "";
+    chip("c-lf", live && Boolean(run.langfuse_url), "Langfuse"); $("c-lf").title = live ? "Trace sent to Langfuse Cloud" : "Local trace only (dry-run)";
+  }
+  const scenario = () => S.scenarios.find((s) => s.id === $("scenario").value) || S.scenarios[0] || null;
+
+  // -------------------------------------------------------------------- run
+  function runBody(asOf, dry) {
+    const h = S.h;
+    return { as_of: asOf, horizon: 48, series_id: "ERCOT_SYSTEM", window_hours: h.window, monthly_hours_used: h.used,
+      tariff_4cp_usd_per_mw_year: h.tariff, flexible_mw: h.flex, curtailment_cost_usd_per_mwh: h.cost,
+      monthly_curtailment_hour_budget: h.budget, peaks_per_year: h.peaks, apply_cqr_conformal: h.cqr, dry_run: dry };
+  }
+  function setRunning(on) {
+    S.running = on;
+    $("flame").classList.toggle("is-running", on);
+    $("run").classList.toggle("is-running", on);
+    $("run").disabled = on;
+    $("run").textContent = on ? "Agents running…" : "▶ Run 5 agents";
+  }
+  async function run() {
+    if (S.running) return;
+    const sc = scenario();
+    const wantDry = S.mode === "dry";
+    const asOf = wantDry || !sc ? FIXTURE_AS_OF : sc.as_of;
+    S.hitl = null; S.stage = "running"; S.fallback = ""; S.playId++;
+    setRunning(true);
+    $("asof").textContent = fmtTs(asOf);
+    $("rx-h").textContent = "Rolling out the agents…";
+    $("rx-tags").innerHTML = "";
+    $("g-receipt").hidden = true;
+    chatThinking();
+    renderGate(); renderJobs();
+    let res = null, err = null;
+    try {
+      res = await api("/api/run", { method: "POST", body: JSON.stringify(runBody(asOf, wantDry)) }, wantDry ? 60000 : 180000);
+      S.runDry = wantDry;
+    } catch (e) {
+      if (!wantDry) {
+        try {
+          res = await api("/api/run", { method: "POST", body: JSON.stringify(runBody(FIXTURE_AS_OF, true)) }, 60000);
+          S.runDry = true; S.fallback = e.message;
+        } catch (e2) { err = e2; }
+      } else err = e;
+    }
+    setRunning(false);
+    if (!res) {
+      S.run = null; S.stage = "idle";
+      $("rx-h").textContent = "Pipeline unavailable";
+      $("rx-why").textContent = err ? err.message : "Unknown error";
+      $("chat").innerHTML = `<p class="typing" style="color:var(--crimson)">Run failed: ${esc(err ? err.message : "")}</p>`;
+      setNotice(`Run failed: ${err ? err.message : ""}`);
+      renderGate(); return;
+    }
+    S.run = res;
+    $("asof").textContent = fmtTs(res.as_of_timestamp);
+    setNotice(S.runDry
+      ? (S.fallback ? `Live unavailable (${S.fallback}) → offline dry-run fixture, Aug 12 2020. No LLM, no ClickHouse writes.` : "Dry-run fixture (synthetic Aug 2020 curve). No LLM, no ClickHouse writes.")
+      : "");
+    renderStack(); renderFan(true); renderRx(false); renderMeta(); renderCaption();
+    playChat();
+  }
+  function setNotice(t) { $("notice").textContent = t; $("notice").title = t; }
+
+  // ---------------------------------------------------------- derived facts
+  function facts() {
+    const run = S.run || {};
+    const pf = run.peak_forecast || {};
+    const fin = run.final_critic || {};
+    const ini = run.initial_critic || {};
+    const win = run.window || {};
+    const p = Number(pf.p_exceed_monthly_max), c = Number(pf.cost_threshold_c_star);
+    const safe = Number(fin.safe_mw || 0);
+    const hours = Number(win.hours || S.h.window);
+    const verdict = fin.verdict === "GO" && fin.constraints_pass ? "go" : fin.verdict === "VETO" ? "veto" : "abstain";
+    return { run, pf, fin, ini, win, p, c, safe, hours, verdict,
+      gross: safe * S.h.tariff / S.h.peaks, cost: safe * hours * S.h.cost, net: fin.expected_net_value_usd };
+  }
+
+  // ------------------------------------------------------------ prescription
+  function renderRx(final) {
+    const f = facts(); if (!S.run) return;
+    const tags = [];
+    tags.push(`<span class="tag dark">${S.runDry ? "Dry-run fixture" : esc(f.run.orchestrator_mode || "live")}</span>`);
+    if (f.run.cqr_applied) tags.push(`<span class="tag dark">Online CQR on</span>`);
+    $("rx-tags").innerHTML = tags.join("");
+    if (!final) {
+      $("rx-h").textContent = "Agents deliberating…";
+    } else if (f.verdict === "go") {
+      $("rx-h").textContent = `Curb ${fmtN(f.safe, f.safe % 1 ? 1 : 0)} MW of flex GPUs · ${fmtHM(f.win.start)}–${fmtHM(f.win.end)} CT · ${fmtDay(f.win.start)}`;
+    } else if (f.verdict === "veto") {
+      $("rx-h").textContent = "No safe plan · Critic VETO stands";
+    } else {
+      $("rx-h").textContent = `Abstain · P ${fmtPct(f.p)} is below c* ${fmtPct(f.c)}`;
+    }
+    $("rx-why").innerHTML =
+      `Median <b>q50 ${fmtGW(f.pf.q50_mw)} GW</b> is ${Number(f.pf.q50_mw) < Number(f.run.causal_4cp_threshold_mw) ? "below" : "above"} the running monthly max ` +
+      `<b>${fmtGW(f.run.causal_4cp_threshold_mw)} GW</b>, but the tail <b>q90 ${fmtGW(f.pf.q90_mw)} GW</b> ` +
+      `${Number(f.pf.q90_mw) > Number(f.run.causal_4cp_threshold_mw) ? "crosses it" : "stays under it"}. Peak hour ${fmtTs(f.pf.target_timestamp)} CT.`;
+    $("k-p").innerHTML = `${fmtPct(f.p)} <span style="font-size:.62em;color:#bae6fd">${f.p > f.c ? "&gt;" : "≤"} c* ${fmtPct(f.c)}</span>`;
+    $("g-fill").style.width = `${Math.max(0, Math.min(100, f.p * 100))}%`;
+    $("g-c").style.left = `${Math.max(0, Math.min(100, f.c * 100))}%`;
+    $("g-c-l").textContent = `c* ${fmtPct(f.c)}`;
+    const net = $("k-net");
+    net.textContent = fmtUsd(f.net, true);
+    net.className = isNum(f.net) ? (Number(f.net) >= 0 ? "pos" : "neg") : "";
+    $("k-gross").textContent = fmtUsd(f.gross);
+    $("k-gross-s").textContent = `MW × $${fmtN(S.h.tariff / S.h.peaks / 1000, 1)}k/peak (hyp.)`;
+    $("k-cost").textContent = fmtUsd(-f.cost);
+    $("k-cost-s").textContent = `MW × ${fmtN(f.hours)} h × $${fmtN(S.h.cost)} (hyp.)`;
+  }
+
+  // --------------------------------------------------------------- fan chart
+  let fanGeom = null;
+  function renderFan(animate) {
+    const svg = $("fan-svg"), run = S.run;
+    const pts = (run && run.forecast_series) || [];
+    if (!pts.length) { svg.innerHTML = ""; fanGeom = null; return; }
+    const box = $("fan-stage").getBoundingClientRect();
+    const W = Math.max(380, Math.floor(box.width)), H = Math.max(150, Math.floor(box.height));
+    svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
+    const pad = { l: 40, r: 12, t: 18, b: 22 };
+    const xs = pts.map((p) => parseTs(p.timestamp));
+    const x0 = xs[0], x1 = xs[xs.length - 1];
+    const thr = Number(run.causal_4cp_threshold_mw);
+    const real = pts.filter((p) => isNum(p.realized_mw)).map((p) => Number(p.realized_mw));
+    let lo = Math.min(...pts.map((p) => p.q05), ...real), hi = Math.max(...pts.map((p) => p.q95), ...real, isNum(thr) ? thr : -Infinity);
+    const span = hi - lo; lo -= span * 0.05; hi += span * 0.1;
+    const X = (t) => pad.l + ((t - x0) / (x1 - x0 || 1)) * (W - pad.l - pad.r);
+    const Y = (v) => pad.t + ((hi - v) / (hi - lo)) * (H - pad.t - pad.b);
+    const line = (k) => pts.map((p, i) => `${i ? "L" : "M"}${X(xs[i]).toFixed(1)},${Y(p[k]).toFixed(1)}`).join("");
+    const area = (a, b) => line(a) + pts.map((p, i) => [X(xs[i]), Y(p[b])]).reverse().map(([x, y]) => `L${x.toFixed(1)},${y.toFixed(1)}`).join("") + "Z";
+    let g = "";
+    // y grid
+    const step = (hi - lo) > 24000 ? 10000 : 5000;
+    for (let v = Math.ceil(lo / step) * step; v < hi; v += step) {
+      g += `<line x1="${pad.l}" x2="${W - pad.r}" y1="${Y(v)}" y2="${Y(v)}" stroke="#e2e8f0"/><text x="${pad.l - 6}" y="${Y(v) + 3.5}" text-anchor="end">${(v / 1000).toFixed(0)} GW</text>`;
+    }
+    // x ticks every 6 h
+    xs.forEach((t, i) => {
+      const d = new Date(t), hh = d.getUTCHours();
+      if (hh % 6 !== 0) return;
+      const x = X(t);
+      g += `<line x1="${x}" x2="${x}" y1="${H - pad.b}" y2="${H - pad.b + 4}" stroke="#94a3b8"/>`;
+      g += `<text x="${x}" y="${H - 6}" text-anchor="middle" class="${hh === 0 ? "t-strong" : ""}">${hh === 0 ? `${MON[d.getUTCMonth()]} ${d.getUTCDate()}` : `${String(hh).padStart(2, "0")}:00`}</text>`;
+    });
+    // curb window
+    const win = run.window || {};
+    const fin = run.final_critic || {};
+    if (win.start && win.end) {
+      const wx0 = X(parseTs(win.start)), wx1 = X(parseTs(win.end));
+      g += `<rect class="fade-late" x="${wx0}" y="${pad.t}" width="${Math.max(2, wx1 - wx0)}" height="${H - pad.t - pad.b}" fill="rgba(255,175,0,0.24)" stroke="#ffaf00" stroke-dasharray="3 3"/>`;
+      g += `<text class="fade-late t-strong" x="${(wx0 + wx1) / 2}" y="${pad.t - 5}" text-anchor="middle">${fin.verdict === "GO" ? "curb" : "window"} ${fmtHM(win.start)}–${fmtHM(win.end)}</text>`;
+    }
+    // bands + median (wiped in left to right)
+    const wipe = animate ? ' class="wipe"' : "";
+    g += `<clipPath id="fan-clip"><rect${wipe} x="${pad.l}" y="0" width="${W - pad.l - pad.r + 2}" height="${H}"/></clipPath>`;
+    g += `<g clip-path="url(#fan-clip)">`;
+    g += `<path d="${area("q95", "q05")}" fill="rgba(29,78,216,0.12)"/><path d="${area("q90", "q10")}" fill="rgba(29,78,216,0.26)"/>`;
+    g += `<path d="${line("q50")}" fill="none" stroke="#0b1b4d" stroke-width="2.2" stroke-linejoin="round"/>`;
+    if (real.length) {
+      const rp = pts.map((p, i) => (isNum(p.realized_mw) ? `${X(xs[i]).toFixed(1)},${Y(p.realized_mw).toFixed(1)}` : null)).filter(Boolean);
+      g += `<polyline points="${rp.join(" ")}" fill="none" stroke="#0b1220" stroke-width="1.6" stroke-dasharray="2 3"/>`;
+    }
+    g += `</g>`;
+    // threshold
+    if (isNum(thr)) {
+      g += `<line x1="${pad.l}" x2="${W - pad.r}" y1="${Y(thr)}" y2="${Y(thr)}" stroke="#fa500f" stroke-width="1.8" stroke-dasharray="7 4"/>`;
+      const peakX = X(parseTs((run.peak_forecast || {}).target_timestamp));
+      const thrRight = !(peakX > W * 0.5);
+      g += `<text class="t-thr" x="${thrRight ? W - pad.r - 4 : pad.l + 6}" y="${Y(thr) - 5}" text-anchor="${thrRight ? "end" : "start"}">running monthly max ${fmtGW(thr)} GW</text>`;
+    }
+    // peak annotations: the whole story of beat 2
+    const pf = run.peak_forecast || {};
+    const pt = parseTs(pf.target_timestamp);
+    if (Number.isFinite(pt) && pt >= x0 && pt <= x1) {
+      const px = X(pt), left = px > W * 0.7;
+      const anchor = left ? "end" : "start", dx = left ? -9 : 9;
+      const pc = animate ? "pop" : "";
+      g += `<line class="fade-late" x1="${px}" x2="${px}" y1="${Y(pf.q90_mw)}" y2="${Y(pf.q10_mw)}" stroke="#1d4ed8" stroke-width="1.5"/>`;
+      g += `<circle class="${pc}" cx="${px}" cy="${Y(pf.q90_mw)}" r="4.5" fill="#fa500f" stroke="#fff" stroke-width="1.5"/>`;
+      g += `<circle class="${pc}" cx="${px}" cy="${Y(pf.q50_mw)}" r="4.5" fill="#0b1b4d" stroke="#fff" stroke-width="1.5"/>`;
+      g += `<text class="fade-late t-thr" x="${px + dx}" y="${Y(pf.q90_mw) - 4}" text-anchor="${anchor}">q90 ${fmtGW(pf.q90_mw)} GW · tail ${Number(pf.q90_mw) > thr ? "above" : "below"} max</text>`;
+      g += `<text class="fade-late t-prime" x="${px + dx}" y="${Y(pf.q50_mw) + 13}" text-anchor="${anchor}">q50 ${fmtGW(pf.q50_mw)} GW · median ${Number(pf.q50_mw) > thr ? "above" : "below"} max</text>`;
+    }
+    g += `<line id="fan-x" y1="${pad.t}" y2="${H - pad.b}" stroke="#0b1b4d" stroke-width="1" visibility="hidden"/>`;
+    svg.innerHTML = g;
+    fanGeom = { pts, xs, X, W, H, pad };
+    $("fan-sub").textContent = `as_of ${fmtTs(run.as_of_timestamp)} CT → +${pts.length} h · ${run.forecast_backend || ""}`;
+  }
+  function fanHover(e) {
+    const tip = $("tip"), gm = fanGeom, cross = $("fan-x");
+    if (!gm) return;
+    const box = $("fan-stage").getBoundingClientRect();
+    const x = ((e.clientX - box.left) / box.width) * gm.W;
+    let best = 0, bd = Infinity;
+    gm.xs.forEach((t, i) => { const d = Math.abs(gm.X(t) - x); if (d < bd) { bd = d; best = i; } });
+    const p = gm.pts[best], px = gm.X(gm.xs[best]);
+    if (cross) { cross.setAttribute("x1", px); cross.setAttribute("x2", px); cross.setAttribute("visibility", "visible"); }
+    tip.hidden = false;
+    tip.innerHTML = `${fmtTs(p.timestamp)} CT<br>q90 ${fmtGW(p.q90)} · q50 ${fmtGW(p.q50)} · q10 ${fmtGW(p.q10)} GW` + (isNum(p.realized_mw) ? `<br>realized ${fmtGW(p.realized_mw)} GW` : "");
+    const tx = (px / gm.W) * box.width;
+    tip.style.left = `${tx > box.width * 0.62 ? tx - tip.offsetWidth - 10 : tx + 10}px`;
+    tip.style.top = "6px";
+  }
+  function fanLeave() { $("tip").hidden = true; const c = $("fan-x"); if (c) c.setAttribute("visibility", "hidden"); }
+
+  // ------------------------------------------------------------- agent chat
+  const AV = { trigger: "⏱", orchestrator: "M", data: "DB", forecast: "TS", critic: "C", drafter: "D", human: "H" };
+  function roleOf(step) {
+    const s = String(step || "");
+    if (/critic/i.test(s)) return "critic";
+    if (/drafter|hitl/i.test(s)) return "drafter";
+    if (/forecast/i.test(s)) return "forecast";
+    if (/data agent/i.test(s)) return "data";
+    return "orchestrator";
+  }
+  function buildMessages() {
+    const run = S.run, out = [];
+    out.push({ role: "trigger", who: "Trigger", tool: "as_of cutoff", model: "", text: `${fmtTs(run.as_of_timestamp)} CT · 48 h horizon. Agents read nothing after this timestamp.` });
+    (run.agent_turns || []).forEach((t) => {
+      const role = roleOf(t.step);
+      const [a, b] = String(t.step || "").split(" · ");
+      const m = { role, who: a.replace(/^\d+\.\s*/, "").replace(/\s*\(.*\)\s*$/, ""), tool: b || "", model: t.model || "", text: t.output || "" };
+      if (role === "critic") {
+        const v = String(t.output || "").trim().split(/\s/)[0].toUpperCase();
+        m.verdict = v === "VETO" ? "veto" : v === "GO" ? "go" : "";
+        const src = v === "VETO" ? run.initial_critic : run.final_critic;
+        if (v === "VETO" && src && src.verdict === "VETO") { m.reasons = src.reasons || []; m.text = `VETO · proposed ${fmtN(src.proposed_mw, 1)} MW → safe ${fmtN(src.safe_mw, 1)} MW`; }
+        if (v === "GO" && src) m.text = `GO · ${fmtN(src.safe_mw, 1)} MW · every SLA, checkpoint, budget and cost-threshold check passed.`;
+        m.stage = v === "VETO" ? "veto" : v === "GO" ? "final" : "";
+      }
+      if (role === "drafter") { m.who = "Drafter"; m.tool = "prescription → human gate"; m.text = run.operator_prescription || t.output || ""; m.clamp = true; }
+      out.push(m);
+    });
+    return out;
+  }
+  function msgHtml(m) {
+    return `<div class="msg r-${m.role} ${m.verdict || ""}"><div class="av">${AV[m.role] || "A"}</div><div class="bub">` +
+      `<div class="m-h"><span class="m-who">${esc(m.who)}</span>${m.tool ? `<span class="m-tool">${esc(m.tool)}</span>` : ""}${m.model ? `<span class="m-model" title="${esc(m.model)}">${esc(m.model)}</span>` : ""}</div>` +
+      `<p class="m-tx${m.clamp ? " clamp" : ""}">${esc(m.text)}</p>` +
+      (m.reasons && m.reasons.length ? `<ul class="m-list">${m.reasons.map((r) => `<li>${esc(String(r).replace(/^VETO\s+/i, ""))}</li>`).join("")}</ul>` : "") +
+      `</div></div>`;
+  }
+  const typingHtml = (label) => `<p class="typing" id="typing"><span class="dots"><i></i><i></i><i></i></span>${esc(label)}</p>`;
+  function chatThinking() {
+    $("chat").innerHTML = typingHtml(S.mode === "dry" ? "Dry-run pipeline…" : "Orchestrator is planning · Mistral Large 4…");
+  }
+  function humanMsg() {
+    const f = facts(), h = S.hitl;
+    if (h) {
+      return { role: "human", who: "Operator", tool: h.decision, model: "human", verdict: h.decision === "REJECTED" ? "" : "go",
+        text: `${h.decision} recorded → Langfuse ANNOTATION ${isNum(h.annotation_score) ? `(${h.annotation_score})` : ""} · ClickHouse ${h.clickhouse_persisted ? "persisted" : S.runDry ? "skipped (dry-run)" : "not persisted"}.` };
+    }
+    return { role: "human", who: "Operator", tool: "sign-off gate", model: "human",
+      text: f.verdict === "go" ? "Waiting for your signature. Nothing moves until you approve." : "No cleared plan. Only Hold is available." };
+  }
+  async function playChat(instant) {
+    const id = ++S.playId, host = $("chat"), msgs = buildMessages();
+    host.innerHTML = "";
+    S.stage = "playing"; renderGate(); renderJobs(); renderRx(false);
+    const push = (m) => { const t = $("typing"); if (t) t.remove(); host.insertAdjacentHTML("beforeend", msgHtml(m)); host.scrollTop = host.scrollHeight; };
+    for (let i = 0; i < msgs.length; i++) {
+      if (!instant) {
+        host.insertAdjacentHTML("beforeend", typingHtml(`${msgs[i].who}…`)); host.scrollTop = host.scrollHeight;
+        await sleep(i === 0 ? 150 : msgs[i].role === "critic" ? 620 : 420);
+        if (id !== S.playId) return;
+      }
+      push(msgs[i]);
+      if (msgs[i].stage) { S.stage = msgs[i].stage; renderGate(true); renderJobs(); }
+    }
+    if (!instant) { await sleep(350); if (id !== S.playId) return; }
+    S.stage = "final";
+    push(humanMsg());
+    renderRx(true); renderGate(true); renderJobs(); renderCaption();
+  }
+  function renderMeta() {
+    const run = S.run; if (!run) return;
+    $("chat-run").textContent = run.run_id || "—";
+    $("m-wall").textContent = isNum(run.elapsed_ms) ? (run.elapsed_ms >= 1000 ? `${(run.elapsed_ms / 1000).toFixed(1)} s` : `${Number(run.elapsed_ms).toFixed(0)} ms`) : "—";
+    $("m-cost").textContent = isNum(run.total_cost_usd) ? `$${Number(run.total_cost_usd).toFixed(4)}` : "—";
+    const a = $("m-trace");
+    a.href = S.runDry ? REFERENCE_TRACE_URL : (run.langfuse_url || REFERENCE_TRACE_URL);
+    a.textContent = S.runDry ? "Reference trace ↗" : "Langfuse trace ↗";
+  }
+
+  // ------------------------------------------------------------------- gate
+  function renderGate(bump) {
+    const st = $("g-status"), f = facts();
+    let s = "pending", label = "—", why = "Waiting for the agents.";
+    if (S.run && S.stage === "veto") { s = "veto"; label = "VETO"; why = (f.ini.reasons || [])[0] || "Critic blocked the first draft."; }
+    else if (S.run && S.stage === "final") {
+      if (S.hitl) {
+        s = S.hitl.decision === "REJECTED" ? "held" : "approved";
+        label = S.hitl.decision === "APPROVED" ? "HITL APPROVED" : S.hitl.decision === "REDUCED" ? "HITL REDUCED" : "HELD";
+        why = "Decision recorded in the sandbox. Nothing was sent to a real cluster.";
+      } else if (f.verdict === "go") { s = "go"; label = "GO"; why = `Critic GO · constraints_pass=1 · P ${fmtPct(f.p)} > c* ${fmtPct(f.c)}. Awaiting your signature.`; }
+      else if (f.verdict === "veto") { s = "veto"; label = "VETO"; why = (f.fin.reasons || [])[0] || "No plan passed the deterministic checks."; }
+      else { s = "abstain"; label = "ABSTAIN"; why = `P ${fmtPct(f.p)} does not clear c* ${fmtPct(f.c)}. Curtailing would cost more than it is expected to save.`; }
+    } else if (S.running || S.stage === "playing") { label = "…"; why = "Agents deliberating."; }
+    if (S.paused && !S.hitl) why = "Red Button engaged. Every approval is locked until you resume.";
+    if (st.dataset.s !== s || st.textContent !== label) { st.dataset.s = s; st.textContent = label; if (bump) { st.classList.remove("bump"); void st.offsetWidth; st.classList.add("bump"); } }
+    const mwShown = S.stage === "veto" ? f.ini.proposed_mw : S.stage === "final" ? (S.hitl && S.hitl.decision === "REDUCED" ? f.safe / 2 : S.hitl && S.hitl.decision === "REJECTED" ? 0 : f.safe) : null;
+    $("g-mw").textContent = isNum(mwShown) ? fmtN(mwShown, Number(mwShown) % 1 ? 1 : 0) : "—";
+    $("g-win").innerHTML = S.run && f.win.start ? `${fmtHM(f.win.start)}–${fmtHM(f.win.end)} CT · ${fmtN(f.hours)} h<br>≈ ${fmtN(Number(mwShown || 0) * GPUS_PER_MW)} GPUs (hyp.)` : "—";
+    $("g-why").textContent = why;
+    const canAct = S.run && S.stage === "final" && !S.hitl && !S.hitlBusy && !S.running;
+    const canApprove = canAct && f.verdict === "go" && !S.paused;
+    $("b-approve").disabled = !canApprove; $("b-halve").disabled = !canApprove; $("b-hold").disabled = !canAct;
+    $("b-approve").textContent = f.verdict === "go" && S.stage === "final" ? `Approve ${fmtN(f.safe, f.safe % 1 ? 1 : 0)} MW` : "Approve";
+    $("b-halve").textContent = f.verdict === "go" && S.stage === "final" ? `Halve → ${fmtN(f.safe / 2, 1)} MW` : "Halve";
+  }
+  async function hitl(decision) {
+    const run = S.run; if (!run || S.hitlBusy || S.hitl) return;
+    const f = facts();
+    if (decision !== "REJECTED" && (f.verdict !== "go" || S.paused)) return;
+    S.hitlBusy = true; renderGate();
+    const eff = decision === "APPROVED" ? f.safe : decision === "REDUCED" ? f.safe / 2 : 0;
+    const rc = $("g-receipt");
+    try {
+      const resp = await api("/api/hitl", { method: "POST", body: JSON.stringify({
+        run_id: run.run_id, langfuse_trace_id: run.langfuse_trace_id || "", decision,
+        operator_note: ($("g-note").value || "").trim() || `Operator ${decision} via COUPE LES GPU demo cockpit (${fmtN(eff, 1)} MW)`,
+        dry_run: S.runDry }) }, 30000);
+      S.hitl = resp;
+      rc.className = "receipt";
+      rc.innerHTML = `<b>${esc(resp.decision)}</b> · ${fmtN(eff, 1)} MW · Langfuse ANNOTATION <b class="num">${esc(resp.annotation_score)}</b> · ClickHouse <b>${resp.clickhouse_persisted ? "persisted" : S.runDry ? "skipped (dry-run)" : "not persisted"}</b>`;
+      rc.hidden = false;
+      const host = $("chat"); const last = host.querySelector(".msg.r-human:last-child"); if (last) last.remove();
+      host.insertAdjacentHTML("beforeend", msgHtml(humanMsg())); host.scrollTop = host.scrollHeight;
+    } catch (e) {
+      rc.className = "receipt err"; rc.innerHTML = `<b>Sign-off refused${e.status ? ` (${e.status})` : ""}:</b> ${esc(e.message)}`; rc.hidden = false;
+    } finally { S.hitlBusy = false; renderGate(true); renderCaption(); }
+  }
+
+  // ------------------------------------------------------------------- jobs
+  function renderJobs() {
+    const host = $("jobs"), run = S.run;
+    const reg = (S.backtest && S.backtest.sandbox_jobs) || [];
+    const ini = (run && run.initial_critic) || {}, fin = (run && run.final_critic) || {};
+    const ids = new Set(reg.map((j) => j.job_id));
+    [...(ini.safe_job_ids || []), ...(ini.blocked_job_ids || []), ...(fin.safe_job_ids || [])].forEach((i) => ids.add(i));
+    const by = new Map(reg.map((j) => [j.job_id, j]));
+    if (!ids.size) { host.innerHTML = `<p class="typing" style="padding:0">Registry loads with the backtest…</p>`; return; }
+    const staged = S.stage === "veto" || S.stage === "final";
+    host.innerHTML = [...ids].map((id) => {
+      const j = by.get(id) || { job_id: id };
+      const blocked = (ini.blocked_job_ids || []).includes(id);
+      const safe = (S.stage === "final" ? fin.safe_job_ids : ini.safe_job_ids || []).includes(id);
+      let cls = "", tag = `<span class="tag">—</span>`, why = "";
+      if (staged && blocked) {
+        cls = "blocked"; tag = `<span class="tag veto">BLOCKED</span>`;
+        const r = (ini.reasons || []).find((x) => String(x).includes(`'${id}'`));
+        why = r ? String(r).replace(/^.*?\):\s*/, "") : "";
+      } else if (staged && safe) {
+        cls = S.stage === "final" && fin.verdict === "GO" ? "safe" : "";
+        tag = S.stage === "final" && fin.verdict === "GO" ? `<span class="tag go">SAFE · curb</span>` : `<span class="tag">proposed</span>`;
+      } else if (staged) tag = `<span class="tag">keeps running</span>`;
+      const meta = [isNum(j.power_mw) ? `${fmtN(j.power_mw, 0)} MW` : null, isNum(j.gpu_count) ? `${fmtN(j.gpu_count)} GPUs` : null,
+        j.sla_tier ? String(j.sla_tier).replace(/_/g, " ") : null,
+        by.has(id) ? (isNum(j.checkpoint_age_min) ? `ckpt ${fmtN(j.checkpoint_age_min)} min` : "no ckpt") : null].filter(Boolean).join(" · ");
+      return `<div class="job ${cls}"><span class="id">${isNum(j.flex_tier) ? `<span class="flexp">Flex ${j.flex_tier}</span>` : ""}${esc(id)}</span><span class="st">${tag}</span><span class="meta">${esc(meta)}</span>${why ? `<span class="why">✕ ${esc(why)}</span>` : ""}</div>`;
+    }).join("");
+  }
+
+  // ------------------------------------------------------------------ beats
+  const FOCUS = { 1: ["card-rx"], 2: ["card-fan", "card-rx"], 3: ["card-chat", "card-jobs"], 4: ["card-gate"], 5: [] };
+  function captionFor(b) {
+    const f = facts(), h = S.h;
+    if (b === 0) return "Press <b>→</b> to start the 5-beat walkthrough, or explore freely.";
+    if (b === 1) return `ERCOT bills a full year of transmission on <b>4 summer 15-minute peaks</b> (4CP). Hypothesis: $${fmtN(h.tariff)}/MW·yr × ${fmtN(h.flex)} MW of flexible GPUs = <b>${fmtUsd(h.tariff * h.flex)}/yr at stake</b>, ${fmtUsd(h.tariff * h.flex / h.peaks)} per peak.`;
+    if (!S.run) return "Run the agents first.";
+    if (b === 2) return `A median dashboard looks green: q50 <b>${fmtGW(f.pf.q50_mw)} GW</b> sits ${Number(f.pf.q50_mw) < Number(f.run.causal_4cp_threshold_mw) ? "under" : "over"} the running max ${fmtGW(f.run.causal_4cp_threshold_mw)} GW. Timestral's 21 quantiles say <b>P(new monthly peak) = ${fmtPct(f.p)}</b> vs cost threshold c* ${fmtPct(f.c)} → <b>${f.p > f.c ? "act" : "abstain"}</b>.`;
+    if (b === 3) {
+      const bl = f.ini.blocked_job_ids || [];
+      return bl.length
+        ? `The Critic is <b>plain code, no LLM</b>. It vetoed ${bl.length} job${bl.length > 1 ? "s" : ""} (${esc(bl.join(", "))}): strict-SLA inference and stale checkpoints are never cut. Plan revised <b>${fmtN(f.ini.proposed_mw)} → ${fmtN(f.safe, 1)} MW</b>.`
+        : `The Critic is <b>plain code, no LLM</b>. First draft passed every SLA, checkpoint, budget and cost check.`;
+    }
+    if (b === 4) return S.hitl
+      ? `<b>${esc(S.hitl.decision)}</b> recorded: one row in ClickHouse <code>agent_outputs</code> and a Langfuse <code>ANNOTATION</code> score on the same trace id. Sandbox only.`
+      : `<b>Nothing moves without a human.</b> Approve writes ClickHouse <code>agent_outputs</code> and a Langfuse <code>ANNOTATION</code>. The Red Button locks every approval.`;
+    const sb = (S.backtest && S.backtest.backtest_2018_2020 && S.backtest.backtest_2018_2020.scoreboard) || [];
+    const best = sb.find((p) => p.policy === "timestral_21q_cqr_c_star"), naive = sb.find((p) => p.policy === "naive_fixed_16_19");
+    return best && naive
+      ? `Measured on 2018–2020: <b>${best.official_4cp_hits}/${best.months} official 4CP peaks caught</b> vs ${naive.official_4cp_hits}/${naive.months} for the fixed 16–19h rule. Misses are shown. <b>2021 is an untouched holdout.</b>`
+      : "Measured backtest, honest misses, untouched 2021 holdout.";
+  }
+  function renderCaption() {
+    const el = $("caption"); el.innerHTML = captionFor(S.beat);
+    el.classList.remove("swap"); void el.offsetWidth; el.classList.add("swap");
+  }
+  function setBeat(b) {
+    b = Math.max(0, Math.min(5, b));
+    const prev = S.beat; S.beat = b;
+    document.body.dataset.beat = String(b);
+    document.querySelectorAll(".beat").forEach((el) => { const n = +el.dataset.beat; el.classList.toggle("on", n === b); el.classList.toggle("done", b > 0 && n < b); });
+    document.querySelectorAll(".card").forEach((c) => c.classList.toggle("focus", (FOCUS[b] || []).includes(c.id)));
+    renderCaption();
+    if (b === 5) openSheet("backtest"); else if (S.sheet) closeSheet();
+    if (b === 3 && prev !== 3 && S.run && !S.running && !S.hitl) playChat();
+    if (b === 2 && prev !== 2 && S.run) renderFan(true);
+  }
+
+  // ----------------------------------------------------------------- sheets
+  const SHEETS = [["backtest", "Backtest & honest misses"], ["ood", "2024 out-of-sample"], ["weather", "Weather ablation"], ["sql", "ClickHouse SQL & 8 zones"], ["langfuse", "Langfuse evals"], ["hyp", "Hypotheses"], ["sources", "Sources"]];
+  const POLICY = { naive_fixed_16_19: "Fixed rule 16–19h (baseline)", seasonal_j7: "Seasonal J−7 (baseline)", timestral_q50: "Timestral median q50",
+    timestral_q90_raw_rm: "Timestral q90 > running max", timestral_c_star_causal: "Timestral 21q · P > c*", timestral_21q_cqr_c_star: "Timestral 21q + online CQR · P > c* (deployed)" };
+  function exCard(x, win) {
+    return `<div class="ex ${win ? "win" : "miss"}"><b>${esc(x.month)} · official ${esc(x.official_4cp_ct)} CT</b>` +
+      `${fmtGW(x.official_mw)} GW realized · q50 ${fmtGW(x.q50_mw)} · q90 ${fmtGW(x.q90_mw)} GW<br>` +
+      `P(exceed) <b style="display:inline">${fmtPct(x.p_exc_eff)}</b> vs c* ${fmtPct(x.c_star, 0)} → ${win ? "median missed, quantile rule caught" : "missed by both"}</div>`;
+  }
+  const SHEET = {
+    backtest() {
+      const b = S.backtest && S.backtest.backtest_2018_2020;
+      if (!b) return `<p class="lede">Backtest not loaded.</p>`;
+      const c = b.calibration || {}, q = b.calibration_cqr || {};
+      const rows = (b.scoreboard || []).map((p) => `<tr class="${p.policy === "timestral_21q_cqr_c_star" ? "best" : ""}"><td>${esc(POLICY[p.policy] || p.policy)}</td>` +
+        `<td><span class="hits">${Array.from({ length: p.months }, (_, i) => `<i class="${i < p.official_4cp_hits ? "h" : ""}"></i>`).join("")}</span>${p.official_4cp_hits}/${p.months}</td>` +
+        `<td class="r">${fmtN(p.total_curtailed_hours)} h</td><td class="r">${fmtN(p.false_alert_hours)} h</td><td class="r">${fmtUsd(p.net_value_usd, true)}</td></tr>`).join("");
+      return `<p class="lede">Measured ${esc(String((b.years || [])[0] || ""))}–${esc(String((b.years || []).slice(-1)[0] || ""))} backtest: ${fmtN(c.origins_evaluated)} forecast origins, ${fmtN(c.quantile_values_stored)} quantile values stored in ClickHouse. Holdout: ${esc(b.holdout_reserved || "")}.</p>` +
+        `<h3>Policy scoreboard · same monthly hour budget</h3><table><thead><tr><th>Policy</th><th>Official 4CP peaks caught</th><th class="r">Curtailed</th><th class="r">False-alert hours</th><th class="r">Modeled net value</th></tr></thead><tbody>${rows}</tbody></table>` +
+        `<h3>Calibration · raw Timestral vs online CQR</h3><div class="stats">` +
+        `<div class="stat"><b>${fmtPct(c.coverage_q10_q90)} → ${fmtPct(q.coverage_q10_q90)}</b><span>q10–q90 coverage (nominal 80%)</span></div>` +
+        `<div class="stat"><b>${fmtPct(c.coverage_q05_q95)} → ${fmtPct(q.coverage_q05_q95)}</b><span>q05–q95 coverage (nominal 90%)</span></div>` +
+        `<div class="stat"><b>${fmtN(c.mae_q50_mw)} MW</b><span>MAE of q50, 48 h ahead</span></div>` +
+        `<div class="stat"><b>${fmtN(c.mean_timestral_latency_ms, 1)} ms</b><span>mean Timestral latency per forecast</span></div></div>` +
+        `<h3>Median missed, 21 quantiles caught</h3><div class="cards">${(b.slide13_real_examples || []).map((x) => exCard(x, true)).join("")}</div>` +
+        `<h3>Honest misses</h3><div class="cards">${(b.honest_misses || []).map((x) => exCard(x, false)).join("")}</div>` +
+        `<p class="honest">Bands are still narrower than nominal after CQR. The hourly ClickHouse series approximates ERCOT's 15-minute settlement interval. Net values use the tariff and curtailment-cost hypotheses, and the GPU registry is synthetic.</p>` +
+        `<h3>Forecasting figures</h3><div class="figs"><img src="/figures/equal_spend_curve.png" alt="Equal-spend curve" loading="lazy"/><img src="/figures/reliability.png" alt="Reliability diagram" loading="lazy"/></div>`;
+    },
+    ood() {
+      const o = S.ood; if (!o) return `<p class="lede">2024 stress test not loaded.</p>`;
+      const cq = o.calibration_cqr || {};
+      const rows = (o.official_2024_puct_55999_audit || []).map((r) => `<tr><td>${esc(r.month)} · ${esc(r.day_of_week || "")}</td><td>${esc(r.official_4cp_ct)} CT</td>` +
+        `<td class="r">${fmtN(r.official_puct_15m_mw, 2)}</td><td class="r">${fmtN(r.eia930_hourly_mw)}</td><td class="r">${fmtN(r.exact_hour_q50_mw)}</td><td class="r">${fmtN(r.exact_hour_q90_cqr_mw)}</td>` +
+        `<td class="r">${isNum(r.p_exceed_cqr) ? fmtPct(r.p_exceed_cqr) : "—"}</td><td>${r.status === "AUDITED" ? (r.cqr_21q_fired ? "fired" : "did not fire") : esc(String(r.status || "").replace(/_/g, " ").toLowerCase())}</td></tr>`).join("");
+      return `<p class="lede">Summer 2024, kept strictly separate from the 2018–2020 score. Zero-shot on EIA-930 hourly data added by the team (${esc(o.source_table || "")}), publication lag enforced.</p>` +
+        `<div class="stats"><div class="stat"><b>${fmtGW(o.max_2024_system_mw, 1)} GW</b><span>max 2024 system load (EIA-930 hourly)</span></div>` +
+        `<div class="stat"><b>${fmtPct(cq.coverage_q10_q90)}</b><span>q10–q90 coverage with CQR (nominal 80%)</span></div>` +
+        `<div class="stat"><b>${fmtN(o.origins_evaluated)}</b><span>forecast origins</span></div>` +
+        `<div class="stat"><b>${esc(o.cqr_dispatch_signals_on_audited_peaks)} / ${esc(String(o.audited_peaks_count || "").split("/")[0])}</b><span>dispatch signals on audited official peaks</span></div></div>` +
+        `<h3>Official 2024 4CP intervals (PUCT Docket 55999) vs our forecast</h3><table><thead><tr><th>Month</th><th>Official interval</th><th class="r">PUCT 15-min MW</th><th class="r">EIA hourly MW</th><th class="r">q50</th><th class="r">q90 CQR</th><th class="r">P(exceed)</th><th>Rule</th></tr></thead><tbody>${rows}</tbody></table>` +
+        `<p class="honest">Honest miss: the cost-threshold rule did not fire on the audited 2024 peaks. The realized load fell inside the q10–q90 band, but P(exceed) stayed under c*. PUCT 15-minute settlement MW and EIA hourly MW are two different metrics and are shown side by side, not reconciled. June 30, 2024 was a Sunday.</p>`;
+    },
+    weather() {
+      const w = S.wx; if (!w) return `<p class="lede">Weather ablation not loaded.</p>`;
+      const name = { load_only: "Load only (main backtest)", past_nasa_causal: "Past NASA POWER weather ≤ as_of", nwp_day_ahead_proxy: "Noisy day-ahead weather proxy" };
+      const rows = (w.arms || []).map((a) => `<tr><td>${esc(name[a.arm] || a.arm)}</td><td>${esc(a.causality)}</td><td class="r">${fmtN(a.mean_mae_48h_mw, 1)}</td><td class="r">${isNum(a.mae_delta_pct) && a.mae_delta_pct ? `${a.mae_delta_pct}%` : "—"}</td><td class="r">${fmtPct(a.coverage_q10_q90)}</td></tr>`).join("");
+      const sp = w.sep1_2020_spotlight || {};
+      const sprows = Object.keys(sp).map((k) => `<tr><td>${esc(name[k] || k)}</td><td>${esc(sp[k].actual_peak_he_ct)}</td><td>${esc(sp[k].predicted_peak_he_ct)}</td><td>${esc(sp[k].dispatch_window_ct)}</td><td>${sp[k].covers_1430_ct_peak ? "covered" : "missed"}</td><td class="r">${fmtN(sp[k].mae_48h_mw, 1)}</td></tr>`).join("");
+      return `<p class="lede">Side experiment, not the deployed policy: ${fmtN(w.nasa_rows_stored)} NASA POWER rows in ClickHouse <code>${esc(w.clickhouse_table)}</code>, joined with <code>ASOF JOIN</code>, ${fmtN(w.origins_evaluated)} origins, 3 arms.</p>` +
+        `<h3>3-arm ablation</h3><table><thead><tr><th>Arm</th><th>Causality</th><th class="r">MAE 48 h (MW)</th><th class="r">Δ MAE</th><th class="r">q10–q90 coverage</th></tr></thead><tbody>${rows}</tbody></table>` +
+        `<h3>September 1, 2020 · official peak at 14:30 CT</h3><table><thead><tr><th>Arm</th><th>Actual peak (HE)</th><th>Predicted peak (HE)</th><th>Dispatch window</th><th>14:30 peak</th><th class="r">MAE 48 h</th></tr></thead><tbody>${sprows}</tbody></table>` +
+        `<p class="honest">Honest miss: weather cuts the error but every arm still places the peak two hours late, so the early 14:30 CT peak is not covered. The third arm uses observed weather plus noise as a stand-in for an issued forecast. It is an upper bound, not a causal result.</p>`;
+    },
+    sql() {
+      const run = S.run || {}, sql = run.sql || {};
+      const zones = (run.zone_forecasts || []).map((z) => `<tr><td>${esc(z.gpu_hub_label || z.zone_id)}</td><td class="r">${fmtN(z.current_mw)}</td><td class="r">${fmtN(z.peak_q50_mw)}</td><td class="r">${fmtN(z.peak_q90_mw)}</td><td class="r">${isNum(z.stress_ratio) ? Number(z.stress_ratio).toFixed(3) : "—"}</td><td>${esc(z.stress_level || "")}</td></tr>`).join("");
+      return `<p class="lede">SQL executed by the Data and Forecast agents for run <code>${esc(run.run_id || "—")}</code>. The 4CP decision uses the <code>ERCOT_SYSTEM</code> aggregate only. Zonal q90s are never summed.</p>` +
+        Object.keys(sql).map((k) => `<h3>${esc(k)}</h3><pre class="sql">${esc(sql[k])}</pre>`).join("") +
+        (S.wx && S.wx.asof_join_sql ? `<h3>Weather ASOF JOIN</h3><pre class="sql">${esc(S.wx.asof_join_sql)}</pre>` : "") +
+        (zones ? `<h3>8 ERCOT weather zones · joint forecast${S.runDry ? " (dry-run fixture)" : ""}</h3><table><thead><tr><th>Zone · hub</th><th class="r">Now MW</th><th class="r">Peak q50</th><th class="r">Peak q90</th><th class="r">q90 ÷ hist. p95</th><th>Stress</th></tr></thead><tbody>${zones}</tbody></table>` : "");
+    },
+    langfuse() {
+      const run = S.run || {};
+      const rows = (run.langfuse_scores || []).map((s) => `<tr><td><code>${esc(s.name)}</code></td><td class="r">${esc(s.value)}</td><td>${esc(s.data_type || "")}</td><td>${esc(s.comment || "")}</td></tr>`).join("");
+      return `<p class="lede">Every LLM call, tool call and SQL query is a span. Scores are deterministic code, with no LLM-as-a-judge. Human sign-off adds an <code>ANNOTATION</code> score to the same trace.</p>` +
+        `<div class="stats"><div class="stat"><b>${isNum(run.total_cost_usd) ? `$${Number(run.total_cost_usd).toFixed(4)}` : "—"}</b><span>LLM cost of this run</span></div>` +
+        `<div class="stat"><b>${isNum(run.elapsed_ms) ? `${fmtN(run.elapsed_ms)} ms` : "—"}</b><span>wall time</span></div>` +
+        `<div class="stat"><b style="font-size:13px">${esc(run.orchestrator_mode || "—")}</b><span>orchestrator mode</span></div>` +
+        `<div class="stat"><b style="font-size:13px">${esc(run.run_id || "—")}</b><span>run_id, also stored in ClickHouse</span></div></div>` +
+        `<p style="margin:12px 0"><a class="btn-solid" href="${esc(S.runDry ? REFERENCE_TRACE_URL : (run.langfuse_url || REFERENCE_TRACE_URL))}" target="_blank" rel="noopener noreferrer">${S.runDry ? "Open reference trace in Langfuse ↗" : "Open this trace in Langfuse ↗"}</a>` +
+        `${S.runDry ? ` <span style="font-size:12px">Dry-run traces stay local. The link opens a recorded live run.</span>` : ""}</p>` +
+        `<h3>Scores on this run</h3><table><thead><tr><th>Score</th><th class="r">Value</th><th>Type</th><th>Comment</th></tr></thead><tbody>${rows || `<tr><td colspan="4">No scores yet.</td></tr>`}</tbody></table>`;
+    },
+    hyp() {
+      const h = S.h;
+      const f = (id, label, hint, v, step) => `<label>${label} <em>${hint}</em><input type="number" id="${id}" value="${v}" step="${step}" min="0"/></label>`;
+      return `<p class="lede">These are editable hypotheses, not quoted tariffs. Apply sends them through <code>POST /api/run</code> and re-runs the agents.</p><h3>Economics & constraints</h3><div class="hyp">` +
+        f("h-tariff", "Transmission charge", "$/MW·yr · not verified", h.tariff, 1000) + f("h-cost", "Curtailment cost", "$/MWh · not sourced", h.cost, 10) +
+        f("h-flex", "Flexible GPU load", "MW", h.flex, 1) + f("h-budget", "Monthly curtailment budget", "hours", h.budget, 1) + f("h-used", "Hours already used", "this month", h.used, 0.5) +
+        `<label>Regime <em>peaks per year</em><select id="h-peaks"><option value="4"${h.peaks === 4 ? " selected" : ""}>4CP · in force</option><option value="12"${h.peaks === 12 ? " selected" : ""}>12CP · PUCT 58000 proposal</option></select></label>` +
+        `<label>Curb window <em>hours</em><select id="h-window">${[1, 2, 3, 4].map((n) => `<option value="${n}"${h.window === n ? " selected" : ""}>${n} h</option>`).join("")}</select></label>` +
+        `<label>Online CQR <em>conformal recalibration</em><select id="h-cqr"><option value="1"${h.cqr ? " selected" : ""}>On</option><option value="0"${h.cqr ? "" : " selected"}>Off</option></select></label></div>` +
+        `<p style="margin-top:14px;display:flex;gap:8px"><button type="button" class="btn-solid" id="h-apply">Apply & re-run</button><button type="button" class="btn-solid" id="h-reset" style="background:var(--ink-2)">Reset defaults</button></p>` +
+        `<p class="honest">Break-even threshold: c* = max(curtailment cost ÷ avoided charge, floor). With these values: ${fmtN(h.window)} h × $${fmtN(h.cost)} ÷ $${fmtN(h.tariff / h.peaks)} = ${fmtPct((h.window * h.cost) / (h.tariff / h.peaks))} before the floor.</p>`;
+    },
+    sources() {
+      const li = (t, d, u) => `<li><b>${t}</b> ${d}${u ? ` <a href="${u}" target="_blank" rel="noopener noreferrer">source ↗</a>` : ""}</li>`;
+      return `<p class="lede">What is checked against a primary source, what is a hypothesis, and what we refuse to show. Full audit: <code>docs/RESEARCH_4CP.md</code>.</p><div class="src"><div>` +
+        `<h3>Verified against sources</h3><ul>` +
+        li("Official 2024 4CP intervals.", "Jun 30 17:45 (a Sunday), Jul 1 17:00, Aug 20 17:00, Sep 20 16:00 CT. Average 81,042.66 MW. ERCOT filing, PUCT Docket 55999.", "https://interchange.puc.texas.gov/Documents/55999_84_1445376.PDF") +
+        li("Operational peak is not the settlement peak.", "In June 2024 the official interval ranked 33rd in real-time load. The interval is only fixed after month end.", "https://blog.gridstatus.io/ercot-4cp-2025-june/") +
+        li("Measured load is already shaved.", "ERCOT estimates about 4.65 GW of crypto and 4CP curtailment at the August 18, 2025 peak.", "https://www.ercot.com/files/docs/2025/09/15/12-Summer-2025-Operational-and-Market-Review.pdf") +
+        li("The rule may change.", "PUCT Project 58000 proposes 12 peaks on 30-minute intervals and a minimum billing demand for large loads. Not adopted as of Dec 5, 2026. The engine takes peaks per year as a parameter.", "https://www.ercot.com/files/docs/2026/07/23/PUCT-Project-58000-pfp_adopted-9-July-2026.pdf") +
+        li("Flex tiers 0–3.", "Flex 0 (real-time inference) is never curtailed. Emerald AI trial: 256 A100s, −25% for 3 h. Vendor preprint.", "https://arxiv.org/html/2507.00909v1") +
+        li("Human approval before actuation.", "Google SRE runs critical operations at autonomy level L2 with a Red Button.", "https://sre.google/resources/practices-and-processes/ai-engineering-reliable-operations/") +
+        li("EIA-930 timestamps are hour-ending averages.", "Joins against 15-minute intervals need an explicit shift.", "https://www.eia.gov/electricity/930-content/about.html") +
+        `</ul></div><div><h3>Hypotheses · editable, not verified</h3><ul>` +
+        li("Transmission charge", `$${fmtN(S.h.tariff)}/MW·yr.`) + li("Curtailment cost", `$${fmtN(S.h.cost)}/MWh.`) + li("GPU density", `${GPUS_PER_MW} GPUs per MW.`) +
+        li("GPU job registry", "synthetic sandbox (<code>is_synthetic=True</code>).") + li("Hourly proxy", "the ClickHouse series is hourly, settlement is 15-minute.") + li("2018–2021 peak labels", "taken from PUCT filings, not independently reconciled. 2024 is.") +
+        `</ul><h3>Data</h3><ul>` + li("ercot", "8 weather zones, hourly, 2004–2021 (event table).") + li("EIA-930", "2024 hourly, added by the team, kept out of the backtest score.") + li("NASA POWER", "weather for the side ablation only.") +
+        `</ul><h3>Refuted · never shown</h3><ul>` + li("“25% for 200 h for 1 GW priority interconnection”", "attributed to Emerald AI. Failed verification.") + li("“EIA-930 hourly data has no imputation”", "Failed verification.") + `</ul></div></div>`;
+    },
+  };
+  function openSheet(name) {
+    S.sheet = name;
+    $("sheet-h").innerHTML = SHEETS.map(([k, l]) => `<button type="button" data-sheet="${k}" class="${k === name ? "on" : ""}">${l}</button>`).join("") + `<button type="button" class="x" id="sheet-x" aria-label="Close">✕ Esc</button>`;
+    $("sheet-b").innerHTML = SHEET[name]();
+    $("sheet-b").scrollTop = 0;
+    $("sheet").hidden = false;
+    document.querySelectorAll(".dock button").forEach((b) => b.classList.toggle("on", b.dataset.sheet === name));
+  }
+  function closeSheet() { S.sheet = null; $("sheet").hidden = true; document.querySelectorAll(".dock button").forEach((b) => b.classList.remove("on")); }
+  function applyHyp(reset) {
+    if (reset) S.h = { ...DEFAULT_H };
+    else {
+      const n = (id, d) => { const v = Number($(id).value); return Number.isFinite(v) && v >= 0 ? v : d; };
+      S.h = { tariff: n("h-tariff", 70000) || 70000, cost: n("h-cost", 250), flex: n("h-flex", 40) || 40, budget: n("h-budget", 18), used: n("h-used", 4),
+        peaks: Number($("h-peaks").value) || 4, window: Number($("h-window").value) || 2, cqr: $("h-cqr").value === "1" };
+    }
+    closeSheet(); if (S.beat === 5) setBeat(0); run();
+  }
+
+  // ----------------------------------------------------------------- events
+  function wire() {
+    $("run").addEventListener("click", run);
+    $("replay").addEventListener("click", () => { if (S.run && !S.running) playChat(); });
+    $("chat").addEventListener("click", (e) => { const t = e.target.closest(".m-tx.clamp"); if (t) t.classList.toggle("open"); });
+    $("red").addEventListener("click", () => { S.paused = !S.paused; $("red").setAttribute("aria-pressed", String(S.paused)); $("red").textContent = S.paused ? "▶ Resume" : "■ Pause all"; renderGate(true); });
+    $("scenario").addEventListener("change", run);
+    document.querySelectorAll(".seg button").forEach((b) => b.addEventListener("click", () => {
+      S.mode = b.dataset.mode; document.querySelectorAll(".seg button").forEach((x) => x.classList.toggle("on", x === b)); run();
+    }));
+    $("b-approve").addEventListener("click", () => hitl("APPROVED"));
+    $("b-halve").addEventListener("click", () => hitl("REDUCED"));
+    $("b-hold").addEventListener("click", () => hitl("REJECTED"));
+    $("beats").addEventListener("click", (e) => { const b = e.target.closest(".beat"); if (b) setBeat(S.beat === +b.dataset.beat ? 0 : +b.dataset.beat); });
+    document.querySelector(".dock").addEventListener("click", (e) => { const b = e.target.closest("[data-sheet]"); if (b) openSheet(b.dataset.sheet); });
+    $("sheet").addEventListener("click", (e) => {
+      if (e.target.id === "sheet" || e.target.closest("#sheet-x")) { closeSheet(); if (S.beat === 5) setBeat(0); return; }
+      const t = e.target.closest("[data-sheet]"); if (t) { openSheet(t.dataset.sheet); return; }
+      if (e.target.id === "h-apply") applyHyp(false);
+      if (e.target.id === "h-reset") applyHyp(true);
+    });
+    $("fan-stage").addEventListener("mousemove", fanHover);
+    $("fan-stage").addEventListener("mouseleave", fanLeave);
+    document.addEventListener("keydown", (e) => {
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      const tag = (e.target.tagName || "").toLowerCase();
+      if (e.key === "Escape") { if (S.sheet) { closeSheet(); if (S.beat === 5) setBeat(0); } else setBeat(0); e.target.blur && e.target.blur(); return; }
+      if (tag === "input" || tag === "select" || tag === "textarea") return;
+      if (e.key === "ArrowRight") { e.preventDefault(); setBeat(S.beat + 1); }
+      else if (e.key === "ArrowLeft") { e.preventDefault(); setBeat(S.beat - 1); }
+      else if (/^[0-5]$/.test(e.key)) setBeat(+e.key);
+      else if (e.key === "r" || e.key === "R") run();
+    });
+    let rt = null;
+    window.addEventListener("resize", () => { clearTimeout(rt); rt = setTimeout(() => renderFan(false), 120); });
+  }
+
+  // ------------------------------------------------------------------- boot
+  async function boot() {
+    renderMark(); wire(); renderGate(); renderJobs();
+    try {
+      const sc = await api("/api/scenarios", {}, 15000);
+      S.scenarios = sc.scenarios || [];
+      $("scenario").innerHTML = S.scenarios.map((s) => `<option value="${esc(s.id)}">${esc(s.label)}</option>`).join("") || "<option>No scenario</option>";
+    } catch { $("scenario").innerHTML = "<option>Scenarios unavailable</option>"; }
+    api("/api/backtest", {}, 60000).then((b) => { S.backtest = b; renderJobs(); if (S.beat === 5) renderCaption(); if (S.sheet === "backtest") openSheet("backtest"); }).catch(() => {});
+    api("/api/ood2024", {}, 60000).then((o) => { S.ood = o; }).catch(() => {});
+    api("/api/weather-ablation", {}, 60000).then((w) => { S.wx = w; }).catch(() => {});
+    if (new URLSearchParams(location.search).get("mode") === "dry") { S.mode = "dry"; document.querySelectorAll(".seg button").forEach((x) => x.classList.toggle("on", x.dataset.mode === "dry")); }
+    await run();
+  }
+  document.addEventListener("DOMContentLoaded", boot);
+})();
+</script>
+</body>
+</html>
