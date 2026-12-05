@@ -37,6 +37,7 @@ To avoid merge conflicts when running Antigravity, Codex (Astra), and Claude Cod
 - **Never** edit `src/contracts.py` without broadcasting to the team.
 - Run `./scripts/check` before every commit. Conventional commits (`feat:`, `fix:`, `docs:`, `test:`, `sql:`). **Zero attribution trailers.** Never commit `.env` or secrets.
 - **Live Infra & Verified Research:** See [`docs/INFRA_AND_BULK_INGEST.md`](docs/INFRA_AND_BULK_INGEST.md) (ClickHouse Cloud HTTPS `:443`, Langfuse v4 OTel, AWS S3 `s3()` bulk ingest, AWS Bedrock fallback) and [`docs/RESEARCH_4CP.md`](docs/RESEARCH_4CP.md) (verified 2024 PUCT 55999 peaks, PUCT 58000 / 12CP risk, Flex 0–3 tiers, Google SRE L2 Red Button, and banned refuted claims).
+- **Top-Add Roadmap & Visual Polish Brief (DO NOT duplicate Thé Phiet's ML calculations):** See [`docs/TOP_ADD_AND_VISUAL_BRIEF.md`](docs/TOP_ADD_AND_VISUAL_BRIEF.md) & [`slides/ART_DIRECTION.md`](slides/ART_DIRECTION.md) — specifies **#1 Joint Multivariate 8-Zone `(1,8,336)` + ISA-101 Texas SVG Choropleth**, **#2 NASA POWER Satellite (`ercot_weather_nasa`) + ClickHouse `ASOF JOIN` + 3-Arm Ablation resolving Sept 1, 2020 (14:30 CT)**, and the **Optimistral × ISA-101 × Fissure** UI visual upgrade playbook. **Thé Phiet (`SpaceSpectreTP`)** owns all backend ML/backtest/ablation computations; UI/Doc/Slide agents wire strictly to frozen JSON/API contracts.
 
 ---
 
