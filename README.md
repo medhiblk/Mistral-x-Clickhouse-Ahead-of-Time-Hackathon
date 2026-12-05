@@ -3,12 +3,27 @@
 > **Mistral AI × ClickHouse × Langfuse — *Ahead of Time* Hackathon (Paris, Dec 5, 2026)**  
 > **Track 3 · The Plant Room** — Forecast Texas grid peaks 48h ahead with **Timestral-209M (21 quantiles)** over **ClickHouse Cloud SQL**, prescribe SLA-safe GPU load shedding with **Mistral Large 4 + Ministral-14B**, enforce a **100% deterministic code Critic VETO + HITL gate**, and prove every decision with deterministic code evaluators & Experiments in **Langfuse Cloud**.
 
+![COUPE LES GPU — Optimistral Dispatch Cockpit](docs/optimistral_dashboard.png)
+
 ---
+
+## Équipe et contributions
+
+**COUPE LES GPU** · Ahead of Time · Track 3 — *The Plant Room*
+
+| Membre | Contributions au projet |
+| --- | --- |
+| [Medhi Balouka (@medhiblk)](https://github.com/medhiblk) | Données ERCOT et ClickHouse, échantillon EIA pour l’équipe, requêtes de replay, documentation d’architecture et pitch. |
+| [@SpaceSpectreTP](https://github.com/SpaceSpectreTP) | Pipeline ERCOT, intégration Timestral et ClickHouse, orchestration, Critic, backtests et évaluations Langfuse. |
+| [John El Yahchouchi (@johnelyahchouchi)](https://github.com/johnelyahchouchi) | Évaluation des prévisions, choix du contexte historique, recalibration des quantiles et comparaison des politiques. |
+| [@Duflosth](https://github.com/Duflosth) | Cockpit web, visualisation des huit zones et des résultats météo, intégration de l’interface avec l’API et mise à jour des slides. |
+
+Les contributions aux recherches 4CP, à l’ingestion et aux slides apparaissent aussi dans l’[historique Git sous la signature `zygfried`](https://github.com/medhiblk/Mistral-x-Clickhouse-Ahead-of-Time-Hackathon/commit/a751b53).
 
 ## Live Verified Proof Links (Judge-Clickable · Unauthenticated `HTTP 200` Verified)
 
-- **Live Public ReAct Agent Trace (`2020-06-08` Slide-13 Hero · 4-turn `live_react:mistral-large-4` executing 5 autonomous tool calls + `ministral-14b-latest` numeric guard + `Timestral-209M` + Critic `VETO -> GO` + HITL `APPROVED` · `$0.00566/run` · `24.0 tCO₂` peaker avoided):**  
-  https://cloud.langfuse.com/project/cmxacpdoh00g0ad0eba49uq2s/traces/403b37de2487cfc0036ad0b0371980de
+- **Live Public ReAct Agent Trace (`2020-06-08` Slide-13 Hero · 4-turn `live_react:mistral-large-4` executing autonomous tool calls + `ministral-14b-latest` numeric guard + `Timestral-209M` + Critic `VETO -> GO` + HITL `APPROVED` · `$0.00573/run` · `24.0 tCO₂` peaker avoided):**  
+  https://cloud.langfuse.com/project/cmxacpdoh00g0ad0eba49uq2s/traces/0d7c855443a7c961b10b0cacf20b793b
 - **Live Langfuse Cloud Dataset (`ercot-4cp-2018-2020-official-peaks`, 12 official peaks) + Side-by-Side Experiments (100% independent Hour-Ending deterministic code evaluators, zero LLM-as-a-judge):**
   - `ercot-4cp-timestral-2880h-long-ctx-10of12` (**🏆 10/12 hits (83.3%) · +$5,500,000 net · Native 4-month `2,880h` long context, MAE 2,103 MW (−4.6%), zero external data**): https://cloud.langfuse.com/project/cmxacpdoh00g0ad0eba49uq2s/experiments/results?baseline=b419b8561df750b5
   - `ercot-4cp-timestral-2880h-cqr-10of12` (**10/12 hits · +$5,340,000 net · Native `2,880h` + Online CQR, 78.5% coverage**): https://cloud.langfuse.com/project/cmxacpdoh00g0ad0eba49uq2s/experiments/results?baseline=238d26fbf4a2b58e
@@ -138,8 +153,8 @@ cp .env.example .env
 .venv/bin/python -m src.run_holdout --as-of "2020-08-12T06:00:00" --horizon 48 --dry-run
 .venv/bin/python -m src.run_holdout --as-of "2020-06-08T06:00:00" --horizon 48 --window-hours 2 --hours-used 4 --approve APPROVED
 
-# 4. Launch the Optimistral Web UI + CORS JSON API (http://127.0.0.1:8000/) OR the backup Streamlit cockpit
-.venv/bin/python -m src.api --port 8000
+# 4. Launch the Optimistral Web Cockpit + CORS JSON API (http://127.0.0.1:8000/) OR the Streamlit Dispatch Cockpit
+.venv/bin/python -m src.api --port 8000   # Serves the Optimistral Web Cockpit directly at http://127.0.0.1:8000/
 .venv/bin/streamlit run src/ui.py
 
 # 5. Optional: bootstrap an EMPTY private ClickHouse Cloud instance (refuses to overwrite non-empty tables)

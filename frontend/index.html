@@ -206,6 +206,7 @@
               <h2 id="tx-title">Texas · 8 ERCOT weather zones</h2>
               <p class="card-sub" id="tx-sub">Zonal stress from the Data Agent + ClickHouse backtest view.</p>
             </div>
+            <span id="tx-badge" class="tag is-cyan tx-badge" hidden></span>
           </header>
           <p class="math-guard"><b>Math guard</b> 4CP decision stays strictly <code>ERCOT_SYSTEM</code> univariate — zonal q90s are never summed.</p>
           <div class="tx-wrap">
@@ -259,6 +260,10 @@
           <div class="cards4" id="bt-wins"></div>
           <h3 class="sub">Honest misses</h3>
           <div class="cards4" id="bt-misses"></div>
+          <section class="wx-card" id="wx-card" aria-labelledby="wx-title">
+            <h3 class="sub" id="wx-title">NASA POWER Satellite Weather Ablation (ClickHouse ASOF JOIN)</h3>
+            <div id="wx-body"><p class="empty">Loading the NASA POWER weather ablation…</p></div>
+          </section>
           <details class="details" id="bt-sens-wrap">
             <summary>4CP vs 12CP × tariff × deferral sensitivity matrix</summary>
             <div class="tbl-wrap" id="bt-sens"></div>
