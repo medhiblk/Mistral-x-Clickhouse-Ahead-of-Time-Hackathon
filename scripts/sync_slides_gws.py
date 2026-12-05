@@ -23,9 +23,11 @@ from typing import Any
 REPO_ROOT = Path(__file__).resolve().parent.parent
 SLIDES_DIR = REPO_ROOT / "slides"
 PDF_PATH = SLIDES_DIR / "coupe_les_gpu.pdf"
+PPTX_PATH = SLIDES_DIR / "coupe_les_gpu.pptx"
 TEX_PATH = SLIDES_DIR / "coupe_les_gpu.tex"
 LINKS_PATH = SLIDES_DIR / "gws_links.json"
 BACKTEST_PATH = REPO_ROOT / "data" / "backtest_results_2018_2020.json"
+PPTX_MIME = "application/vnd.openxmlformats-officedocument.presentationml.presentation"
 
 TEAM_NOTES_MARKER = "=== NOTES ÉQUIPE (ZONE LIBRE — PRÉSERVÉE À CHAQUE SYNC) ==="
 DEFAULT_TEAM_NOTES = (
@@ -108,6 +110,7 @@ def _extract_existing_team_notes(doc_id: str) -> str:
 
 
 def _build_collaborative_doc_html(
+    slides_url: str,
     pdf_url: str,
     folder_url: str,
     team_notes: str,
@@ -167,8 +170,9 @@ def _build_collaborative_doc_html(
 </div>
 
 <p style="margin-top:14px;">
-  <b>Liens rapides (partagés équipe) :</b><br/>
-  • <b>Slides PDF (LaTeX Beamer, auto-maj) :</b> <a href="{html.escape(pdf_url)}">{html.escape(pdf_url)}</a><br/>
+  <b>Liens rapides (partagés équipe — tous éditables) :</b><br/>
+  • <b>Google Slides (100 % éditable par l'équipe — DA Mistral × Fissure × Optimus) :</b> <a href="{html.escape(slides_url)}">{html.escape(slides_url)}</a><br/>
+  • <b>Slides PDF (LaTeX Beamer, auto-maj 20 min) :</b> <a href="{html.escape(pdf_url)}">{html.escape(pdf_url)}</a><br/>
   • <b>Dossier Google Drive partagé :</b> <a href="{html.escape(folder_url)}">{html.escape(folder_url)}</a><br/>
   • <b>GitHub Équipe :</b> <a href="https://github.com/medhiblk/Mistral-x-Clickhouse-Ahead-of-Time-Hackathon">github.com/medhiblk/Mistral-x-Clickhouse-Ahead-of-Time-Hackathon</a><br/>
   • <b>Trace Langfuse publique ($0.00345 live 2020-06-08) :</b> <a href="https://cloud.langfuse.com/project/cmxacpdoh00g0ad0eba49uq2s/traces/1509b9d4e6bc10a629200e78f3da6134">Ouvrir la trace Langfuse</a> · <a href="https://cloud.langfuse.com/project/cmxacpdoh00g0ad0eba49uq2s/experiments/results?baseline=e669a415c2856372">4 Dataset Experiments</a><br/>
@@ -313,10 +317,85 @@ def main() -> None:
         )
         print(f"Updated Slides PDF in-place: {state['pdf_url']}")
 
+    # 2b. Create editable Google Slides deck (once, so teammates' edits are never overwritten!)
+    #     + keep an auto-updated latest-metrics mirror slide deck in-place.
+    if PPTX_PATH.exists():
+        slides_id = state.get("slides_file_id")
+        if not slides_id:
+            sl_res = _gws_json(
+                [
+                    "drive",
+                    "files",
+                    "create",
+                    "--json",
+                    json.dumps(
+                        {
+                            "name": "COUPE LES GPU — Pitch Deck (Google Slides Éditable Équipe)",
+                            "mimeType": "application/vnd.google-apps.presentation",
+                            "parents": [folder_id],
+                        }
+                    ),
+                    "--upload",
+                    "slides/coupe_les_gpu.pptx",
+                    "--upload-content-type",
+                    PPTX_MIME,
+                ]
+            )
+            slides_id = sl_res["id"]
+            _share_anyone_writer(slides_id)
+            state["slides_file_id"] = slides_id
+            state["slides_url"] = f"https://docs.google.com/presentation/d/{slides_id}/edit?usp=sharing"
+            print(f"Created editable Google Slides: {state['slides_url']}")
+        else:
+            print(f"Preserved teammate-editable Google Slides (not overwritten): {state['slides_url']}")
+
+        mirror_id = state.get("slides_autosync_file_id")
+        if not mirror_id:
+            m_res = _gws_json(
+                [
+                    "drive",
+                    "files",
+                    "create",
+                    "--json",
+                    json.dumps(
+                        {
+                            "name": "COUPE LES GPU — Auto-Sync Latest Metrics (Google Slides)",
+                            "mimeType": "application/vnd.google-apps.presentation",
+                            "parents": [folder_id],
+                        }
+                    ),
+                    "--upload",
+                    "slides/coupe_les_gpu.pptx",
+                    "--upload-content-type",
+                    PPTX_MIME,
+                ]
+            )
+            mirror_id = m_res["id"]
+            _share_anyone_writer(mirror_id)
+            state["slides_autosync_file_id"] = mirror_id
+            state["slides_autosync_url"] = f"https://docs.google.com/presentation/d/{mirror_id}/edit?usp=sharing"
+            print(f"Created Auto-Sync Google Slides mirror: {state['slides_autosync_url']}")
+        else:
+            _gws_json(
+                [
+                    "drive",
+                    "files",
+                    "update",
+                    "--params",
+                    json.dumps({"fileId": mirror_id}),
+                    "--upload",
+                    "slides/coupe_les_gpu.pptx",
+                    "--upload-content-type",
+                    PPTX_MIME,
+                ]
+            )
+            print(f"Updated Auto-Sync Google Slides mirror in-place: {state['slides_autosync_url']}")
+
     # 3. Create or update editable collaborative Google Doc (preserving team notes!)
     doc_id = state.get("doc_file_id")
     team_notes = _extract_existing_team_notes(doc_id) if doc_id else DEFAULT_TEAM_NOTES
     doc_html = _build_collaborative_doc_html(
+        slides_url=state.get("slides_url", state["pdf_url"]),
         pdf_url=state["pdf_url"],
         folder_url=state["folder_url"],
         team_notes=team_notes,
