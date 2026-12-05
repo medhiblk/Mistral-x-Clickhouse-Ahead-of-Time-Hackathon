@@ -4,6 +4,7 @@
 
 ## Team Ideation & Docs
 - 💡 **[THOMASIDEA.md](THOMASIDEA.md)** — Les 2 pistes Open Track de Thomas (`GRID-REBALANCE` sur `mexico_city_bikes` 39M rows + `NAPPE-ZERO` Farming sur Hub'Eau & VigiEau).
+- **[Idées de projets — Medhi Balouka](IDEES_PROJETS_MEDHI_BALOUKA.md)** — PharmaStock et quatre pistes pour les stocks hospitaliers.
 - 📋 **[docs/HACKATHON_CONTEXT.md](docs/HACKATHON_CONTEXT.md)** — Official schedule, tracks, judging rubric (100 pts), and required 5-beat demo script.
 - 🤖 **[AGENTS.md](AGENTS.md)** — Engineering guardrails and canonical multi-agent architecture.
 
