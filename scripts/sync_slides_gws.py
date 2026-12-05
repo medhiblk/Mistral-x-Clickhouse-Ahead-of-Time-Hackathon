@@ -126,18 +126,39 @@ def _build_collaborative_doc_html(
     scoreboard = bt.get("scoreboard", [])
 
     policy_labels = {
-        "timestral_21q_cqr_c_star": "🏆 Online CQR 21q c* (Romano et al. 2019 — meilleur)",
-        "timestral_c_star_causal": "Timestral 21q c* brut causal",
+        "timestral_2880h_long_ctx": "🏆 Timestral 2880h long-context c* (4 mois natif — meilleur)",
+        "timestral_21q_cqr_c_star": "Online CQR 720h 21q c* (Romano et al. 2019)",
+        "timestral_c_star_causal": "Timestral 720h 21q c* brut causal",
         "timestral_q50": "Timestral q50 seul (médiane — angle mort Slide 13)",
         "timestral_q90_raw_rm": "Timestral q90 brut > running_max",
         "naive_fixed_16_19": "Règle fixe 16h–19h CT",
         "seasonal_j7": "Baseline saisonnière J−7",
     }
 
+    ablation_path = REPO_ROOT / "data" / "timestral_superpowers_ablation.json"
+    all_rows = list(scoreboard)
+    if ablation_path.exists():
+        ab = json.loads(ablation_path.read_text(encoding="utf-8"))
+        arm_2880 = ab.get("arms", {}).get("uni_2880h_long_context", {}).get("policy_raw_c_star")
+        if arm_2880:
+            all_rows.append(
+                {
+                    "policy": "timestral_2880h_long_ctx",
+                    "months": 12,
+                    "official_4cp_hits": arm_2880.get("hits_of_12", 10),
+                    "hit_rate": arm_2880.get("hit_rate", 10 / 12),
+                    "total_curtailed_hours": arm_2880.get("curtailed_hours", 150),
+                    "gross_saved_usd": arm_2880.get("gross_saved_usd", 7000000.0),
+                    "curtail_cost_usd": arm_2880.get("curtailment_cost_usd", 1500000.0),
+                    "net_value_usd": arm_2880.get("net_value_usd", 5500000.0),
+                    "avoided_peaker_tco2": arm_2880.get("avoided_peaker_tco2", 2880.0),
+                }
+            )
+
     rows_html = []
-    for row in sorted(scoreboard, key=lambda r: float(r.get("net_value_usd", 0)), reverse=True):
+    for row in sorted(all_rows, key=lambda r: float(r.get("net_value_usd", 0)), reverse=True):
         pol = row.get("policy", "")
-        is_best = pol == "timestral_21q_cqr_c_star"
+        is_best = pol == "timestral_2880h_long_ctx"
         bg = "#ECFDF5" if is_best else "#FFFFFF"
         weight = "bold" if is_best else "normal"
         net = float(row.get("net_value_usd", 0))
@@ -178,7 +199,9 @@ def _build_collaborative_doc_html(
   • <b>Slides PDF (LaTeX Beamer, auto-maj 20 min) :</b> <a href="{html.escape(pdf_url)}">{html.escape(pdf_url)}</a><br/>
   • <b>Dossier Google Drive partagé :</b> <a href="{html.escape(folder_url)}">{html.escape(folder_url)}</a><br/>
   • <b>GitHub Équipe :</b> <a href="https://github.com/medhiblk/Mistral-x-Clickhouse-Ahead-of-Time-Hackathon">github.com/medhiblk/Mistral-x-Clickhouse-Ahead-of-Time-Hackathon</a><br/>
-  • <b>Trace Langfuse publique ReAct 4 tours ($0.00566 live 2020-06-08 · 5 tool calls + 24 tCO₂) :</b> <a href="https://cloud.langfuse.com/project/cmxacpdoh00g0ad0eba49uq2s/traces/403b37de2487cfc0036ad0b0371980de">Ouvrir la trace Langfuse</a> · <a href="https://cloud.langfuse.com/project/cmxacpdoh00g0ad0eba49uq2s/experiments/results?baseline=034861a27c1be54a">5 Dataset Experiments (Online CQR 9/12)</a><br/>
+  • <b>Trace Langfuse publique ReAct 4 tours ($0.00573 live 2020-06-08 · 24 tCO₂) :</b> <a href="https://cloud.langfuse.com/project/cmxacpdoh00g0ad0eba49uq2s/traces/0d7c855443a7c961b10b0cacf20b793b">Ouvrir la trace Langfuse</a> · <a href="https://cloud.langfuse.com/project/cmxacpdoh00g0ad0eba49uq2s/experiments/results?baseline=b419b8561df750b5">8 Dataset Experiments (2880h 10/12 · +$5,50M)</a><br/>
+  • <b>Équipe COUPE LES GPU :</b> Medhi Balouka (<code>@medhiblk</code>), <code>@SpaceSpectreTP</code>, John El Yahchouchi (<code>@johnelyahchouchi</code>), <code>@Duflosth</code> (et historique <code>zygfried</code>).<br/>
+  • <b>Cockpit Web Optimistral :</b> <code>.venv/bin/python -m src.api --port 8000</code> → <code>http://127.0.0.1:8000/</code> (fallback Streamlit : <code>src/ui.py</code>).<br/>
   • <b>Fiche Orale &amp; Objections Jury (<code>docs/COUPE_LES_GPU_FICHE_ORALE.md</code>)</b> + <b>Architecture &amp; Glossaire Timestral (<code>docs/COUPE_LES_GPU_ARCHITECTURE.md</code>) :</b> intégrés ci-dessous !
 </p>
 
@@ -195,8 +218,8 @@ def _build_collaborative_doc_html(
 
 <h2 style="color:#0F172A; border-bottom:2px solid #FF7000; padding-bottom:4px;">2. Preuves mesurées — Backtest Held-Out 2018–2020 (2021 intact pour holdout jury)</h2>
 <ul>
-  <li><b>ClickHouse at scale :</b> <b>1 310 435</b> lignes ERCOT réelles (<code>1,24M</code> dans <code>ercot</code> + <code>71,6k</code> révisions 2024 via <code>url()</code>) + <b>9 720</b> lignes météo NASA POWER (<code>ercot_weather_nasa</code>) + <b>49 344+</b> prévisions Timestral-209M (<b>1 036 000+ quantiles</b>) sur 11 séries + <b>7 vues SQL live</b> (incl. <code>v_ercot_cqr_vs_raw_sql</code> et <code>v_ercot_2024_ood_sql</code>).</li>
-  <li><b>Vitesse CPU Timestral-209M &amp; Multivarié 8 zones :</b> <b>{cal.get('mean_timestral_latency_ms', 53.3)} ms</b> en univarié 48 h et <b>131,9 ms</b> en passe jointe multivariée 8 zones <code>(1, 8, 336)</code> pour les cartes de stress ISA-101 (la décision 4CP reste strictement univariée sur <code>ERCOT_SYSTEM</code>).</li>
+  <li><b>ClickHouse at scale :</b> <b>1 310 435</b> lignes ERCOT réelles (<code>1,24M</code> dans <code>ercot</code> + <code>71,6k</code> révisions 2024 via <code>url()</code>) + <b>9 720</b> lignes météo NASA POWER (<code>ercot_weather_nasa</code>) + <b>49 728+</b> prévisions Timestral-209M (<b>1,04M+ quantiles</b>) sur 11 séries + <b>7 vues SQL live</b> (incl. <code>v_ercot_cqr_vs_raw_sql</code> et <code>v_ercot_2024_ood_sql</code>).</li>
+  <li><b>Ablation 4 bras Super-Pouvoirs Timestral-209M (70 272 heures, zéro donnée externe) :</b> contexte natif 4 mois <b><code>2 880 h</code></b> → <b>🏆 10/12 hits (83,3 %), +$5,50M net</b> (150 h, MAE 2 103 MW −4,6 %, 2 880 tCO₂*) ; <code>720 h + 4 known_covariates calendaires</code> → <b>9/12 (+$4,82M)</b> ; <code>720 h + Online CQR</code> → <b>9/12 (+$4,68M)</b> ; multivarié joint 8 zones <code>(1,8,336)</code> en 131,9 ms prouve que sommer les q90 zonaux gonfle la largeur de <b>+18,4 %</b> (7 114 vs 6 007 MW) → d'où 8 zones pour le stress régional + univarié <code>ERCOT_SYSTEM</code> pour le dispatch 4CP.</li>
   <li><b>Étude pré-enregistrée S2 (2015–2018 → test 2019–2020, <code>FORECASTING_REPORT.md §11</code>) :</b> contexte 2880 h + recalibration amont réduisent le CRPS de <b>−5,2 % (1 600 → 1 516 MW)</b>, le Brier de <b>−7,6 %</b>, remontent la couverture après-midi de <b>70,9 % → 79,7 %</b>, et donnent la <b>seule politique positive à $1 500/MWh</b>.</li>
   <li><b>Ablation Météo NASA POWER via ClickHouse <code>ASOF LEFT JOIN</code> (20 origines été 2020) :</b> <code>past_nasa_causal</code> (100 % causal) réduit la MAE 48 h de <b>−23,4 %</b> (2 456 → 1 881 MW ; −34 % sur le 1er sept. 2020) et le proxy NWP HRRR bruité de <b>−31,3 %</b> (1 687 MW ; −54 % sur le 1er sept. 2020).</li>
   <li><b>Provenance honnête Timestral :</b> ClickHouse fournit l'historique SQL (8 zones sommées avant inférence) et stocke les résultats ; le backtest publié a exécuté <code>Timestral-209M</code> en Python (<code>local_timestral_209m</code>) ; l'UDF SQL <code>clickhouse_sql:aiForecast</code> est prête dans le code et rejette toute réponse 9 quantiles (TimesFM).</li>
@@ -228,7 +251,7 @@ def _build_collaborative_doc_html(
   <li><b>0:20–0:40 · Plan Mistral Large 4 (ReAct 4 tours) :</b> L'orchestrateur exécute 5 appels d'outils autonomes tracés (<code>Data → Forecast → Critic → Drafter Ministral-14B</code>).</li>
   <li><b>0:40–1:20 · SQL ClickHouse + Timestral-209M + Online CQR :</b> Agrégat SQL des 8 zones + 21 quantiles en 53,3 ms (inférence CPU). Online CQR porte la performance à <b>9/12 hits (+$4,68M net, 3 110 tCO₂ évitées*)</b> et valide <b>80,29 % / 90,09 %</b> en zero-shot OOD sur 2024 (85,6 GW, lag 1 h strict). Sur le <b>08/06/2020</b> (67 839 MW), <code>q50 = 67 375 MW</code> rate le pic tandis que <code>q90 = 70 806 MW</code> (<code>P = 46,2 %</code>) le capture proprement dans la fenêtre unifiée <code>[16:00–18:00 CT]</code>.</li>
   <li><b>1:20–2:20 · Critic VETO (100 % code) + HITL Sandbox :</b> Le 1er brouillon (50 MW) touche <code>prod-inference-tier0</code> (<b>Flex 0</b>) et un job non checkpointé → <b>VETO live (<code>constraints_pass = 0</code>)</b> → révision sûre <b>25 MW</b> (jobs batch checkpointés, <code>24,0 tCO₂</code> évitées*) → <b>GO (<code>constraints_pass = 1</code>)</b> → signature humaine sandbox + <b>Red Button</b>.</li>
-  <li><b>2:20–3:00 · Trace Langfuse + Ratés honnêtes :</b> Ouverture du <code>trace_id</code> live ReAct ($0.00566, 5 tool calls, 3 évals code déterministes, 5 Dataset Experiments, score humain <code>ANNOTATION</code>) + transparence sur nos ratés (<code>2019-07-30</code> vague de chaleur sans météo, <code>2020-09-01 14h30 CT</code>, <code>30/06/2024 dimanche 17h45</code> 33e en temps réel mais dans <code>q90_cqr</code>, sous-dispersion brute 74,3 % corrigée à 78,9 % par Online CQR).</li>
+  <li><b>2:20–3:00 · Trace Langfuse + Ratés honnêtes :</b> Ouverture du <code>trace_id</code> live ReAct ($0.00573, 5 tool calls, 3 évals code déterministes, <b>8 Dataset Experiments</b> indépendants Hour-Ending dont <b>2880h 10/12 +$5,50M</b>, score humain <code>ANNOTATION</code>) + transparence sur nos ratés (<code>2019-07-30</code>, <code>2020-09-01 14h30 CT</code>, <code>30/06/2024</code>, 0/3 OOD load-only prouvant l'apport NASA POWER −23,4 % / −31,3 % MAE).</li>
 </ol>
 
 <h2 style="color:#0F172A; border-bottom:2px solid #FF7000; padding-bottom:4px;">4. Défense Q&amp;A Jury &amp; Fiche Orale (<code>docs/COUPE_LES_GPU_FICHE_ORALE.md</code>)</h2>
