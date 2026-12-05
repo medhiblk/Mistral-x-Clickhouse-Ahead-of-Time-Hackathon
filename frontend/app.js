@@ -1,7 +1,7 @@
 /* ==========================================================================
    COUPE LES GPU · by Optimistral — ERCOT 4CP GPU-Flex Prescriptive Dispatch Cockpit
    Zero-dependency vanilla JS wired to src/api.py:
-     GET  /api/health · /api/scenarios · /api/backtest · /api/ood2024
+     GET  /api/health · /api/scenarios · /api/backtest · /api/ood2024 · /api/weather-ablation
      POST /api/run    · /api/hitl
    Background animator hook (optimus_bg.js) listens for:
      optimus:rollout · optimus:veto · optimus:go
@@ -52,6 +52,7 @@
     scenarios: [],
     backtest: null,
     ood: null,
+    wx: null,
     run: null,
     runDry: false,
     runScenario: null,
@@ -356,6 +357,15 @@
     } catch (err) {
       $("ood-body").innerHTML = `<p class="empty">2024 OOD stress test unavailable: ${esc(err.message)}</p>`;
     }
+  }
+
+  async function loadWeatherAblation() {
+    try {
+      state.wx = await apiFetch("/api/weather-ablation", {}, 15000);
+    } catch (err) {
+      state.wx = { available: false, note: err.status === 404 ? "Endpoint /api/weather-ablation not deployed on this server." : err.message };
+    }
+    renderWeatherAblation();
   }
 
   // ------------------------------------------------------------------------
@@ -776,9 +786,51 @@
   ];
   const heatOf = (share) => (isNum(share) ? HEAT.find((h) => Number(share) >= h.min) : null);
 
+  // ISA-101 stress palette for joint multivariate zone_forecasts (peak 24h q90 ÷ causal Jun–Sep p95).
+  // Thresholds mirror src/api.py: CRITICAL ≥ 1.02 · ELEVATED ≥ 0.94 · else NORMAL.
+  const STRESS = [
+    { key: "CRITICAL", fill: "#e10500", light: true, label: "CRITICAL ≥1.02×" },
+    { key: "ELEVATED", fill: "#ff8205", light: false, label: "ELEVATED 0.94–1.02×" },
+    { key: "NORMAL_HI", fill: "#bfdbfe", light: false, label: "NORMAL 0.85–0.94×" },
+    { key: "NORMAL", fill: "#e2e8f0", light: false, label: "NORMAL <0.85×" },
+  ];
+  function stressLevelOf(z) {
+    const lvl = String(z.stressLevel || "").toUpperCase();
+    if (lvl === "CRITICAL" || lvl === "ELEVATED" || lvl === "NORMAL") return lvl;
+    if (!isNum(z.stressRatio)) return null;
+    const r = Number(z.stressRatio);
+    return r >= 1.02 ? "CRITICAL" : r >= 0.94 ? "ELEVATED" : "NORMAL";
+  }
+  function stressTierOf(z) {
+    const lvl = stressLevelOf(z);
+    if (!lvl) return null;
+    if (lvl === "NORMAL" && isNum(z.stressRatio) && Number(z.stressRatio) >= 0.85) return STRESS[2];
+    return STRESS.find((s) => s.key === lvl) || null;
+  }
+  const STRESS_TAG = { CRITICAL: "is-veto", ELEVATED: "is-hold", NORMAL: "is-go" };
+  const zoneForecasts = () => (Array.isArray(state.run?.zone_forecasts) ? state.run.zone_forecasts : []);
+  const stressMode = () => zoneForecasts().some((r) => isNum(r?.stress_ratio) || r?.stress_level);
+  const fmtRatio = (v) => (isNum(v) ? `${Number(v).toFixed(2)}×` : "—");
+  const fmtMw = (v) => (isNum(v) ? `${fmtN(v)} MW` : "—");
+
   function zoneData() {
     const out = {};
     Object.keys(TX_ZONES).forEach((z) => { out[z] = { id: z }; });
+    zoneForecasts().forEach((r) => {
+      const z = normZone(r?.zone_id ?? r?.zone);
+      if (!out[z]) return;
+      Object.assign(out[z], {
+        fc: true,
+        hubLabel: r.gpu_hub_label || null,
+        curMw: isNum(r.current_mw) ? +r.current_mw : null,
+        pkQ50: isNum(r.peak_q50_mw) ? +r.peak_q50_mw : null,
+        pkQ90: isNum(r.peak_q90_mw) ? +r.peak_q90_mw : null,
+        pkTs: r.peak_timestamp || null,
+        p95: isNum(r.hist_p95_mw) ? +r.hist_p95_mw : null,
+        stressRatio: isNum(r.stress_ratio) ? +r.stress_ratio : null,
+        stressLevel: r.stress_level || null,
+      });
+    });
     (state.run?.zonal_stress || []).forEach((r) => {
       const z = normZone(r.zone ?? r.zone_id);
       if (!out[z]) return;
@@ -811,6 +863,21 @@
 
   function zoneReadoutHtml(z) {
     const cell = (k, v) => `<div><dt>${esc(k)}</dt><dd>${v}</dd></div>`;
+    if (z.fc) {
+      const lvl = stressLevelOf(z);
+      return `<h4>${esc(z.hubLabel || z.id)}${lvl ? ` <span class="tag ${STRESS_TAG[lvl]}">${esc(lvl)}</span>` : ""}</h4><dl>` +
+        cell("Stress q90 ÷ p95", fmtRatio(z.stressRatio)) +
+        cell("Current load", fmtMw(z.curMw)) +
+        cell("Peak 24h q50", fmtMw(z.pkQ50)) +
+        cell("Peak 24h q90", fmtMw(z.pkQ90)) +
+        cell("Hist p95 (Jun–Sep)", fmtMw(z.p95)) +
+        cell("Peak at (CT)", z.pkTs ? esc(fmtTs(z.pkTs)) : "—") +
+        cell("Load share", isNum(z.share) ? `${Number(z.share).toFixed(1)}%` : "—") +
+        cell("Backtest MAE", isNum(z.mae) ? `${fmtN(z.mae)} MW` : "—") +
+        cell("Coverage q10–q90", isNum(z.cov80) ? fmtPct(z.cov80) : "—") +
+        `</dl><p class="sub-note">Source: joint (1,8,336) Timestral-209M run zone_forecasts${state.runDry ? " (dry-run fixture)" : ""}` +
+        `${isNum(z.origins) ? ` · ${z.origins} backtest origins in ClickHouse` : ""}</p>`;
+    }
     return `<h4>${esc(z.id)}${z.hub ? ` · <span class="sub-note">${esc(z.hub)}</span>` : ""}</h4><dl>` +
       cell("Load share", isNum(z.share) ? `${Number(z.share).toFixed(1)}%` : "—") +
       cell(z.runMwKind ? `Run ${z.runMwKind}` : "Run load", isNum(z.runMw) ? `${fmtN(z.runMw)} MW` : "—") +
@@ -825,6 +892,8 @@
     const svg = $("tx-svg");
     if (!svg) return;
     const zones = zoneData();
+    const stress = stressMode();
+    const tierOf = (z) => (stress ? (z.fc ? stressTierOf(z) : null) : heatOf(z.share));
     svg.innerHTML = "";
     const defs = svgEl("defs");
     const pat = svgEl("pattern", { id: "offgrid-hatch", width: 6, height: 6, patternUnits: "userSpaceOnUse", patternTransform: "rotate(45)" });
@@ -844,7 +913,7 @@
     const wrap = svg.parentElement;
     Object.entries(TX_ZONES).forEach(([id, poly]) => {
       const z = zones[id];
-      const heat = heatOf(z.share);
+      const heat = tierOf(z);
       const el = svgEl("polygon", {
         points: pts(poly),
         class: `tx-zone${state.selZone === id ? " is-sel" : ""}`,
@@ -852,7 +921,14 @@
         tabindex: 0, role: "button", "aria-label": `${id} zone`,
       });
       const show = (ev) => {
-        hud.innerHTML = `<b>${esc(id)}</b>` +
+        hud.innerHTML = z.fc
+          ? `<b>${esc(z.hubLabel || id)}</b>` +
+            `<div><span>Stress q90 ÷ p95</span><span>${fmtRatio(z.stressRatio)}${stressLevelOf(z) ? ` · ${esc(stressLevelOf(z))}` : ""}</span></div>` +
+            `<div><span>Current load</span><span>${fmtMw(z.curMw)}</span></div>` +
+            `<div><span>Peak 24h q50</span><span>${fmtMw(z.pkQ50)}</span></div>` +
+            `<div><span>Peak 24h q90</span><span>${fmtMw(z.pkQ90)}</span></div>` +
+            `<div><span>Hist p95 (Jun–Sep)</span><span>${fmtMw(z.p95)}</span></div>`
+          : `<b>${esc(id)}</b>` +
           `<div><span>Load share</span><span>${isNum(z.share) ? Number(z.share).toFixed(1) + "%" : "—"}</span></div>` +
           `<div><span>Max q90 (backtest)</span><span>${isNum(z.maxQ90) ? fmtN(z.maxQ90) + " MW" : "—"}</span></div>` +
           `<div><span>MAE</span><span>${isNum(z.mae) ? fmtN(z.mae) + " MW" : "—"}</span></div>` +
@@ -881,11 +957,13 @@
 
     Object.entries(TX_LABEL_AT).forEach(([id, at]) => {
       const z = zones[id];
-      const light = Boolean(heatOf(z.share)?.light);
+      const light = Boolean(tierOf(z)?.light);
       const [x, y] = proj(at);
+      const val = stress
+        ? (isNum(z.stressRatio) ? fmtRatio(z.stressRatio) : "n/a")
+        : (isNum(z.share) ? `${Number(z.share).toFixed(1)}%` : "n/a");
       svg.appendChild(svgEl("text", { x, y, class: `tx-lbl${light ? " is-light" : ""}` }, id));
-      svg.appendChild(svgEl("text", { x, y: y + 10.5, class: `tx-lbl-v${light ? " is-light" : ""}` },
-        isNum(z.share) ? `${Number(z.share).toFixed(1)}%` : "n/a"));
+      svg.appendChild(svgEl("text", { x, y: y + 10.5, class: `tx-lbl-v${light ? " is-light" : ""}` }, val));
     });
 
     TX_HUBS.forEach((h) => {
@@ -900,15 +978,53 @@
       svg.appendChild(svgEl("text", { x: lx + 7, y: ly + 10.3, class: "tx-pin-lbl" }, h.label));
     });
 
-    $("tx-legend").innerHTML =
-      `<span class="sub-note">Load share of ERCOT system:</span>` +
-      [...HEAT].reverse().map((h) => `<span><i class="tx-sw" style="background:${h.fill}"></i>${esc(h.label)}</span>`).join("") +
-      `<span><i class="tx-sw" style="background:repeating-linear-gradient(45deg,#f8fafc 0 2px,#cbd5e1 2px 4px)"></i>Non-ERCOT / no data</span>`;
+    const noData = `<span><i class="tx-sw" style="background:repeating-linear-gradient(45deg,#f8fafc 0 2px,#cbd5e1 2px 4px)"></i>Non-ERCOT / no data</span>`;
+    $("tx-legend").innerHTML = stress
+      ? `<span class="sub-note">Peak 24h q90 ÷ causal Jun–Sep p95:</span>` +
+        [...STRESS].reverse().map((h) => `<span><i class="tx-sw" style="background:${h.fill}"></i>${esc(h.label)}</span>`).join("") + noData
+      : `<span class="sub-note">Load share of ERCOT system:</span>` +
+        [...HEAT].reverse().map((h) => `<span><i class="tx-sw" style="background:${h.fill}"></i>${esc(h.label)}</span>`).join("") + noData;
+
     const nRun = (state.run?.zonal_stress || []).length;
     const nSql = (state.backtest?.clickhouse_sql_views?.zonal_sql || []).length;
-    $("tx-sub").textContent =
-      `Run zonal_stress: ${nRun} zone${nRun === 1 ? "" : "s"}${state.runDry ? " (dry-run fixture)" : ""} · ClickHouse v_ercot_zonal_stress_sql: ${nSql} zones · schematic geometry.`;
-    if (state.selZone && zones[state.selZone]) $("tx-readout").innerHTML = zoneReadoutHtml(zones[state.selZone]);
+    const dryNote = state.runDry ? " (dry-run fixture)" : "";
+    const fcZones = Object.values(zones).filter((z) => z.fc);
+    if (stress) {
+      const count = (lvl) => fcZones.filter((z) => stressLevelOf(z) === lvl).length;
+      $("tx-sub").textContent =
+        `Joint (1,8,336) Timestral-209M: ${fcZones.length}/8 zones${dryNote} · ${count("CRITICAL")} critical · ${count("ELEVATED")} elevated · ` +
+        `fallback views: zonal_stress ${nRun} · ClickHouse zonal SQL ${nSql} · schematic geometry.`;
+    } else {
+      $("tx-sub").textContent =
+        `Run zonal_stress: ${nRun} zone${nRun === 1 ? "" : "s"}${dryNote} · ClickHouse v_ercot_zonal_stress_sql: ${nSql} zones · schematic geometry.`;
+    }
+
+    const badge = $("tx-badge");
+    if (badge) {
+      const lat = state.run?.joint_multivariate_latency_ms;
+      if (stress && isNum(lat) && Number(lat) > 0) {
+        badge.className = "tag is-cyan tx-badge";
+        badge.textContent = `Joint 8-zone Timestral · ${fmtN(lat, Number(lat) < 10 ? 1 : 0)} ms`;
+        badge.hidden = false;
+      } else if (stress && state.runDry) {
+        badge.className = "tag is-hold tx-badge";
+        badge.textContent = "Joint 8-zone · dry-run fixture";
+        badge.hidden = false;
+      } else {
+        badge.hidden = true;
+      }
+    }
+
+    if (state.selZone && zones[state.selZone]) {
+      $("tx-readout").innerHTML = zoneReadoutHtml(zones[state.selZone]);
+    } else if (stress && fcZones.length) {
+      const top = fcZones.reduce((a, z) => (Number(z.stressRatio ?? -Infinity) > Number(a.stressRatio ?? -Infinity) ? z : a));
+      const lvl = stressLevelOf(top);
+      $("tx-readout").innerHTML = `<p class="empty">Hover or click a zone · highest stress: <b>${esc(top.hubLabel || top.id)}</b> ${fmtRatio(top.stressRatio)}` +
+        `${lvl ? ` <span class="tag ${STRESS_TAG[lvl]}">${esc(lvl)}</span>` : ""}</p>`;
+    } else {
+      $("tx-readout").innerHTML = '<p class="empty">Hover or click a zone.</p>';
+    }
   }
 
   // ------------------------------------------------------------------------
@@ -1082,6 +1198,126 @@
       oodCauses(audited) + ` Weather covariates are the next upgrade.</p>`;
   }
 
+  // ------------------------------------------------------------------------
+  // Tab 1 · NASA POWER satellite weather ablation (ClickHouse ASOF JOIN, 3 arms)
+  // ------------------------------------------------------------------------
+  const WX_ARMS = {
+    load_only: ["Load only", "Univariate ERCOT_SYSTEM baseline"],
+    past_nasa_causal: ["Past NASA POWER", "Past covariates ≤ as_of"],
+    nwp_day_ahead_proxy: ["NWP day-ahead proxy", "Known covariates + HRRR-like noise"],
+  };
+  const wxArmLabel = (k) => (WX_ARMS[k] || [String(k || "—").replace(/_/g, " "), ""]);
+  const wxIsCausal = (a) => /^\s*100%\s*CAUSAL/i.test(String(a?.causality || ""));
+  function fmtDeltaPct(v) {
+    if (!isNum(v)) return "—";
+    const n = Number(v);
+    if (n === 0) return "±0.0%";
+    return `${n < 0 ? "−" : "+"}${Math.abs(n).toFixed(1)}%`;
+  }
+
+  function wxSpotCard(title, sub, spot, arms, isMiss) {
+    const keys = arms.map((a) => a.arm).filter((k) => spot && spot[k]);
+    if (!keys.length) return "";
+    const maxMae = Math.max(1, ...keys.map((k) => Number(spot[k].mae_48h_mw) || 0));
+    const actual = keys.map((k) => spot[k].actual_peak_he_ct).find(Boolean);
+    const rows = keys.map((k) => {
+      const r = spot[k];
+      const w = isNum(r.mae_48h_mw) ? clamp((Number(r.mae_48h_mw) / maxMae) * 100, 2, 100) : 0;
+      const err = isNum(r.peak_timing_err_h) ? Number(r.peak_timing_err_h) : null;
+      return `<div class="wx-spot-row">` +
+        `<span class="wx-spot-arm">${esc(wxArmLabel(k)[0])}</span>` +
+        `<span class="wx-spot-track"><i class="${k === "load_only" ? "is-base" : ""}" style="width:${w.toFixed(1)}%"></i></span>` +
+        `<span class="wx-spot-v">${fmtN(r.mae_48h_mw)} MW</span>` +
+        `<span class="wx-spot-pk">HE ${esc(hhmm(r.predicted_peak_he_ct))}${err !== null ? ` · <b class="${err === 0 ? "pos" : "neg"}">${err} h</b>` : ""}</span>` +
+        `</div>`;
+    }).join("");
+    const base = spot.load_only, bestK = keys.reduce((a, k) => (Number(spot[k].mae_48h_mw) < Number(spot[a].mae_48h_mw) ? k : a), keys[0]);
+    const best = spot[bestK];
+    const cut = base && isNum(base.mae_48h_mw) && isNum(best?.mae_48h_mw) && Number(base.mae_48h_mw) > 0
+      ? (1 - Number(best.mae_48h_mw) / Number(base.mae_48h_mw)) * 100 : null;
+    const errs = keys.map((k) => spot[k].peak_timing_err_h).filter(isNum).map(Number);
+    const exact = errs.filter((e) => e === 0).length;
+    let foot = "";
+    if (isMiss) {
+      const cov = keys.filter((k) => typeof spot[k].covers_1430_ct_peak === "boolean");
+      const nCov = cov.filter((k) => spot[k].covers_1430_ct_peak).length;
+      const win = keys.map((k) => spot[k].dispatch_window_ct).find(Boolean);
+      foot = `${isNum(cut) ? `Weather cuts 48h MAE by ${cut.toFixed(0)}% (${esc(wxArmLabel(bestK)[0])}), ` : ""}` +
+        `but ${exact}/${errs.length} arms hit the peak hour` +
+        `${cov.length ? ` and ${nCov}/${cov.length} dispatch windows${win ? ` (${esc(win)})` : ""} cover the 14:30 CT interval` : ""}. ` +
+        `${nCov === 0 && cov.length ? "Timing stays an honest miss." : ""}`;
+    } else {
+      foot = `${exact}/${errs.length} arms hit the peak hour${isNum(cut) ? ` · ${cut.toFixed(0)}% lower 48h MAE with ${esc(wxArmLabel(bestK)[0])}` : ""}.`;
+    }
+    return `<article class="wx-spot ${isMiss ? "is-miss" : ""}">` +
+      `<div class="ev-date">${esc(title)}</div><h4>${esc(sub)}${actual ? ` <span class="sub-note">· actual hourly peak HE ${esc(hhmm(actual))}</span>` : ""}</h4>` +
+      `<div class="wx-spot-head"><span>Arm</span><span>48h MAE</span><span></span><span>Pred. peak · err</span></div>` +
+      rows + `<p class="wx-spot-foot">${foot}</p></article>`;
+  }
+
+  function renderWeatherAblation() {
+    const host = $("wx-body");
+    if (!host) return;
+    const w = state.wx || {};
+    const arms = Array.isArray(w.arms) ? w.arms.filter((a) => a && a.arm) : [];
+    if (w.available === false || !arms.length) {
+      host.innerHTML = `<p class="empty">NASA POWER weather ablation unavailable${w.note ? `: ${esc(w.note)}` : "."}</p>`;
+      return;
+    }
+    const base = arms.find((a) => a.arm === "load_only") || arms[0];
+    const stations = Array.isArray(w.stations) ? w.stations : [];
+    const maxMae = Math.max(1, ...arms.map((a) => Number(a.mean_mae_48h_mw) || 0));
+
+    const head = `<div class="wx-head">` +
+      (isNum(w.nasa_rows_stored) ? `<span class="tag is-prime">${fmtN(w.nasa_rows_stored)} NASA rows${w.clickhouse_table ? ` · <code>${esc(w.clickhouse_table)}</code>` : ""}</span>` : "") +
+      stations.map((st) => `<span class="tag is-cyan">${esc(st)}</span>`).join("") +
+      (isNum(w.origins_evaluated) ? `<span class="tag">${fmtN(w.origins_evaluated)} origins</span>` : "") +
+      (isNum(w.runtime_s) ? `<span class="tag">${Number(w.runtime_s).toFixed(1)} s runtime</span>` : "") +
+      `</div>`;
+
+    const kpis = `<div class="wx-kpis">` + arms.map((a) => {
+      const [label, sub] = wxArmLabel(a.arm);
+      const isBase = a === base;
+      const gain = isNum(a.mae_delta_pct) && Number(a.mae_delta_pct) < 0;
+      const cls = isBase ? "" : wxIsCausal(a) ? "is-cqr" : "is-flame";
+      return `<div class="stat wx-kpi ${cls}"><span>${esc(label)} · ${esc(wxIsCausal(a) ? "causal" : "proxy")}</span>` +
+        `<b>${isBase ? `${fmtN(a.mean_mae_48h_mw)} MW` : `${fmtDeltaPct(a.mae_delta_pct)} MAE`}</b>` +
+        (isBase ? `<small>${esc(sub)} · 48h MAE</small>` : `<em class="${gain ? "" : "is-bad"}">${fmtN(base.mean_mae_48h_mw)} → ${fmtN(a.mean_mae_48h_mw)} MW</em>`) +
+        `</div>`;
+    }).join("") + `</div>`;
+
+    const table = `<div class="tbl-wrap"><table class="tbl wx-tbl"><thead><tr><th>Arm</th><th>Causality</th><th>Mean 48h MAE</th><th class="r">Δ MAE vs load-only</th><th class="r">Peak timing err</th><th class="r">Coverage q10–q90</th></tr></thead><tbody>` +
+      arms.map((a) => {
+        const [label, sub] = wxArmLabel(a.arm);
+        const d = Number(a.mae_delta_pct);
+        const w2 = isNum(a.mean_mae_48h_mw) ? clamp((Number(a.mean_mae_48h_mw) / maxMae) * 100, 2, 100) : 0;
+        return `<tr class="${a === base ? "" : isNum(a.mae_delta_pct) && d < 0 ? "is-gain" : ""}">` +
+          `<td><b>${esc(label)}</b><small class="wx-sub">${esc(sub)}</small></td>` +
+          `<td class="wrap wx-causality"><span class="tag ${wxIsCausal(a) ? "is-go" : "is-hold"}">${wxIsCausal(a) ? "causal" : "proxy"}</span> ${esc(String(a.causality || "—").replace(/^\s*100%\s*CAUSAL\s*/i, "").replace(/^\((.*)\)$/, "$1"))}</td>` +
+          `<td><div class="wx-mae"><i class="${a === base ? "is-base" : ""}" style="width:${w2.toFixed(1)}%"></i><span>${fmtN(a.mean_mae_48h_mw)} MW</span></div></td>` +
+          `<td class="r">${a === base ? '<span class="sub-note">baseline</span>' : `<span class="wx-delta ${d < 0 ? "is-gain" : "is-loss"}">${fmtDeltaPct(a.mae_delta_pct)}</span>`}</td>` +
+          `<td class="r">${isNum(a.mean_peak_timing_err_h) ? `${Number(a.mean_peak_timing_err_h).toFixed(2)} h` : "—"}${isNum(a.peak_timing_delta_pct) && Number(a.peak_timing_delta_pct) !== 0 ? ` <small class="pos">${fmtDeltaPct(a.peak_timing_delta_pct)}</small>` : ""}</td>` +
+          `<td class="r">${fmtPct(a.coverage_q10_q90)}</td></tr>`;
+      }).join("") + `</tbody></table></div>`;
+
+    const spots = [
+      wxSpotCard("2020-09 · official 4CP 2020-09-01 14:30 CT", "Sep 1, 2020 · early-peak stress", w.sep1_2020_spotlight, arms, true),
+      wxSpotCard("2020-08 · official 4CP 2020-08-13 16:45 CT", "Aug 13, 2020 · control day", w.aug13_2020_spotlight, arms, false),
+    ].filter(Boolean).join("");
+
+    const sql = typeof w.asof_join_sql === "string" && w.asof_join_sql.trim() ? w.asof_join_sql : "";
+    const sqlHtml = sql
+      ? `<details class="details wx-sql"><summary>ClickHouse ASOF JOIN SQL · ${esc(w.clickhouse_table || "weather")} ⋈ ercot_system_hourly</summary>` +
+        sqlBlock("ASOF LEFT JOIN · station-weighted NASA POWER → ERCOT_SYSTEM", sql, `${stations.length} station${stations.length === 1 ? "" : "s"}`) + `</details>`
+      : "";
+
+    host.innerHTML = head + kpis + table +
+      (spots ? `<h3 class="sub">Spotlight · same origins, three arms</h3><div class="wx-spots">${spots}</div>` : "") +
+      sqlHtml +
+      `<p class="caveat">Isolated ablation on ERCOT_SYSTEM (Timestral-209M, ${fmtN(w.origins_evaluated)} origins). Only the past-covariate arm is strictly causal; ` +
+      `the NWP arm perturbs realized NASA weather with synthetic noise to mimic a day-ahead forecast, so read its gain as an upper bound.</p>`;
+  }
+
   function oodCauses(audited) {
     const notes = [];
     audited.forEach((a) => {
@@ -1098,8 +1334,8 @@
   function highlightSql(sql) {
     return esc(sql)
       .replace(/('[^']*')/g, '<span class="str">$1</span>')
-      .replace(/\b(SELECT|FROM|WHERE|GROUP BY|ORDER BY|LIMIT|AS|AND|OR|WITH|JOIN|ASOF|ON|INSERT INTO|DESC|ASC|BY)\b/g, '<span class="kw">$1</span>')
-      .replace(/\b(aiForecast|sum|max|avg|count|round|toDateTime|toUInt32|groupArray|uniqExact)\b/g, '<span class="fn">$1</span>');
+      .replace(/\b(SELECT|FROM|WHERE|GROUP BY|ORDER BY|LIMIT|AS|AND|OR|WITH|LEFT|JOIN|ASOF|ON|INSERT INTO|DESC|ASC|BY)\b/g, '<span class="kw">$1</span>')
+      .replace(/\b(aiForecast|sum|max|avg|count|round|toDateTime|toUInt32|groupArray|uniqExact|multiIf|quantileExact)\b/g, '<span class="fn">$1</span>');
   }
   function sqlBlock(title, sql, meta = "") {
     return `<div class="sql-item"><header><b>${esc(title)}</b><span>${esc(meta)} <button type="button" class="copy-btn" data-copy="${esc(sql)}">Copy</button></span></header>` +
@@ -1453,6 +1689,7 @@
     syncCmdHeight();
     loadBacktest();
     loadOod();
+    loadWeatherAblation();
     await runPipeline();
   }
 

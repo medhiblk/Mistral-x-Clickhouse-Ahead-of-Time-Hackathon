@@ -3,6 +3,8 @@
 > **Mistral AI × ClickHouse × Langfuse — *Ahead of Time* Hackathon (Paris, Dec 5, 2026)**  
 > **Track 3 · The Plant Room** — Forecast Texas grid peaks 48h ahead with **Timestral-209M (21 quantiles)** over **ClickHouse Cloud SQL**, prescribe SLA-safe GPU load shedding with **Mistral Large 4 + Ministral-14B**, enforce a **100% deterministic code Critic VETO + HITL gate**, and prove every decision with deterministic code evaluators & Experiments in **Langfuse Cloud**.
 
+![COUPE LES GPU — Optimistral Dispatch Cockpit](docs/optimistral_dashboard.png)
+
 ---
 
 ## Live Verified Proof Links (Judge-Clickable · Unauthenticated `HTTP 200` Verified)
@@ -122,9 +124,9 @@ cp .env.example .env
 .venv/bin/python -m src.run_holdout --as-of "2020-08-12T06:00:00" --horizon 48 --dry-run
 .venv/bin/python -m src.run_holdout --as-of "2020-06-08T06:00:00" --horizon 48 --window-hours 2 --hours-used 4 --approve APPROVED
 
-# 4. Launch the Streamlit Dispatch Cockpit OR the CORS JSON API for custom UI frontends
+# 4. Launch the Optimistral Web Cockpit + CORS JSON API (http://127.0.0.1:8000/) OR the Streamlit Dispatch Cockpit
+.venv/bin/python -m src.api --port 8000   # Serves the Optimistral Web Cockpit directly at http://127.0.0.1:8000/
 .venv/bin/streamlit run src/ui.py
-.venv/bin/python -m src.api --port 8000
 
 # 5. Optional: bootstrap an EMPTY private ClickHouse Cloud instance (refuses to overwrite non-empty tables)
 .venv/bin/python scripts/load_ercot_clickhouse.py
