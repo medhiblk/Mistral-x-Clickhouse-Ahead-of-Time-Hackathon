@@ -33,10 +33,10 @@
 | Timestral-209M Arm | Causal Integrity | Summer 2020 (20 origins · 48h MAE & `q10–q90` cov) | Sept 1, 2020 Spotlight (14:30 CT official peak) |
 |---|---|---|---|
 | `load_only` (univariate) | 100% causal (main replay) | MAE **2,455.7 MW** · cov **76.8%** | 48h MAE **8,385 MW** (predicts 17:00 CT, window 16:00–18:00 CT; misses 14:30 CT) |
-| `past_nasa_causal` (`past_covariates <= as_of`) | **100% causal** | MAE **1,880.7 MW (−23.4%)** · cov **88.0%** | 48h MAE **5,535 MW (−34%)** — cuts load error substantially, while predicted peak stays 17:00 CT (2h late for 14:30 CT) |
-| `nwp_day_ahead_proxy` (`known_covariates`: observed NASA + HRRR noise `σ_T=1.2°C`, `σ_SW=75 W/m²`) | Explicitly labeled noisy day-ahead NWP proxy (uses future observed weather + noise) | MAE **1,686.8 MW (−31.3%)** · cov **99.4%** | 48h MAE **3,822 MW (−54%)** — cuts load error in half, while predicted peak stays 17:00 CT (still 2h late for the 14:30 CT early afternoon peak) |
+| `past_nasa_causal` (`past_covariates <= as_of`) | **100% causal** | MAE **1,880.7 MW (−23.4%)** · cov **88.0%** | 48h MAE **5,535 MW (−34%)** — cuts load error substantially, while predicted peak stays 17:00 CT (dispatch window `16:00–18:00` opens 90 min after the 14:30 CT settlement; 2h late vs 15:00 hourly peak) |
+| `nwp_day_ahead_proxy` (`known_covariates`: observed NASA + HRRR noise `σ_T=1.2°C`, `σ_SW=75 W/m²`) | Explicitly labeled noisy day-ahead NWP proxy (uses future observed weather + noise) | MAE **1,686.8 MW (−31.3%)** · cov **99.4%** | 48h MAE **3,822 MW (−54%)** — cuts load error in half, while predicted peak stays 17:00 CT (window `16:00–18:00` still opens 90 min after 14:30 CT settlement) |
 
-- **Defensible live demo wording:** *"Across 20 Summer 2020 origins joined via ClickHouse `ASOF LEFT JOIN`, strictly causal past NASA satellite weather reduced 48-hour MAE by **23.4%** (`2,455.7 → 1,880.7 MW`). On September 1 it cut load error by 34% (`54%` with noisy day-ahead NWP proxy) while leaving dispatch two hours late for the unusual 14:30 CT early peak."*
+- **Defensible live demo wording:** *"Across 20 Summer 2020 origins joined via ClickHouse `ASOF LEFT JOIN`, strictly causal past NASA satellite weather reduced 48-hour MAE by **23.4%** (`2,455.7 → 1,880.7 MW`). On September 1 it cut load error by 34% (`54%` with noisy day-ahead NWP proxy) while the 16:00–18:00 CT dispatch window still opened 90 minutes after the unusual 14:30 CT settlement (predicted 17:00 vs 15:00 hourly peak)."*
 
 - **UI visual target (S5 / Claude):**
   - Dedicated **"Satellite Weather Ablation (3 Arms)"** card in the Backtest / Evidence tab with side-by-side MAE / Peak-Timing bars, explicit causality badges (`100% CAUSAL` vs `NOISY NWP PROXY`), and expandable ClickHouse `ASOF JOIN` SQL snippet.

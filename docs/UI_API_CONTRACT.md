@@ -22,7 +22,7 @@ All endpoints return JSON with `Access-Control-Allow-Origin: *`.
 | `GET` | `/api/timestral-ablation` | Native Timestral-209M 4-arm 366-origin causal ablation (`uni_720h` vs `uni_2880h` 4-month context vs continuous calendar `known_covariates` vs joint multivariate `(B,8,336)` across all 8 ERCOT zones, with Raw & Online CQR scores) |
 | `POST` | `/api/run` | Triggers live **multi-turn ReAct `mistral-large-4` + `ministral-14b-latest` + univariate `ERCOT_SYSTEM` Timestral-209M (+ SQL-causal CQR) + joint multivariate `(1,8,336)` 8-zone `zone_forecasts[]` (~132 ms) + 100%-code Critic VETO + Langfuse public trace** |
 | `POST` | `/api/hitl` | Records human `APPROVED \| REDUCED \| REJECTED` sandbox action into ClickHouse `agent_outputs` AND pushes a live Langfuse `ANNOTATION` score (**strictly rejects `APPROVED`/`REDUCED` with `409 Conflict` unless Critic issued `GO`**) |
-| `POST` | `/api/timestral-udf` | ClickHouse Cloud `url()` / ngrok HTTP UDF bridge (`JSONEachRow`-ready): accepts `{series_id, forecast_origin, horizon, history[]}`, runs live Timestral-209M 21q locally (~55 ms CPU), returns 21-quantile rows for `SELECT * FROM url(...)` |
+| `GET/POST` | `/api/timestral-udf` | ClickHouse Cloud `url()` / ngrok HTTP UDF bridge: `GET /api/timestral-udf?series_id=ERCOT_SYSTEM&as_of=2020-06-08T06:00:00&horizon=48` streams raw `JSONEachRow` NDJSON (1 row per forecast step, 21 quantiles per row) for `SELECT * FROM url('https://<tunnel>/api/timestral-udf?...', 'JSONEachRow')`; `POST` accepts custom `{series_id, forecast_origin, horizon, history[]}` |
 
 ---
 

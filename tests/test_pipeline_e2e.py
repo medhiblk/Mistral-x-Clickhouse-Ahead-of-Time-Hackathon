@@ -14,6 +14,7 @@ from src.agents import run_ercot_4cp_pipeline
 from src.api import (
     SCENARIO_PRESETS,
     execute_run_payload,
+    execute_timestral_udf_get_rows,
     execute_timestral_udf_payload,
     get_backtest_payload,
     get_ood_2024_payload,
@@ -269,6 +270,19 @@ class TestEndToEndPipeline(unittest.TestCase):
         self.assertEqual(rej.final_verdict.verdict, "GO")
         self.assertEqual(rej.avoided_peaker_tco2, 0.0)
 
+        # Operator REDUCED (50% shed) MUST halve avoided CO2 cleanly (24.0 -> 12.0 tCO2)
+        red = run_ercot_4cp_pipeline(
+            as_of_timestamp=datetime(2020, 8, 12, 6, 0),
+            store=InMemoryERCOTStore(),
+            human_decision="REDUCED",
+            use_live_llm=False,
+            use_live_sql_forecast=False,
+            enable_remote_langfuse=False,
+            persist_local_trace=False,
+        )
+        self.assertEqual(red.final_verdict.verdict, "GO")
+        self.assertAlmostEqual(red.avoided_peaker_tco2, 12.0)
+
         # Configuring flexible_mw=1.0 MW MUST VETO a 25.0 MW dispatch
         tiny_cap = run_ercot_4cp_pipeline(
             as_of_timestamp=datetime(2020, 8, 12, 6, 0),
@@ -334,6 +348,18 @@ class TestEndToEndPipeline(unittest.TestCase):
         )
         self.assertEqual(len(udf_out["rows"]), 6)
         self.assertEqual(len(udf_out["rows"][0]["quantiles_21"]), 21)
+
+        # Verify ClickHouse url() GET JSONEachRow rows handler
+        udf_get_rows = execute_timestral_udf_get_rows(
+            {
+                "series_id": ["ERCOT_SYSTEM"],
+                "as_of": ["2020-08-12T06:00:00"],
+                "horizon": ["4"],
+                "dry_run": ["1"],
+            }
+        )
+        self.assertEqual(len(udf_get_rows), 4)
+        self.assertEqual(len(udf_get_rows[0]["quantiles_21"]), 21)
 
         run_ctx = execute_run_payload(
             {

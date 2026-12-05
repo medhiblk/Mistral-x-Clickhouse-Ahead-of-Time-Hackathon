@@ -20,7 +20,7 @@ from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
-from urllib.parse import unquote, urlparse
+from urllib.parse import parse_qs, unquote, urlparse
 
 from src.agents import run_ercot_4cp_pipeline
 from src.clickhouse_client import (
@@ -680,6 +680,37 @@ def execute_timestral_udf_payload(body: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def execute_timestral_udf_get_rows(query_params: dict[str, list[str]]) -> list[dict[str, Any]]:
+    """ClickHouse Cloud `SELECT * FROM url('.../api/timestral-udf?...', 'JSONEachRow')` GET handler.
+
+    Returns one JSON object per forecast horizon step (ClickHouse `JSONEachRow` / NDJSON).
+    """
+    _load_dotenv_if_present()
+    series_id = (query_params.get("series_id") or ["ERCOT_SYSTEM"])[0]
+    as_of_s = (query_params.get("as_of") or ["2020-06-08T06:00:00"])[0]
+    horizon = max(1, min(168, int((query_params.get("horizon") or ["48"])[0])))
+    context_hours = max(24, min(2880, int((query_params.get("context_hours") or ["720"])[0])))
+    dry_flag = (query_params.get("dry_run") or ["0"])[0].lower() in ("1", "true", "yes")
+    as_of = datetime.fromisoformat(as_of_s)
+
+    if dry_flag:
+        store: ClickHouseERCOTClient | InMemoryERCOTStore = InMemoryERCOTStore()
+    else:
+        store = ClickHouseERCOTClient()
+        store.inspect_ercot_table()
+    snap = store.query_ercot_state(as_of_timestamp=as_of, history_hours=context_hours, series_id=series_id)
+    out = execute_timestral_udf_payload(
+        {
+            "series_id": series_id,
+            "forecast_origin": as_of.isoformat(),
+            "horizon": horizon,
+            "history": list(snap.history_values_mw),
+            "dry_run": dry_flag,
+        }
+    )
+    return list(out["rows"])
+
+
 class ErcotApiHandler(BaseHTTPRequestHandler):
     """Minimal CORS-enabled JSON API handler for any frontend."""
 
@@ -691,6 +722,15 @@ class ErcotApiHandler(BaseHTTPRequestHandler):
         self.send_header("Access-Control-Allow-Origin", "*")
         self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
         self.send_header("Access-Control-Allow-Headers", "Content-Type")
+        self.end_headers()
+        self.wfile.write(encoded)
+
+    def _send_ndjson(self, status: int, rows: list[dict[str, Any]]) -> None:
+        encoded = ("\n".join(json.dumps(r, default=str) for r in rows) + ("\n" if rows else "")).encode("utf-8")
+        self.send_response(status)
+        self.send_header("Content-Type", "application/x-ndjson; charset=utf-8")
+        self.send_header("Content-Length", str(len(encoded)))
+        self.send_header("Access-Control-Allow-Origin", "*")
         self.end_headers()
         self.wfile.write(encoded)
 
@@ -735,6 +775,14 @@ class ErcotApiHandler(BaseHTTPRequestHandler):
             self._send_json(HTTPStatus.OK, get_weather_ablation_payload())
         elif path == "/api/timestral-ablation":
             self._send_json(HTTPStatus.OK, get_timestral_ablation_payload())
+        elif path == "/api/timestral-udf":
+            try:
+                q_params = parse_qs(urlparse(self.path).query)
+                self._send_ndjson(HTTPStatus.OK, execute_timestral_udf_get_rows(q_params))
+            except ValueError as exc:
+                self._send_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
+            except Exception as exc:  # noqa: BLE001
+                self._send_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"error": str(exc)})
         else:
             self._send_json(HTTPStatus.NOT_FOUND, {"error": f"Unknown GET route: {path}"})
 

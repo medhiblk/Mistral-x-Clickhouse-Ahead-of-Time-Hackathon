@@ -941,8 +941,10 @@ def run_ercot_4cp_pipeline(
             },
         )
     # Report avoided peaker CO2 ONLY when Critic issued GO AND operator did NOT reject dispatch
+    # (halved cleanly when operator selects REDUCED 50%)
+    co2_scale = 0.5 if effective_human_decision == "REDUCED" else 1.0
     avoided_tco2 = (
-        cfg.avoided_peaker_tco2(final_verdict.safe_mw, revised_plan.window_hours)
+        cfg.avoided_peaker_tco2(final_verdict.safe_mw * co2_scale, revised_plan.window_hours)
         if (critic_cleared and effective_human_decision != "REJECTED")
         else 0.0
     )
