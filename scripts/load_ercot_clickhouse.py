@@ -44,6 +44,18 @@ def resolve_ercot_parquet_urls() -> list[str]:
 
 
 def main() -> int:
+    import argparse
+
+    parser = argparse.ArgumentParser(
+        description="Bootstrap an EMPTY private ClickHouse `ercot` table from public ERCOT Parquet."
+    )
+    parser.add_argument(
+        "--force-replace",
+        action="store_true",
+        help="Explicitly allow truncating an existing non-empty `ercot` table (NEVER use on jury holdout DB).",
+    )
+    args = parser.parse_args()
+
     load_dotenv(ROOT / ".env", override=False)
     client = get_write_client(timeout_s=60)
     t0 = time.perf_counter()
@@ -60,8 +72,11 @@ def main() -> int:
     )
 
     existing = int(client.query("SELECT count() FROM ercot").result_rows[0][0])
-    if existing >= 1_000_000:
-        print(f"Table `ercot` already populated with {existing:,} rows; skipping ingestion.")
+    if existing > 0 and not args.force_replace:
+        print(
+            f"SAFETY GUARD: Table `ercot` already holds {existing:,} rows; refusing to overwrite "
+            "a preloaded or holdout dataset (pass --force-replace only on a private scratch table)."
+        )
     else:
         if existing > 0:
             client.command("TRUNCATE TABLE ercot")

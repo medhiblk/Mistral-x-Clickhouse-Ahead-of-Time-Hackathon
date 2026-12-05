@@ -160,7 +160,24 @@ class TestEndToEndPipeline(unittest.TestCase):
         )
         self.assertEqual(hitl_out["status"], "recorded")
         self.assertEqual(hitl_out["decision"], "APPROVED")
+        self.assertEqual(hitl_out["critic_verdict"], "GO")
+        self.assertTrue(hitl_out["constraints_pass"])
         self.assertEqual(hitl_out["annotation_score"], 1.0)
+
+        # Safety invariant: omitting `decision` MUST NOT default to APPROVED
+        with self.assertRaises(ValueError):
+            record_hitl_payload({"run_id": run_out["run_id"], "dry_run": True})
+
+        # Safety invariant: approving an unverified or VETOED run MUST be blocked
+        with self.assertRaises(PermissionError):
+            record_hitl_payload(
+                {
+                    "run_id": "unverified-vetoed-run",
+                    "langfuse_trace_id": "tr-veto",
+                    "decision": "APPROVED",
+                    "dry_run": True,
+                }
+            )
 
     def test_12cp_regulatory_parameterization_puct_58000(self) -> None:
         cfg_4cp = EconomicConfig(peaks_per_year=4)

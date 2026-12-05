@@ -214,9 +214,9 @@
 \begin{frame}[fragile]{ClickHouse at Scale \& Real Timestral-209M Execution}
   \begin{center}
     \kpicard{2.85cm}{ERCOT History}{1,238,832 rows}\hspace{4pt}
-    \kpicard{2.95cm}{Forecasts Stored}{26,784+ rows}\hspace{4pt}
-    \kpicard{2.95cm}{Quantiles Stored}{562,000+ vals}\hspace{4pt}
-    \kpicard{2.85cm}{Timestral CPU}{54.6 ms / 48h}
+    \kpicard{2.95cm}{Forecasts Stored}{26,976 rows}\hspace{4pt}
+    \kpicard{2.95cm}{Quantiles Stored}{566,496 vals}\hspace{4pt}
+    \kpicard{2.85cm}{Timestral CPU}{54.9 ms / 48h}
   \end{center}
   \vspace{0.1cm}
   \begin{columns}[T,totalwidth=\textwidth]
@@ -242,8 +242,8 @@
           \;\;) AS causal\_running\_max\\
           FROM ercot WHERE timestamp <= \{as\_of:DateTime\}\\
           GROUP BY timestamp HAVING count() = 8;\\[3pt]
-          \textcolor{MistralOrange}{-- + 24,730 live EIA-930 2024 rows in}\\
-          \textcolor{MistralOrange}{-- ercot\_observation\_revisions}
+          \textcolor{MistralOrange}{-- + 4 live SQL views \& 20 official 4CP peaks}\\
+          \textcolor{MistralOrange}{-- (2018-2021 + verified 2024 PUCT 55999)}
         };
       \end{tikzpicture}
     \end{column}
@@ -300,7 +300,7 @@
       \vspace{0.25cm}
       \begin{itemize}\setlength\itemsep{3pt}
         \item \scriptsize\textbf{366 daily origins} (Jun--Sep 2018--2020), \textbf{17,568 matched hours}, strict causal budget debiting.
-        \item \scriptsize\textbf{+\$1.24M net edge} over median-only \texttt{q50} (+3 extra peaks caught: \texttt{2018-06}, \texttt{2018-09}, \texttt{2019-06}, \texttt{2020-06}).
+        \item \scriptsize\textbf{+\$1.24M net edge} over median-only \texttt{q50} (+3 full-window peaks: \texttt{2018-06}, \texttt{2018-09}, \texttt{2019-06}; plus day-hit on \texttt{2020-06-08}).
         \item \scriptsize\textcolor{SlateMuted}{*Modeled under editable assumptions: 40 MW flex, \$70k/MW\textperiodcentered yr 4CP, \$250/MWh deferral. 2021 reserved untouched.}
       \end{itemize}
     \end{column}
@@ -325,10 +325,10 @@
         \node[fill=VetoBg,draw=VetoRed,line width=1.1pt,rounded corners=4pt,inner sep=7pt,text width=0.90\linewidth,align=left] {%
           {\footnotesize\bfseries\textcolor{VetoRed}{DRAFT \#1 — VETO (\texttt{constraints\_pass = 0})}}\\[4pt]
           {\scriptsize
-            \textbf{Proposed:} Shed full \textbf{40.0 MW} across all campus jobs.\\[3pt]
+            \textbf{Proposed:} Shed full \textbf{50.0 MW} across all 4 sandbox jobs.\\[3pt]
             \textbf{Deterministic Critic Blocks:}\\
-            \textbullet\; \texttt{prod-inference-tier0} (10 MW) — \textbf{Flex 0 SLA}\\
-            \textbullet\; \texttt{pretrain-uncheckpointed} (5 MW) — \textbf{ckpt 41m $>$ 15m}\\[3pt]
+            \textbullet\; \texttt{prod-inference-tier0} (15 MW) — \textbf{Flex 0 SLA}\\
+            \textbullet\; \texttt{pretrain-uncheckpointed} (10 MW) — \textbf{ckpt 47m $>$ 20m}\\[3pt]
             \textbf{Result:} Execution \textbf{HALTED}; triggers multi-turn Large 4 revision.
           }
         };
@@ -340,10 +340,10 @@
           {\footnotesize\bfseries\textcolor{SafeEmerald}{DRAFT \#2 — GO (\texttt{constraints\_pass = 1})}}\\[4pt]
           {\scriptsize
             \textbf{Revised Plan:} Shed \textbf{25.0 MW} verified Flex 2--3 batch jobs:\\
-            \textbullet\; \texttt{train-llm-v4} (15 MW, ckpt 6m)\\
-            \textbullet\; \texttt{eval-sweep-12} (10 MW, ckpt 9m)\\[3pt]
-            \textbf{Trade-off Shown:} \texttt{q10/q50/q90} + false-alert cost (\$12.5k).\\[3pt]
-            \textbf{HITL Sandbox:} \textbf{APPROVE 25 MW} (or \textbf{RED BUTTON}).
+            \textbullet\; \texttt{train-llm-v4-batch} (18 MW, ckpt 8m)\\
+            \textbullet\; \texttt{eval-sweep-overnight} (7 MW, ckpt 12m)\\[3pt]
+            \textbf{Trade-off Shown:} \texttt{q10/q50/q90} + false-alert cost (\$12.5k, E[net] +\$190k).\\[3pt]
+            \textbf{HITL Sandbox:} \textbf{APPROVE 25 MW} (locked unless Critic = \texttt{GO}).
           }
         };
       \end{tikzpicture}
@@ -384,8 +384,9 @@
       \vspace{0.15cm}
       \begin{tikzpicture}
         \node[fill=SlateDark,text=white,rounded corners=4pt,inner sep=6pt,text width=0.90\linewidth,font=\scriptsize,align=left] {%
-          \textbf{\textcolor{ClickHouseGold}{Live Public Langfuse Trace (2020-06-08):}}\\
-          \href{https://cloud.langfuse.com/project/cmxacpdoh00g0ad0eba49uq2s/traces/d25f6976f647a558c853711c794111a9}{\tiny\texttt{d25f6976f647a558c853711c794111a9}}
+          \textbf{\textcolor{ClickHouseGold}{Live Public Trace (\$0.00345) \& 4 Dataset Experiments:}}\\
+          \href{https://cloud.langfuse.com/project/cmxacpdoh00g0ad0eba49uq2s/traces/1509b9d4e6bc10a629200e78f3da6134}{\tiny\texttt{trace/1509b9d4e6bc10a629200e78f3da6134}} \\
+          \href{https://cloud.langfuse.com/project/cmxacpdoh00g0ad0eba49uq2s/experiments/results?baseline=e669a415c2856372}{\tiny\texttt{experiments/ercot-4cp-timestral-21q-c-star}}
         };
       \end{tikzpicture}
     \end{column}
@@ -456,7 +457,7 @@
       {\scriptsize\textbf{GitHub:} \href{https://github.com/medhiblk/Mistral-x-Clickhouse-Ahead-of-Time-Hackathon}{medhiblk/Mistral-x-Clickhouse-Ahead-of-Time-Hackathon}}
     \end{column}
     \begin{column}{0.5\textwidth}
-      {\scriptsize\textbf{Langfuse:} \href{https://cloud.langfuse.com/project/cmxacpdoh00g0ad0eba49uq2s/traces/d25f6976f647a558c853711c794111a9}{cloud.langfuse.com/.../d25f6976f647a558c853711c794111a9}}
+      {\scriptsize\textbf{Langfuse:} \href{https://cloud.langfuse.com/project/cmxacpdoh00g0ad0eba49uq2s/traces/1509b9d4e6bc10a629200e78f3da6134}{cloud.langfuse.com/.../1509b9d4e6bc10a629200e78f3da6134}}
     \end{column}
   \end{columns}
 \end{frame}

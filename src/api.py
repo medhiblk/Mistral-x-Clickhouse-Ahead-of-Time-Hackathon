@@ -35,6 +35,8 @@ from src.observability import RunTracer
 logger = logging.getLogger(__name__)
 ROOT = Path(__file__).resolve().parent.parent
 BACKTEST_JSON = ROOT / "data" / "backtest_results_2018_2020.json"
+# Authoritative in-memory ledger of executed runs so /api/hitl enforces real Critic verdicts
+_RUN_REGISTRY: dict[str, dict[str, Any]] = {}
 
 SCENARIO_PRESETS: list[dict[str, Any]] = [
     {
@@ -230,7 +232,7 @@ def execute_run_payload(body: dict[str, Any]) -> dict[str, Any]:
         human_decision="PENDING",
     )
 
-    return {
+    response_payload: dict[str, Any] = {
         "run_id": res.run_id,
         "langfuse_trace_id": res.langfuse_trace_id,
         "langfuse_url": res.langfuse_url,
@@ -279,16 +281,62 @@ def execute_run_payload(body: dict[str, Any]) -> dict[str, Any]:
             for p in res.forecast.points
         ],
     }
+    _RUN_REGISTRY[res.run_id] = {
+        "langfuse_trace_id": res.langfuse_trace_id,
+        "as_of_timestamp": res.as_of_timestamp,
+        "series_id": res.series_id,
+        "proposed_mw": res.initial_verdict.proposed_mw,
+        "safe_mw": res.final_verdict.safe_mw,
+        "window_start": res.revised_plan.window_start,
+        "window_end": res.revised_plan.window_end,
+        "p_exceed_max": res.forecast.peak_exceedance_prob,
+        "cost_threshold": res.revised_plan.cost_threshold,
+        "critic_verdict": res.final_verdict.verdict,
+        "constraints_pass": bool(res.final_verdict.constraints_pass),
+    }
+    return response_payload
 
 
 def record_hitl_payload(body: dict[str, Any]) -> dict[str, Any]:
-    """Record operator HITL sandbox approval directly into ClickHouse + Langfuse ANNOTATION."""
+    """Record operator HITL sandbox approval directly into ClickHouse + Langfuse ANNOTATION.
+
+    Enforces deterministic Critic safety:
+    - `decision` MUST be explicitly provided (`APPROVED`, `REDUCED`, or `REJECTED`); never defaults to APPROVED.
+    - `APPROVED` / `REDUCED` are strictly rejected unless the recorded run passed Critic (`GO` + `constraints_pass=True`).
+    """
     _load_dotenv_if_present()
-    run_id = str(body["run_id"])
-    trace_id = str(body["langfuse_trace_id"])
-    decision: HitlDecision = body.get("decision", "APPROVED")
+    run_id = str(body.get("run_id", "")).strip()
+    if not run_id:
+        raise ValueError("Missing required field: run_id")
+    raw_decision = str(body.get("decision", "")).strip().upper()
+    if raw_decision not in ("APPROVED", "REDUCED", "REJECTED"):
+        raise ValueError(
+            "Explicit `decision` required: must be one of APPROVED, REDUCED, REJECTED (never defaults to APPROVED)."
+        )
+    decision: HitlDecision = raw_decision  # type: ignore[assignment]
     note = str(body.get("operator_note", "Operator HITL click via Web Cockpit"))
     dry_run = bool(body.get("dry_run", False))
+
+    stored_run = _RUN_REGISTRY.get(run_id)
+    if decision in ("APPROVED", "REDUCED"):
+        if stored_run is None:
+            raise PermissionError(
+                f"Cannot grant {decision}: run_id `{run_id}` was not verified by this server's Critic."
+            )
+        if stored_run["critic_verdict"] != "GO" or not stored_run["constraints_pass"]:
+            raise PermissionError(
+                f"Cannot grant {decision}: deterministic Critic verdict is `{stored_run['critic_verdict']}` "
+                f"(constraints_pass={stored_run['constraints_pass']}). Only REJECTED is permitted."
+            )
+
+    trace_id = str(
+        stored_run["langfuse_trace_id"] if stored_run is not None else body.get("langfuse_trace_id", "")
+    ).strip()
+    if not trace_id:
+        raise ValueError("Missing required field: langfuse_trace_id")
+
+    verified_verdict = stored_run["critic_verdict"] if stored_run is not None else "VETO"
+    verified_pass = bool(stored_run["constraints_pass"]) if stored_run is not None else False
 
     tracer = RunTracer(name="hitl_annotation", run_id=run_id, enable_remote=not dry_run)
     tracer.trace_id = trace_id
@@ -298,9 +346,21 @@ def record_hitl_payload(body: dict[str, Any]) -> dict[str, Any]:
     ch_saved = False
     if not dry_run:
         try:
-            as_of = datetime.fromisoformat(str(body.get("as_of_timestamp", "2020-06-08T06:00:00")))
-            win_start = datetime.fromisoformat(str(body.get("window_start", "2020-06-08T16:00:00")))
-            win_end = datetime.fromisoformat(str(body.get("window_end", "2020-06-08T18:00:00")))
+            as_of = (
+                stored_run["as_of_timestamp"]
+                if stored_run is not None
+                else datetime.fromisoformat(str(body.get("as_of_timestamp", "2020-06-08T06:00:00")))
+            )
+            win_start = (
+                stored_run["window_start"]
+                if stored_run is not None
+                else datetime.fromisoformat(str(body.get("window_start", "2020-06-08T16:00:00")))
+            )
+            win_end = (
+                stored_run["window_end"]
+                if stored_run is not None
+                else datetime.fromisoformat(str(body.get("window_end", "2020-06-08T18:00:00")))
+            )
             ClickHouseERCOTClient().insert_agent_output(
                 AgentOutputRecord(
                     run_id=run_id,
@@ -308,15 +368,17 @@ def record_hitl_payload(body: dict[str, Any]) -> dict[str, Any]:
                     agent_role="hitl",
                     model_name="human-operator",
                     as_of_timestamp=as_of,
-                    series_id=str(body.get("series_id", "ERCOT_SYSTEM")),
-                    proposed_mw=float(body.get("proposed_mw", 50.0)),
-                    safe_mw=float(body.get("safe_mw", 25.0)),
+                    series_id=str(stored_run["series_id"] if stored_run else body.get("series_id", "ERCOT_SYSTEM")),
+                    proposed_mw=float(stored_run["proposed_mw"] if stored_run else body.get("proposed_mw", 0.0)),
+                    safe_mw=float(stored_run["safe_mw"] if stored_run else body.get("safe_mw", 0.0)),
                     window_start=win_start,
                     window_end=win_end,
-                    p_exceed_max=float(body.get("p_exceed_max", 0.46)),
-                    cost_threshold=float(body.get("cost_threshold", 0.25)),
-                    critic_verdict="GO",
-                    constraints_pass=True,
+                    p_exceed_max=float(stored_run["p_exceed_max"] if stored_run else body.get("p_exceed_max", 0.0)),
+                    cost_threshold=float(
+                        stored_run["cost_threshold"] if stored_run else body.get("cost_threshold", 0.25)
+                    ),
+                    critic_verdict=verified_verdict,
+                    constraints_pass=verified_pass,
                     human_decision=decision,
                     payload={"operator_note": note, "annotation_score": score.value},
                 )
@@ -330,6 +392,8 @@ def record_hitl_payload(body: dict[str, Any]) -> dict[str, Any]:
         "run_id": run_id,
         "langfuse_trace_id": trace_id,
         "decision": decision,
+        "critic_verdict": verified_verdict,
+        "constraints_pass": verified_pass,
         "annotation_score": score.value,
         "clickhouse_persisted": ch_saved,
     }
@@ -380,6 +444,10 @@ class ErcotApiHandler(BaseHTTPRequestHandler):
                 self._send_json(HTTPStatus.OK, record_hitl_payload(body))
             else:
                 self._send_json(HTTPStatus.NOT_FOUND, {"error": f"Unknown POST route: {path}"})
+        except ValueError as exc:
+            self._send_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
+        except PermissionError as exc:
+            self._send_json(HTTPStatus.CONFLICT, {"error": str(exc)})
         except Exception as exc:  # noqa: BLE001
             self._send_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"error": str(exc)})
 

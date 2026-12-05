@@ -137,14 +137,18 @@ def main() -> int:
             return task
 
         def eval_official_hit(*, output: dict[str, Any], expected_output: dict[str, Any], **kwargs: Any) -> Evaluation:
-            hit = bool(output["hit"])
+            official_day = str(expected_output["official_4cp_ct"])[:10]
+            day_dispatched = official_day in list(output.get("triggered_days") or [])
+            # Verify both day-level dispatch against expected official 4CP date AND 2h window coverage
+            hit = bool(output["hit"]) and day_dispatched
             return Evaluation(
                 name="official_4cp_hit",
                 value=1.0 if hit else 0.0,
                 data_type="BOOLEAN",
                 comment=(
                     f"{output['month']} official 4CP={expected_output['official_4cp_ct']} "
-                    f"({expected_output['official_mw']:,.0f} MW) | days={output['triggered_days']}"
+                    f"({expected_output['official_mw']:,.0f} MW) | day_dispatched={day_dispatched} "
+                    f"| days={output['triggered_days']}"
                 ),
             )
 

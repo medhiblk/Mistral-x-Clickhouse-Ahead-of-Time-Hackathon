@@ -172,6 +172,7 @@ def run_real_backtest(
                 "prior_floor_mw": round(prior_floor, 1),
                 "eff_threshold_mw": round(eff_threshold, 1),
                 "peak_ts_q90": peak_pt.target_timestamp,
+                "peak_ts_q50": peak_med_pt.target_timestamp,
                 "peak_q10_mw": round(peak_pt.q10, 1),
                 "peak_q50_mw": round(peak_pt.q50, 1),
                 "peak_q90_mw": round(peak_pt.q90, 1),
@@ -306,7 +307,7 @@ def run_real_backtest(
                 elif pol == "timestral_q50":
                     if rec["peak_med_max_mw"] > rec["eff_threshold_mw"]:
                         fire = True
-                        center_ts = rec["peak_ts_q90"]
+                        center_ts = rec["peak_ts_q50"]
                 elif pol == "timestral_q90_raw_rm":
                     if rec["peak_q90_mw"] > rec["raw_rm_mw"]:
                         fire = True

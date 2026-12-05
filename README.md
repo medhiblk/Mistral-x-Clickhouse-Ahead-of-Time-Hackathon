@@ -62,7 +62,7 @@ Operator Trigger / Holdout Cutoff (AS_OF)
 
 ### Verified Slide-13 Wins & Honest Limitations (Evidence Beats Polish)
 
-- **4 Real Slide-13 Wins (HTTP 200 Median Missed, 21q Tail Caught):** `2018-06-27`, `2018-09-19`, `2019-06-19`, and **`2020-06-08`** (official 67,839 MW at 18:00 CT; `q50 = 67,375 MW` missed the causal threshold `67,617 MW`, while `q90 = 70,806 MW`, `P = 46.2% ≥ c* = 25%` caught it).
+- **3 Full-Window Slide-13 Wins + 1 Day-Hit Timing Insight (HTTP 200 Median Missed, 21q Tail Caught):** `c*` caught **3 extra full-window official 4CP peaks** (`2018-06-27`, `2018-09-19`, `2019-06-19` → **8/12 vs 5/12, +$1.24M net**), AND on **`2020-06-08`** (`67,839 MW` at `18:00 CT`, our live demo replay), `q50 = 67,375 MW` missed the causal threshold `67,617 MW` while `q90 = 70,806 MW`, `P = 46.2% ≥ c* = 25%` fired on the exact 4CP day (the strict 2h backward window `{HE 16, HE 17}` missed `HE 18` by 1 hour — illustrating the 2h vs 3h window trade-off; our live dispatch window `16:00–18:00 CT` covers `17:45–18:00 CT`).
 - **Honest Calibration Limitation (Under-Dispersion):** Empirical `q10–q90` coverage is **`74.3%`** vs `80%` nominal (`q05–q95 = 85.5%` vs `90%`). Timestral-209M tails are slightly narrow on extreme Texas heatwaves without weather covariates — which is why our Critic enforces conservative SLA & budget gates rather than auto-acting blindly.
 - **Documented Honest Misses:**
   1. **`2019-07-30`** (official 70,899 MW at 16:00 CT): sudden heatwave surge invisible to load-only history (`P = 1.0%`) — adding operational NWP weather forecasts (not ERA5 reanalysis) is the #1 next engineering step.
@@ -78,27 +78,29 @@ Operator Trigger / Holdout Cutoff (AS_OF)
 
 ## Quickstart
 
+> **Timestral Execution Provenance (Honest Disclosure):** Hackathon mentors confirmed on Dec 5, 2026 that the `aiForecast` Timestral SQL UDF is not hosted on ClickHouse Cloud or Mistral Cloud. Our pipeline checks ClickHouse for `aiForecast` first (`src/forecast.py`) and falls back transparently to running the exact **`mistralai/Timestral-209M`** 21-quantile weights locally on CPU (~55 ms per 48h forecast) over ClickHouse SQL-extracted series, persisting every single forecast row (`26,976` rows, `566,496` quantiles) back into ClickHouse Cloud `forecasts`.
+
 ```bash
 # 1. Environment (Python 3.12 via uv)
 cp .env.example .env
 # Fill ClickHouse Cloud (:443), Mistral API, and Langfuse Cloud keys in .env (never commit .env)
 
-# 2. Run deterministic contract, Critic VETO, API & 12CP tests + Ruff lint (19/19 green)
+# 2. Run deterministic contract, Critic VETO, API safety & 12CP tests + Ruff lint
 ./scripts/check
 
-# 3. Bootstrap real ERCOT 1.24M rows + 2018-2020 backtest + 8-zone SQL views + Langfuse Experiments
+# 3. Run offline dry-run OR live parameterized holdout evaluation on any AS_OF date (Rule 4 — READ-ONLY on `ercot`)
+.venv/bin/python -m src.run_holdout --as-of "2020-08-12T06:00:00" --horizon 48 --dry-run
+.venv/bin/python -m src.run_holdout --as-of "2020-06-08T06:00:00" --horizon 48 --window-hours 2 --hours-used 4 --approve APPROVED
+
+# 4. Launch the Streamlit Dispatch Cockpit OR the CORS JSON API for custom UI frontends
+.venv/bin/streamlit run src/ui.py
+.venv/bin/python -m src.api --port 8000
+
+# 5. Optional: bootstrap an EMPTY private ClickHouse Cloud instance (refuses to overwrite non-empty tables)
 .venv/bin/python scripts/load_ercot_clickhouse.py
 .venv/bin/python src/run_backtest_real.py
 .venv/bin/python scripts/run_zonal_forecasts_and_views.py
 .venv/bin/python scripts/push_langfuse_experiments.py
-
-# 4. Run offline dry-run OR live parameterized holdout evaluation on any AS_OF date (Rule 4)
-.venv/bin/python -m src.run_holdout --as-of "2020-08-12T06:00:00" --horizon 48 --dry-run
-.venv/bin/python -m src.run_holdout --as-of "2020-06-08T06:00:00" --horizon 48 --window-hours 2 --hours-used 4 --approve APPROVED
-
-# 5. Launch the Streamlit Dispatch Cockpit OR the CORS JSON API for custom UI frontends
-.venv/bin/streamlit run src/ui.py
-.venv/bin/python -m src.api --port 8000
 ```
 
 ---

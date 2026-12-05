@@ -410,12 +410,23 @@ def main() -> None:
 
         st.info(f"**Operator Prescription:** {res.operator_prescription}")
 
-        # HITL Sandbox Approval Controls
+        # HITL Sandbox Approval Controls — strictly enforce final Critic GO before allowing approval
+        can_approve = bool(res.final_verdict.constraints_pass and res.final_verdict.verdict == "GO")
+        if not can_approve:
+            st.warning(
+                f"Approval locked by deterministic Code Critic (`verdict={res.final_verdict.verdict}`, "
+                "`constraints_pass=0`). Only REJECT / acknowledge is permitted."
+            )
         hb1, hb2, hb3, hb4 = st.columns([2, 2, 2, 3])
         hitl_choice: HitlDecision | None = None
-        if hb1.button(f"APPROVE {res.final_verdict.safe_mw:.1f} MW (Sandbox HITL)", type="primary", use_container_width=True):
+        if hb1.button(
+            f"APPROVE {res.final_verdict.safe_mw:.1f} MW (Sandbox HITL)",
+            type="primary",
+            use_container_width=True,
+            disabled=not can_approve,
+        ):
             hitl_choice = "APPROVED"
-        if hb2.button("REDUCE 50% (Sandbox)", use_container_width=True):
+        if hb2.button("REDUCE 50% (Sandbox)", use_container_width=True, disabled=not can_approve):
             hitl_choice = "REDUCED"
         if hb3.button("REJECT (Keep Running)", use_container_width=True):
             hitl_choice = "REJECTED"
