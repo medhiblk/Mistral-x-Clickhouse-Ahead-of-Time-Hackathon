@@ -2,6 +2,23 @@
 
 L’application aide un exploitant de datacenter à décider quels calculs GPU flexibles décaler, et pendant quel créneau. Elle assemble quatre choses distinctes : **l’historique de charge**, **une prévision probabiliste**, **les contraintes des jobs** et **une décision humaine**. [Le problème métier et le pitch](COUPE_LES_GPU_FICHE_ORALE.md)
 
+## Les mots à connaître
+
+**4CP** signifie *Four Coincident Peaks*, ou « quatre pics coïncidents ». Dans le régime ERCOT historique, on retient **un seul quart d’heure par mois**, de juin à septembre : celui où la charge de l’ensemble du réseau ERCOT est la plus élevée pour ce mois. À chacun de ces quatre instants, on relève aussi la puissance moyenne appelée par le site. Pour un site dont le tarif est indexé sur le 4CP, la moyenne de ces quatre puissances sert de base à une partie de la facturation du transport. « Coïncident » veut dire que le compteur du site est lu au **même moment que le pic du réseau**, qui peut être différent du pic propre au site. [Calculs 4CP d’ERCOT](https://www.ercot.com/mktinfo/data_agg/4cp) · [Règle PUCT §25.192](https://ftp.puc.texas.gov/public/puct-info/agency/rulesnlaws/subrules/electric/25.192/25.192.pdf)
+
+**Exemple.** Un site appelle **40 MW** à chacun des quatre pics. Sa moyenne 4CP est de **40 MW**. S’il réduit sa charge de **20 MW pendant tout le quart d’heure** de juillet, les quatre mesures deviennent 40, 20, 40 et 40 MW. La moyenne tombe à **35 MW**. Dans cet exemple simplifié, la base 4CP baisse donc de **5 MW**, à condition que l’intervalle de juillet reste le pic officiel.
+
+| Terme | En clair |
+| --- | --- |
+| **ERCOT** | L’opérateur du réseau électrique qui dessert la majeure partie du Texas. Les pics 4CP sont définis à l’échelle de son réseau. |
+| **MW / MWh** | Le MW mesure une puissance. Le MWh mesure une quantité d’énergie sur une durée. Réduire la puissance de 20 MW pendant 15 minutes réduit l’énergie consommée sur ce créneau de 5 MWh. |
+| **Effacement** | Réduction temporaire de la puissance appelée. Ici, on simule le report de jobs GPU flexibles. |
+| **Checkpoint / SLA** | Le checkpoint sauvegarde l’état d’un job pour qu’il puisse reprendre. Le SLA fixe des engagements de service, par exemple un délai de réponse à respecter. |
+| **q50 / q90** | Deux quantiles de la prévision Timestral pour une heure donnée. q50 est la médiane. q90 est un niveau que la charge devrait rester en dessous d’environ 90 % du temps si le modèle est bien calibré. |
+| **Backtest** | Replay du passé : on prend une décision avec les données admissibles à l’heure choisie, puis on vérifie si le créneau aurait couvert le pic officiel. |
+| **HITL** | *Human in the loop*. L’opérateur approuve ou refuse la proposition en simulation. |
+| **12CP** | Variante avec un pic par mois sur douze mois. Les règles de mesure et de facturation dépendent du régime applicable. |
+
 ## 1. Le trajet d’une décision
 
 ```mermaid
