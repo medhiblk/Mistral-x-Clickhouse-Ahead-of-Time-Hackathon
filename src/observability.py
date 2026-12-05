@@ -1,0 +1,317 @@
+"""Langfuse observability & HITL annotation tracer (Slice 4).
+
+Supports both live Langfuse Cloud (v3/v5+ OTel AND v2 SDKs) and an automatic local
+JSONL audit trail (`logs/traces.jsonl`) so tests and offline demos never break.
+"""
+
+from __future__ import annotations
+
+import json
+import logging
+import os
+import time
+import uuid
+from dataclasses import dataclass, field
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Any
+
+from src.contracts import HitlDecision
+from src.evals import CodeEvalResult, estimate_mistral_cost_usd
+
+logger = logging.getLogger(__name__)
+LOCAL_TRACE_LOG = Path(__file__).resolve().parent.parent / "logs" / "traces.jsonl"
+
+
+@dataclass
+class SpanRecord:
+    """In-memory span summary displayed in the UI and mirrored to Langfuse."""
+
+    name: str
+    kind: str  # span | generation | score
+    model: str | None = None
+    latency_ms: float = 0.0
+    cost_usd: float = 0.0
+    input_tokens: int = 0
+    output_tokens: int = 0
+    input_summary: Any = None
+    output_summary: Any = None
+    metadata: dict[str, Any] = field(default_factory=dict)
+
+
+class RunTracer:
+    """Single-run Langfuse tracer capturing spans, SQL queries, LLM cost, and code evals."""
+
+    def __init__(
+        self,
+        name: str,
+        run_id: str,
+        metadata: dict[str, Any] | None = None,
+        enable_remote: bool = True,
+    ) -> None:
+        self.name = name
+        self.run_id = run_id
+        self.trace_id = uuid.uuid4().hex
+        self.metadata = metadata or {}
+        self.started_at = time.perf_counter()
+        self.spans: list[SpanRecord] = []
+        self.scores: list[CodeEvalResult] = []
+        self.total_cost_usd: float = 0.0
+        self.total_input_tokens: int = 0
+        self.total_output_tokens: int = 0
+        self._langfuse: Any = None
+        self._remote_trace: Any = None
+        self._sdk_mode: str = "local_only"
+
+        if enable_remote and os.getenv("LANGFUSE_PUBLIC_KEY") and os.getenv("LANGFUSE_SECRET_KEY"):
+            self._init_remote_langfuse()
+
+    def _init_remote_langfuse(self) -> None:
+        try:
+            import langfuse  # type: ignore[import-not-found]
+
+            # Langfuse v3+/v5+ OTel API (`get_client`)
+            if hasattr(langfuse, "get_client"):
+                client = langfuse.get_client()
+                self._langfuse = client
+                if hasattr(client, "create_trace_id"):
+                    self.trace_id = str(client.create_trace_id())
+                self._sdk_mode = "langfuse_v3"
+                return
+
+            # Langfuse v2 API (`Langfuse().trace(...)`)
+            if hasattr(langfuse, "Langfuse"):
+                client = langfuse.Langfuse(
+                    public_key=os.getenv("LANGFUSE_PUBLIC_KEY"),
+                    secret_key=os.getenv("LANGFUSE_SECRET_KEY"),
+                    host=os.getenv("LANGFUSE_HOST", "https://cloud.langfuse.com"),
+                )
+                self._langfuse = client
+                self._remote_trace = client.trace(
+                    id=self.trace_id,
+                    name=self.name,
+                    metadata={"run_id": self.run_id, **self.metadata},
+                )
+                self._sdk_mode = "langfuse_v2"
+        except (ImportError, OSError, RuntimeError, ValueError, TypeError, AttributeError) as exc:
+            self.metadata["langfuse_init_warning"] = str(exc)
+            logger.warning("Langfuse init fallback to local log: %s", exc)
+            self._sdk_mode = "local_fallback"
+
+    @property
+    def elapsed_ms(self) -> float:
+        return round((time.perf_counter() - self.started_at) * 1000.0, 2)
+
+    @property
+    def langfuse_url(self) -> str:
+        host = os.getenv("LANGFUSE_HOST", "https://cloud.langfuse.com").rstrip("/")
+        return f"{host}/trace/{self.trace_id}"
+
+    def log_span(
+        self,
+        name: str,
+        input_data: Any,
+        output_data: Any,
+        latency_ms: float = 0.0,
+        metadata: dict[str, Any] | None = None,
+    ) -> None:
+        record = SpanRecord(
+            name=name,
+            kind="span",
+            latency_ms=round(latency_ms, 2),
+            input_summary=input_data,
+            output_summary=output_data,
+            metadata=metadata or {},
+        )
+        self.spans.append(record)
+
+        if self._sdk_mode == "langfuse_v2" and self._remote_trace is not None:
+            self._remote_trace.span(
+                name=name,
+                input=input_data,
+                output=output_data,
+                metadata=metadata or {},
+            )
+        elif self._sdk_mode == "langfuse_v3" and self._langfuse is not None:
+            try:
+                with self._langfuse.start_as_current_observation(
+                    name=name,
+                    input=input_data,
+                    metadata={"run_id": self.run_id, **(metadata or {})},
+                ) as obs:
+                    obs.update(output=output_data)
+            except (OSError, RuntimeError, ValueError, TypeError, AttributeError) as exc:
+                logger.warning("Langfuse v3 span failed: %s", exc)
+
+    def log_generation(
+        self,
+        name: str,
+        model: str,
+        input_data: Any,
+        output_data: Any,
+        input_tokens: int,
+        output_tokens: int,
+        latency_ms: float = 0.0,
+        metadata: dict[str, Any] | None = None,
+    ) -> float:
+        cost = estimate_mistral_cost_usd(model, input_tokens, output_tokens)
+        self.total_cost_usd = round(self.total_cost_usd + cost, 6)
+        self.total_input_tokens += max(0, input_tokens)
+        self.total_output_tokens += max(0, output_tokens)
+
+        self.spans.append(
+            SpanRecord(
+                name=name,
+                kind="generation",
+                model=model,
+                latency_ms=round(latency_ms, 2),
+                cost_usd=cost,
+                input_tokens=input_tokens,
+                output_tokens=output_tokens,
+                input_summary=input_data,
+                output_summary=output_data,
+                metadata=metadata or {},
+            )
+        )
+
+        if self._sdk_mode == "langfuse_v2" and self._remote_trace is not None:
+            self._remote_trace.generation(
+                name=name,
+                model=model,
+                input=input_data,
+                output=output_data,
+                usage={
+                    "input": input_tokens,
+                    "output": output_tokens,
+                    "total": input_tokens + output_tokens,
+                    "total_cost": cost,
+                },
+                metadata=metadata or {},
+            )
+        elif self._sdk_mode == "langfuse_v3" and self._langfuse is not None:
+            try:
+                with self._langfuse.start_as_current_observation(
+                    name=name,
+                    as_type="generation",
+                    model=model,
+                    input=input_data,
+                    metadata={"run_id": self.run_id, "cost_usd": cost, **(metadata or {})},
+                ) as gen:
+                    gen.update(
+                        output=output_data,
+                        usage_details={
+                            "input": input_tokens,
+                            "output": output_tokens,
+                            "total": input_tokens + output_tokens,
+                        },
+                    )
+            except (OSError, RuntimeError, ValueError, TypeError, AttributeError) as exc:
+                logger.warning("Langfuse v3 generation failed: %s", exc)
+        return cost
+
+    def log_score(self, result: CodeEvalResult) -> None:
+        self.scores.append(result)
+        self.spans.append(
+            SpanRecord(
+                name=f"score:{result.name}",
+                kind="score",
+                output_summary={"value": result.value, "comment": result.comment},
+            )
+        )
+        self._push_remote_score(
+            trace_id=self.trace_id,
+            name=result.name,
+            value=result.value,
+            data_type=result.data_type,
+            comment=result.comment,
+        )
+
+    def record_hitl_annotation(
+        self,
+        decision: HitlDecision,
+        operator_note: str = "",
+    ) -> CodeEvalResult:
+        """Slide 17 HITL gate: push an explicit human ANNOTATION score to Langfuse."""
+        numeric_map: dict[HitlDecision, float] = {
+            "APPROVED": 1.0,
+            "REDUCED": 0.5,
+            "REJECTED": 0.0,
+            "PENDING": 0.0,
+        }
+        comment = f"HITL decision={decision}. {operator_note}".strip()
+        score = CodeEvalResult(
+            name="hitl_operator_approval",
+            value=numeric_map[decision],
+            data_type="NUMERIC",
+            comment=comment,
+        )
+        self.scores.append(score)
+        self._push_remote_score(
+            trace_id=self.trace_id,
+            name=score.name,
+            value=score.value,
+            data_type="NUMERIC",
+            comment=comment,
+        )
+        return score
+
+    def _push_remote_score(
+        self,
+        trace_id: str,
+        name: str,
+        value: float,
+        data_type: str,
+        comment: str,
+    ) -> None:
+        if self._langfuse is None:
+            return
+        try:
+            if hasattr(self._langfuse, "create_score"):
+                self._langfuse.create_score(
+                    trace_id=trace_id,
+                    name=name,
+                    value=value,
+                    data_type=data_type,
+                    comment=comment,
+                )
+            elif hasattr(self._langfuse, "score"):
+                self._langfuse.score(
+                    trace_id=trace_id,
+                    name=name,
+                    value=value,
+                    data_type=data_type,
+                    comment=comment,
+                )
+        except (OSError, RuntimeError, ValueError, TypeError, AttributeError) as exc:
+            logger.warning("Langfuse remote score failed: %s", exc)
+
+    def flush(self, persist_local: bool = True) -> dict[str, Any]:
+        """Flush remote Langfuse buffers and mirror compact summary to local JSONL."""
+        if self._langfuse is not None and hasattr(self._langfuse, "flush"):
+            try:
+                self._langfuse.flush()
+            except (OSError, RuntimeError, ValueError, TypeError, AttributeError) as exc:
+                logger.warning("Langfuse flush failed: %s", exc)
+
+        summary = {
+            "timestamp_utc": datetime.now(UTC).isoformat(),
+            "run_id": self.run_id,
+            "trace_id": self.trace_id,
+            "langfuse_url": self.langfuse_url,
+            "sdk_mode": self._sdk_mode,
+            "elapsed_ms": self.elapsed_ms,
+            "total_cost_usd": self.total_cost_usd,
+            "total_input_tokens": self.total_input_tokens,
+            "total_output_tokens": self.total_output_tokens,
+            "scores": [
+                {"name": s.name, "value": s.value, "data_type": s.data_type, "comment": s.comment}
+                for s in self.scores
+            ],
+            "span_count": len(self.spans),
+        }
+
+        if persist_local:
+            LOCAL_TRACE_LOG.parent.mkdir(parents=True, exist_ok=True)
+            with LOCAL_TRACE_LOG.open("a", encoding="utf-8") as handle:
+                handle.write(json.dumps(summary, default=str) + "\n")
+        return summary

@@ -27,8 +27,9 @@ models/
 *.db
 *.sqlite
 
-# Node / OS / Editor
+# Node / OS / Editor / Local trace logs
 node_modules/
+logs/
 .DS_Store
 .vscode/
 .idea/

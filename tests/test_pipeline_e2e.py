@@ -1,0 +1,133 @@
+"""End-to-end deterministic tests for the full 5-agent ERCOT 4CP pipeline,
+Timestral 21q enforcement, equal-budget backtest, and holdout CLI.
+"""
+
+from __future__ import annotations
+
+import io
+import json
+import unittest
+from contextlib import redirect_stdout
+from datetime import datetime, timedelta
+
+from src.agents import run_ercot_4cp_pipeline
+from src.backtest import compare_policies_equal_budget
+from src.clickhouse_client import InMemoryERCOTStore, load_official_4cp_peaks
+from src.contracts import TIMESTRAL_QUANTILE_LEVELS, EconomicConfig, ForecastPoint
+from src.forecast import _extract_21_quantiles_from_udf_step
+from src.run_holdout import main as run_holdout_main
+
+
+class TestEndToEndPipeline(unittest.TestCase):
+    def test_official_4cp_csv_contains_verified_2018_to_2021_peaks(self) -> None:
+        peaks = load_official_4cp_peaks()
+        self.assertEqual(len(peaks), 16)
+        sept_2020 = next(p for p in peaks if p.year == 2020 and p.month == 9)
+        self.assertEqual(sept_2020.interval_end_ct, datetime(2020, 9, 1, 14, 30))
+        self.assertAlmostEqual(sept_2020.official_mw, 64_829.0)
+
+    def test_udf_parser_rejects_default_timesfm_9_quantiles(self) -> None:
+        timesfm_9q_tuple = (70_000.0, 68_000.0, 72_000.0, [68_000.0 + i * 500 for i in range(9)])
+        with self.assertRaisesRegex(RuntimeError, "TimesFM"):
+            _extract_21_quantiles_from_udf_step(timesfm_9q_tuple)
+
+        timestral_21q_tuple = (70_000.0, 66_000.0, 74_000.0, [65_000.0 + i * 500 for i in range(21)])
+        parsed = _extract_21_quantiles_from_udf_step(timestral_21q_tuple)
+        self.assertEqual(len(parsed), 21)
+
+    def test_full_5_agent_pipeline_veto_revision_and_evals(self) -> None:
+        store = InMemoryERCOTStore()
+        result = run_ercot_4cp_pipeline(
+            as_of_timestamp=datetime(2020, 8, 12, 6, 0),
+            store=store,
+            horizon=48,
+            use_live_llm=False,
+            use_live_sql_forecast=False,
+            enable_remote_langfuse=False,
+            human_decision="APPROVED",
+            persist_local_trace=False,
+        )
+        # Rule 2: 48 forecast steps + 2 agent records persisted in ClickHouse store
+        self.assertEqual(len(store.forecasts), 48)
+        self.assertEqual(len(store.agent_outputs), 2)
+
+        # Slides 13 & 17: initial draft MUST be VETOED (constraints_pass=False), revised passes
+        self.assertEqual(result.initial_verdict.verdict, "VETO")
+        self.assertFalse(result.initial_verdict.constraints_pass)
+        self.assertIn("prod-inference-tier0", result.initial_verdict.blocked_job_ids)
+        self.assertIn("pretrain-uncheckpointed", result.initial_verdict.blocked_job_ids)
+
+        self.assertEqual(result.final_verdict.verdict, "GO")
+        self.assertTrue(result.final_verdict.constraints_pass)
+        self.assertAlmostEqual(result.final_verdict.safe_mw, 25.0)
+
+        # Langfuse deterministic code evaluators logged (Slide 13 + Slide 17 + HITL)
+        score_map = {s["name"]: s["value"] for s in result.scores}
+        self.assertEqual(score_map["constraints_pass_initial_draft"], 0.0)
+        self.assertEqual(score_map["constraints_pass_revised_plan"], 1.0)
+        self.assertEqual(score_map["missed_4cp_green_trace"], 0.0)
+        self.assertEqual(score_map["hitl_operator_approval"], 1.0)
+
+    def test_equal_budget_backtest_shows_tail_quantiles_catch_missed_median_peak(self) -> None:
+        peaks = load_official_4cp_peaks()
+        aug_2020 = next(p for p in peaks if p.year == 2020 and p.month == 8)
+        origin = datetime(2020, 8, 13, 6, 0)
+        peak_hour = datetime(2020, 8, 13, 16, 0)  # covers 16:45 interval end
+
+        # Build 21 quantiles where q50 (72,500) < running_max (73,000) < q90 (75,000)
+        qs = tuple(67_500.0 + i * 416.67 for i in range(len(TIMESTRAL_QUANTILE_LEVELS)))
+        fp_peak = ForecastPoint(
+            run_id="bt-1",
+            langfuse_trace_id="tr-1",
+            forecast_origin=origin,
+            target_timestamp=peak_hour,
+            horizon_step=10,
+            series_id="ERCOT_SYSTEM",
+            quantiles_21=qs,
+        )
+        # Non-peak calm hour
+        calm_hour = datetime(2020, 8, 13, 10, 0)
+        qs_calm = tuple(52_000.0 + i * 200.0 for i in range(len(TIMESTRAL_QUANTILE_LEVELS)))
+        fp_calm = ForecastPoint(
+            run_id="bt-1",
+            langfuse_trace_id="tr-1",
+            forecast_origin=origin,
+            target_timestamp=calm_hour,
+            horizon_step=4,
+            series_id="ERCOT_SYSTEM",
+            quantiles_21=qs_calm,
+        )
+
+        summaries = compare_policies_equal_budget(
+            forecasts=[fp_calm, fp_peak],
+            running_max_by_origin={origin: 73_000.0},
+            seasonal_j7_by_ts={peak_hour: 71_000.0, calm_hour: 55_000.0},
+            official_peaks=(aug_2020,),
+            actuals_by_ts={peak_hour: 74_235.0, calm_hour: 54_000.0},
+            config=EconomicConfig(),
+        )
+        by_name = {s.policy_name: s for s in summaries}
+        # Median & J-7 miss the tail peak (0 hits); q90 and c* catch it (1 hit, positive net $)
+        self.assertEqual(by_name["seasonal_j7"].official_4cp_hits, 0)
+        self.assertEqual(by_name["timestral_q50"].official_4cp_hits, 0)
+        self.assertEqual(by_name["timestral_q90"].official_4cp_hits, 1)
+        self.assertEqual(by_name["timestral_c_star"].official_4cp_hits, 1)
+        self.assertGreater(by_name["timestral_c_star"].net_value_usd, 600_000.0)
+
+    def test_holdout_cli_dry_run_outputs_valid_json(self) -> None:
+        buf = io.StringIO()
+        with redirect_stdout(buf):
+            code = run_holdout_main(
+                ["--as-of", "2020-08-12T06:00:00", "--horizon", "24", "--dry-run", "--approve", "APPROVED"]
+            )
+        self.assertEqual(code, 0)
+        payload = json.loads(buf.getvalue())
+        self.assertEqual(payload["initial_critic"]["verdict"], "VETO")
+        self.assertEqual(payload["final_critic"]["verdict"], "GO")
+        self.assertEqual(payload["human_decision"], "APPROVED")
+        # Ensure timestamp delta check works cleanly
+        self.assertIsInstance(datetime.fromisoformat(payload["peak_forecast"]["target_timestamp"]) - timedelta(hours=1), datetime)
+
+
+if __name__ == "__main__":
+    unittest.main()
