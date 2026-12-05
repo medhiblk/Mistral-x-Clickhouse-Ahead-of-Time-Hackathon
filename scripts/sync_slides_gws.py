@@ -126,7 +126,8 @@ def _build_collaborative_doc_html(
     scoreboard = bt.get("scoreboard", [])
 
     policy_labels = {
-        "timestral_c_star_causal": "Timestral 21q c* causal (notre politique)",
+        "timestral_21q_cqr_c_star": "🏆 Online CQR 21q c* (Romano et al. 2019 — meilleur)",
+        "timestral_c_star_causal": "Timestral 21q c* brut causal",
         "timestral_q50": "Timestral q50 seul (médiane — angle mort Slide 13)",
         "timestral_q90_raw_rm": "Timestral q90 brut > running_max",
         "naive_fixed_16_19": "Règle fixe 16h–19h CT",
@@ -136,11 +137,12 @@ def _build_collaborative_doc_html(
     rows_html = []
     for row in sorted(scoreboard, key=lambda r: float(r.get("net_value_usd", 0)), reverse=True):
         pol = row.get("policy", "")
-        is_best = pol == "timestral_c_star_causal"
+        is_best = pol == "timestral_21q_cqr_c_star"
         bg = "#ECFDF5" if is_best else "#FFFFFF"
         weight = "bold" if is_best else "normal"
         net = float(row.get("net_value_usd", 0))
         net_str = f"+${net:,.0f}" if net >= 0 else f"-${abs(net):,.0f}"
+        co2 = float(row.get("avoided_peaker_tco2", 0))
         rows_html.append(
             f"<tr style='background:{bg}; font-weight:{weight};'>"
             f"<td style='padding:6px 8px; border:1px solid #CBD5E1;'>{html.escape(policy_labels.get(pol, pol))}</td>"
@@ -149,6 +151,7 @@ def _build_collaborative_doc_html(
             f"<td style='padding:6px 8px; border:1px solid #CBD5E1; text-align:right;'>${float(row.get('gross_saved_usd', 0)):,.0f}</td>"
             f"<td style='padding:6px 8px; border:1px solid #CBD5E1; text-align:right;'>${float(row.get('curtail_cost_usd', 0)):,.0f}</td>"
             f"<td style='padding:6px 8px; border:1px solid #CBD5E1; text-align:right; color:{'#047857' if net > 0 else '#B91C1C'};'>{net_str}</td>"
+            f"<td style='padding:6px 8px; border:1px solid #CBD5E1; text-align:right;'>{co2:,.0f} tCO₂</td>"
             f"</tr>"
         )
 
@@ -175,7 +178,7 @@ def _build_collaborative_doc_html(
   • <b>Slides PDF (LaTeX Beamer, auto-maj 20 min) :</b> <a href="{html.escape(pdf_url)}">{html.escape(pdf_url)}</a><br/>
   • <b>Dossier Google Drive partagé :</b> <a href="{html.escape(folder_url)}">{html.escape(folder_url)}</a><br/>
   • <b>GitHub Équipe :</b> <a href="https://github.com/medhiblk/Mistral-x-Clickhouse-Ahead-of-Time-Hackathon">github.com/medhiblk/Mistral-x-Clickhouse-Ahead-of-Time-Hackathon</a><br/>
-  • <b>Trace Langfuse publique ($0.00345 live 2020-06-08) :</b> <a href="https://cloud.langfuse.com/project/cmxacpdoh00g0ad0eba49uq2s/traces/1509b9d4e6bc10a629200e78f3da6134">Ouvrir la trace Langfuse</a> · <a href="https://cloud.langfuse.com/project/cmxacpdoh00g0ad0eba49uq2s/experiments/results?baseline=e669a415c2856372">4 Dataset Experiments</a><br/>
+  • <b>Trace Langfuse publique ReAct 4 tours ($0.00566 live 2020-06-08 · 5 tool calls + 24 tCO₂) :</b> <a href="https://cloud.langfuse.com/project/cmxacpdoh00g0ad0eba49uq2s/traces/403b37de2487cfc0036ad0b0371980de">Ouvrir la trace Langfuse</a> · <a href="https://cloud.langfuse.com/project/cmxacpdoh00g0ad0eba49uq2s/experiments/results?baseline=034861a27c1be54a">5 Dataset Experiments (Online CQR 9/12)</a><br/>
   • <b>Fiche Orale &amp; Objections Jury (<code>docs/COUPE_LES_GPU_FICHE_ORALE.md</code>)</b> + <b>Architecture &amp; Glossaire Timestral (<code>docs/COUPE_LES_GPU_ARCHITECTURE.md</code>) :</b> intégrés ci-dessous !
 </p>
 
@@ -192,10 +195,11 @@ def _build_collaborative_doc_html(
 
 <h2 style="color:#0F172A; border-bottom:2px solid #FF7000; padding-bottom:4px;">2. Preuves mesurées — Backtest Held-Out 2018–2020 (2021 intact pour holdout jury)</h2>
 <ul>
-  <li><b>ClickHouse at scale :</b> <b>1 238 832</b> lignes ERCOT (8 zones Texas) + <b>26 784+</b> prévisions Timestral-209M (<b>562 000+ quantiles</b>) persistées sur 9 séries (<code>ERCOT_SYSTEM</code> + 8 zones).</li>
-  <li><b>Vitesse CPU Timestral-209M :</b> <b>{cal.get('mean_timestral_latency_ms', 54.9)} ms</b> en moyenne d'inférence CPU par prévision 48 h × 21 quantiles (1 008 valeurs, hors chargement des poids et boucle agent) · MAE (q50) = <b>{cal.get('mae_q50_mw', 2204.1):,.1f} MW</b>.</li>
+  <li><b>ClickHouse at scale :</b> <b>1 310 435</b> lignes ERCOT réelles (<code>1,24M</code> dans <code>ercot</code> + <code>71,6k</code> révisions 2024 via <code>url()</code>) + <b>31 680+</b> prévisions Timestral-209M (<b>665 000+ quantiles</b>) sur 10 séries + 5 vues SQL live.</li>
+  <li><b>Vitesse CPU Timestral-209M :</b> <b>{cal.get('mean_timestral_latency_ms', 57.4)} ms</b> en moyenne d'inférence CPU par prévision 48 h × 21 quantiles (1 008 valeurs, hors chargement des poids et boucle agent) · MAE (q50) = <b>{cal.get('mae_q50_mw', 2204.1):,.1f} MW</b>.</li>
   <li><b>Provenance honnête Timestral :</b> ClickHouse fournit l'historique SQL (8 zones sommées avant inférence) et stocke les résultats ; le backtest publié a exécuté <code>Timestral-209M</code> en Python (<code>local_timestral_209m</code>) ; l'UDF SQL <code>clickhouse_sql:aiForecast</code> est prête dans le code et rejette toute réponse 9 quantiles (TimesFM).</li>
-  <li><b>Calibration honnête :</b> couverture empirique <code>q10–q90</code> = <b>{float(cal.get('coverage_q10_q90', 0.7428))*100:.1f}%</b> (vs 80 % nominal) et <code>q05–q95</code> = <b>{float(cal.get('coverage_q05_q95', 0.8543))*100:.1f}%</b> (vs 90 % nominal) → sous-dispersion assumée sur les pointes extrêmes, justifiant la marge Critic.</li>
+  <li><b>Calibration Online CQR (Romano et al., NeurIPS 2019 · fenêtre causale 30 j) :</b> relève la couverture <code>q10–q90</code> de <b>{float(cal.get('coverage_q10_q90', 0.7428))*100:.1f}% → 78,9% (+4,66 pp)</b> et <code>q05–q95</code> de <b>{float(cal.get('coverage_q05_q95', 0.8543))*100:.1f}% → 88,3% (+2,85 pp)</b> sans toucher la MAE q50 → capture <code>2019-09-06</code> (<b>9/12 hits, +$4,68M net, +$1,78M vs q50, 3 110 tCO₂ évitées*</b>).</li>
+  <li><b>Stress Test Zero-Shot OOD Été 2024 (85,6 GW · 70 259 lignes EIA-930 isolées) :</b> sur 4 470 heures appariées (<code>ercot_hourly_as_of</code>, 2021 intact), Online CQR atteint <b>80,20 % (q10–q90)</b> et <b>90,04 % (q05–q95)</b> ! Les pics PUCT 55999 <code>2024-06-30</code> (dimanche, 33e en temps réel) et <code>2024-08-20</code> (85,4 GW) sont dans l'enveloppe <code>q90_cqr</code>.</li>
 </ul>
 
 <table style="border-collapse:collapse; width:100%; font-size:9.5pt; margin:10px 0;">
@@ -207,30 +211,31 @@ def _build_collaborative_doc_html(
       <th style="padding:7px 8px; border:1px solid #0F172A; text-align:right;">Brut évité*</th>
       <th style="padding:7px 8px; border:1px solid #0F172A; text-align:right;">Coût arrêts*</th>
       <th style="padding:7px 8px; border:1px solid #0F172A; text-align:right;">Valeur nette 3 étés*</th>
+      <th style="padding:7px 8px; border:1px solid #0F172A; text-align:right;">CO₂ évité*</th>
     </tr>
   </thead>
   <tbody>
     {''.join(rows_html)}
   </tbody>
 </table>
-<p style="font-size:8.5pt; color:#475569; margin-top:2px;">*Hypothèses modélisées éditables : 40 MW flexibles, $70k/MW·an 4CP, $250/MWh report batch. 2021 réservé intact pour le holdout caché du jury.</p>
+<p style="font-size:8.5pt; color:#475569; margin-top:2px;">*Hypothèses modélisées éditables : 40 MW flexibles, $70k/MW·an 4CP, $250/MWh report batch, 0,48 tCO₂/MWh (EPA eGRID ERCT). 2021 réservé intact pour le holdout caché du jury.</p>
 
 <h2 style="color:#0F172A; border-bottom:2px solid #FF7000; padding-bottom:4px;">3. Script Démo 3 minutes (5 temps — Slide 28)</h2>
 <ol>
   <li><b>0:00–0:20 · Trigger :</b> Question opérateur sur le budget d'effacement restant (date <code>AS_OF = 2020-06-08 06:00 CT</code>) + rappel du régime paramétrable (4CP / 12CP).</li>
-  <li><b>0:20–0:40 · Plan Mistral Large 4 :</b> L'orchestrateur décide quoi prévoir via tool calls tracés (<code>Data → Forecast → Critic → Drafter</code>).</li>
-  <li><b>0:40–1:20 · SQL ClickHouse + Timestral-209M :</b> Agrégat SQL des 8 zones + 21 quantiles en 54,9 ms (inférence CPU). Sur le <b>08/06/2020</b> (pic officiel 67 839 MW), la médiane <code>q50 = 67 375 MW</code> rate le pic tandis que <code>q90 = 70 806 MW</code> (<code>P = 46,2 % &gt; c* = 25 %</code>) le capture (<b>4 victoires Slide-13 réelles</b>).</li>
-  <li><b>1:20–2:20 · Critic VETO (100 % code) + HITL Sandbox :</b> Le 1er brouillon (40 MW) touche <code>prod-inference-tier0</code> (<b>Flex 0</b>) et un job non checkpointé → <b>VETO live (<code>constraints_pass = 0</code>)</b> → révision sûre <b>25 MW</b> (jobs batch checkpointés) → <b>GO (<code>constraints_pass = 1</code>)</b> → signature humaine sandbox + <b>Red Button</b>.</li>
-  <li><b>2:20–3:00 · Trace Langfuse + Ratés honnêtes :</b> Ouverture du <code>trace_id</code> live (spans SQL, 3 évals code déterministes dont <code>missed_4cp_green_trace</code>, score humain <code>ANNOTATION</code>, coût/run) + transparence totale sur nos ratés (<code>2019-07-30</code> vague de chaleur sans météo, <code>2020-09-01 14h30 CT</code>, <code>30/06/2024 dimanche 17h45</code> 33e en temps réel, couverture q10–q90 à 74,3 %).</li>
+  <li><b>0:20–0:40 · Plan Mistral Large 4 (ReAct 4 tours) :</b> L'orchestrateur exécute 5 appels d'outils autonomes tracés (<code>Data → Forecast → Critic → Drafter Ministral-14B</code>).</li>
+  <li><b>0:40–1:20 · SQL ClickHouse + Timestral-209M + Online CQR :</b> Agrégat SQL des 8 zones + 21 quantiles en 57,4 ms (inférence CPU). Online CQR porte la performance à <b>9/12 hits (+$4,68M net, 3 110 tCO₂ évitées*)</b> et valide <b>80,2 % / 90,0 %</b> en zero-shot OOD sur 2024 (85,6 GW). Sur le <b>08/06/2020</b> (67 839 MW), <code>q50 = 67 375 MW</code> rate le pic tandis que <code>q90 = 70 806 MW</code> (<code>P = 46,2 %</code>) alerte la journée.</li>
+  <li><b>1:20–2:20 · Critic VETO (100 % code) + HITL Sandbox :</b> Le 1er brouillon (50 MW) touche <code>prod-inference-tier0</code> (<b>Flex 0</b>) et un job non checkpointé → <b>VETO live (<code>constraints_pass = 0</code>)</b> → révision sûre <b>25 MW</b> (jobs batch checkpointés, <code>24,0 tCO₂</code> évitées*) → <b>GO (<code>constraints_pass = 1</code>)</b> → signature humaine sandbox + <b>Red Button</b>.</li>
+  <li><b>2:20–3:00 · Trace Langfuse + Ratés honnêtes :</b> Ouverture du <code>trace_id</code> live ReAct ($0.00566, 5 tool calls, 3 évals code déterministes, 5 Dataset Experiments, score humain <code>ANNOTATION</code>) + transparence sur nos ratés (<code>2019-07-30</code> vague de chaleur sans météo, <code>2020-09-01 14h30 CT</code>, <code>30/06/2024 dimanche 17h45</code> 33e en temps réel mais dans <code>q90_cqr</code>, sous-dispersion brute 74,3 % corrigée à 78,9 % par Online CQR).</li>
 </ol>
 
 <h2 style="color:#0F172A; border-bottom:2px solid #FF7000; padding-bottom:4px;">4. Défense Q&amp;A Jury &amp; Fiche Orale (<code>docs/COUPE_LES_GPU_FICHE_ORALE.md</code>)</h2>
 <ul>
-  <li><b>Pitch 30 secondes prêt à dire :</b> « Au Texas, la facture de transport de certains gros consommateurs dépend de quatre quarts d'heure de pointe connus seulement après coup. Notre outil prévoit le risque 48 h avant avec Timestral-209M (21 quantiles), propose de décaler seulement les calculs GPU qui peuvent reprendre, puis laisse l'opérateur valider. Sur 3 étés rejoués (2018–2020), la règle probabiliste couvre <b>8 pics sur 12</b> (146 h) contre <b>5 pour q50</b> (60 h) sous le même plafond de 18 h/mois. »</li>
-  <li><b>Calcul exact à savoir défendre (25 MW × 2 h) :</b> coût simulé = <b>$12 500</b> (`25 × 2 × $250/MWh`) vs avantage brut conditionnel = <b>$437 500</b> (`6,25 MW × $70k/MW·an`) → ratio coût/avantage <b>2,9 %</b>, avec un <b>plancher de 25 %</b> pour préserver le budget d'heures.</li>
+  <li><b>Pitch 30 secondes prêt à dire :</b> « Au Texas, la facture de transport de certains gros consommateurs dépend de quatre quarts d'heure de pointe connus seulement après coup. Notre outil prévoit le risque 48 h avant avec Timestral-209M (21 quantiles + calibration conforme Online CQR), propose de décaler seulement les calculs GPU qui peuvent reprendre, puis laisse l'opérateur valider. Sur 3 étés rejoués (2018–2020), la règle probabiliste calibrée couvre <b>9 pics sur 12</b> (162 h, +$4,68M* net ; 8/12 brut sans CQR) contre <b>5 pour q50</b> (60 h) sous le même plafond de 18 h/mois. »</li>
+  <li><b>Calcul exact à savoir défendre (25 MW × 2 h) :</b> coût simulé = <b>$12 500</b> (<code>25 × 2 × $250/MWh</code>) vs avantage brut conditionnel = <b>$437 500</b> (<code>6,25 MW × $70k/MW·an</code>) → ratio coût/avantage <b>2,9 %</b> (et <code>24,0 tCO₂</code> évitées* à 0,48 tCO₂/MWh), avec un <b>plancher de 25 %</b> pour préserver le budget d'heures.</li>
   <li><b>Cas du 8 juin 2020 :</b> le score probabiliste alerte la journée alors que q50 reste sous le seuil ; le backtest automatique rate le quart d'heure d'1 h par placement de fenêtre alors que le replay démo le couvre (différence entre prédire une journée à risque et placer un créneau exploitable).</li>
-  <li><b>« Et si le Texas passe au 12CP / 30 min (PUCT Project 58000) ? »</b> → `peaks_per_year` bascule 4CP ↔ 12CP en un paramètre ; si un minimum facturable domine le contrat d'un grand site, une validation contractuelle complète s'impose avant déploiement.</li>
-  <li><b>« Vos 74,3 % de couverture q10–q90 sont sous les 80 % ! »</b> → Honnêtement documenté : les queues zero-shot sont sous-dispersées sur les pointes, justifiant la marge du Critic et le rejet d'une décision médiane seule.</li>
+  <li><b>« Et si le Texas passe au 12CP / 30 min (PUCT Project 58000) ? »</b> → <code>peaks_per_year</code> bascule 4CP ↔ 12CP en un paramètre ; si un minimum facturable domine le contrat d'un grand site, une validation contractuelle complète s'impose avant déploiement.</li>
+  <li><b>« Vos 74,3 % de couverture q10–q90 sont sous les 80 % ! »</b> → Honnêtement mesuré ET corrigé causalement : notre Online CQR (Romano et al., NeurIPS 2019 · fenêtre 30 j passés uniquement) remonte la couverture à <b>78,9 %</b> sur 2018–2020 et atteint <b>80,20 % / 90,04 %</b> en zero-shot sur l'été 2024 (85,6 GW) sans modifier la MAE q50.</li>
   <li><b>Glossaire 4CP en 1 exemple (<code>docs/COUPE_LES_GPU_ARCHITECTURE.md</code>) :</b> 4CP = 1 seul quart d'heure par mois (juin–sept.) où la charge de tout ERCOT culmine. Un site à <b>40 MW</b> aux 4 pics qui coupe <b>20 MW pendant tout le quart d'heure de juillet</b> ramène ses 4 relevés à 40, 20, 40, 40 MW → moyenne 4CP de <b>35 MW</b> (<b>−5 MW</b> sur la base 4CP).</li>
   <li><b>Provenance &amp; prérequis pilote :</b> le score probabiliste estime <code>P(Load &gt; seuil)</code> <b>à l'heure candidate</b> (q90 max sur 24 h), pas la probabilité d'être le pic officiel final du mois. Avant un pilote réel : disponibilité point-in-time (<code>ercot_hourly_as_of</code>), alignement d'ancre entre UDF SQL et fallback Python, mesure réelle au compteur site et reprise des jobs.</li>
   <li><b>Commande holdout caché jury :</b> <code>python -m src.run_holdout --as-of "2021-07-15T06:00:00" --horizon 48 --window-hours 2 --series ERCOT_SYSTEM</code></li>
