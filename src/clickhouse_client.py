@@ -120,7 +120,7 @@ class ClickHouseERCOTClient:
                     secure=self.secure,
                     connect_timeout=8,
                 )
-            except Exception:  # noqa: BLE001 - venue Wi-Fi often blocks 8443; ClickHouse Cloud serves 443
+            except Exception:
                 if self.secure and self.port == 8443:
                     self._client = clickhouse_connect.get_client(
                         host=self.host,

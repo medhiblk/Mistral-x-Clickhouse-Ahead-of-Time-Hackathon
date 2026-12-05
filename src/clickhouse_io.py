@@ -186,7 +186,7 @@ def connect_clickhouse(cfg: ClickHouseConnConfig, timeout_s: int = 15) -> Client
             connect_timeout=min(timeout_s, 8),
             send_receive_timeout=max(30, timeout_s),
         )
-    except Exception:  # noqa: BLE001 - retry on standard HTTPS port 443 for ClickHouse Cloud
+    except Exception:
         if cfg.secure and cfg.port == 8443:
             return clickhouse_connect.get_client(
                 host=cfg.host,
