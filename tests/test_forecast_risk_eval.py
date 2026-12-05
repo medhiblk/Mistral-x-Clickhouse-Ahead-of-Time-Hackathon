@@ -1,0 +1,138 @@
+"""Deterministic tests for S2 risk math and evaluation helpers (no model, no network)."""
+
+from __future__ import annotations
+
+import math
+import unittest
+from datetime import datetime, timedelta
+
+import numpy as np
+import pandas as pd
+
+from src.contracts import TIMESTRAL_QUANTILE_LEVELS, EconomicConfig, ForecastPoint
+from src.forecast_eval import (
+    DecisionTable,
+    exceed_prob_vec,
+    forecast_metrics,
+    hour_ending_label,
+    online_policy,
+    pinball,
+)
+from src.risk import (
+    assess_exceedance_risk,
+    cdf_at,
+    exceedance_probability,
+    window_exceedance_bounds,
+)
+
+LEVELS = TIMESTRAL_QUANTILE_LEVELS
+LINEAR_Q = tuple(60_000.0 + 10_000.0 * t for t in LEVELS)  # q(tau) = 60k + 10k * tau
+
+
+class TestExceedanceMath(unittest.TestCase):
+    def test_interpolation_inside_grid(self) -> None:
+        self.assertAlmostEqual(exceedance_probability(LINEAR_Q, 65_000.0), 0.5, places=9)
+        self.assertAlmostEqual(exceedance_probability(LINEAR_Q, 69_000.0), 0.1, places=9)
+        self.assertAlmostEqual(cdf_at(LINEAR_Q, 62_500.0), 0.25, places=9)
+
+    def test_tail_extrapolation_is_monotone_and_bounded(self) -> None:
+        p_q99 = exceedance_probability(LINEAR_Q, LINEAR_Q[-1])
+        p_far = exceedance_probability(LINEAR_Q, LINEAR_Q[-1] + 50.0)
+        self.assertAlmostEqual(p_q99, 0.01, places=9)
+        self.assertLess(p_far, p_q99)
+        self.assertEqual(exceedance_probability(LINEAR_Q, 1e9), 0.0)
+        self.assertEqual(exceedance_probability(LINEAR_Q, 0.0), 1.0)
+
+    def test_quantile_crossing_is_repaired(self) -> None:
+        crossed = list(LINEAR_Q)
+        crossed[12], crossed[13] = crossed[13], crossed[12]
+        p = exceedance_probability(crossed, 65_500.0)
+        self.assertTrue(0.0 <= p <= 1.0)
+
+    def test_vectorised_matches_scalar(self) -> None:
+        thr = np.array([55_000.0, 61_234.0, 65_000.0, 69_950.0, 80_000.0])
+        qq = np.tile(np.array(LINEAR_Q), (len(thr), 1))
+        vec = exceed_prob_vec(qq, thr)
+        for t, v in zip(thr, vec):
+            self.assertAlmostEqual(v, exceedance_probability(LINEAR_Q, float(t)), places=9)
+
+    def test_window_bounds_ordering(self) -> None:
+        b = window_exceedance_bounds([0.2, 0.3, 0.1])
+        self.assertAlmostEqual(b["lower_comonotone"], 0.3)
+        self.assertAlmostEqual(b["upper_independent"], round(1 - 0.8 * 0.7 * 0.9, 4))
+        self.assertAlmostEqual(b["upper_boole"], 0.6)
+        self.assertLessEqual(b["lower_comonotone"], b["upper_independent"])
+        self.assertLessEqual(b["upper_independent"], b["upper_boole"])
+
+
+class TestRiskAssessmentHandoff(unittest.TestCase):
+    def test_structured_output_for_decision_layer(self) -> None:
+        origin = datetime(2020, 8, 13, 6)
+        pts = [
+            ForecastPoint(
+                run_id="r", langfuse_trace_id="", forecast_origin=origin,
+                target_timestamp=origin + timedelta(hours=s), horizon_step=s, series_id="ERCOT_SYSTEM",
+                quantiles_21=tuple(v + (3_000.0 if s == 11 else 0.0) for v in LINEAR_Q),
+            )
+            for s in range(1, 49)
+        ]
+        ra = assess_exceedance_risk(pts, 68_000.0, config=EconomicConfig()).to_dict()
+        self.assertEqual(len(ra["hourly"]), 48)
+        self.assertEqual(ra["peak_hour_q90"], (origin + timedelta(hours=11)).isoformat())
+        self.assertEqual(ra["top_risk_hours"][0], ra["peak_hour_q90"])
+        self.assertGreaterEqual(ra["window_48h"]["upper_independent"], ra["window_48h"]["lower_comonotone"])
+        self.assertTrue(ra["caveats"])
+
+    def test_rejects_invalid_threshold_and_empty_forecast(self) -> None:
+        with self.assertRaises(ValueError):
+            assess_exceedance_risk([], 60_000.0)
+        pt = ForecastPoint("r", "", datetime(2020, 1, 1), datetime(2020, 1, 1, 1), 1, "S", LINEAR_Q)
+        with self.assertRaises(ValueError):
+            assess_exceedance_risk([pt], float("nan"))
+
+
+class TestEvaluationHelpers(unittest.TestCase):
+    def test_hour_ending_mapping_of_official_intervals(self) -> None:
+        self.assertEqual(hour_ending_label(datetime(2020, 8, 13, 16, 45)), pd.Timestamp("2020-08-13 17:00"))
+        self.assertEqual(hour_ending_label(datetime(2020, 7, 13, 17, 0)), pd.Timestamp("2020-07-13 17:00"))
+        self.assertEqual(hour_ending_label(datetime(2020, 9, 1, 14, 30)), pd.Timestamp("2020-09-01 15:00"))
+
+    def test_pinball_and_metrics_perfect_forecast(self) -> None:
+        self.assertEqual(float(pinball(np.array([10.0]), np.array([8.0]), 0.9)[0]), 1.8)
+        self.assertAlmostEqual(float(pinball(np.array([10.0]), np.array([12.0]), 0.9)[0]), 0.2)
+        actual = np.full((2, 3), 65_000.0)
+        q = np.tile(np.array(LINEAR_Q), (2, 3, 1))
+        m = forecast_metrics(q, actual, actual + 1_000.0)
+        self.assertEqual(m["timestral_q50_mae_mw"], 0.0)
+        self.assertEqual(m["seasonal_j7_mae_mw"], 1_000.0)
+        self.assertEqual(m["coverage_q10_q90_nominal_0.80"], 1.0)
+
+    def test_online_policy_respects_cap_and_counts_hit(self) -> None:
+        rows = []
+        peak = pd.Timestamp("2020-08-13 17:00")
+        for d in range(4, 14):
+            origin = pd.Timestamp(2020, 8, d, 6)
+            for s in range(1, 25):
+                t = origin + pd.Timedelta(hours=s)
+                rows.append({
+                    "lead": "intraday", "origin": origin, "target": t, "year": 2020, "month": 8,
+                    "threshold_mw": 70_000.0, "actual_mw": 71_000.0 if t == peak else 60_000.0,
+                    "j7_mw": 60_000.0, "q50": 69_000.0, "q90": 72_000.0,
+                    "p_exceed": 0.9 if t == peak else 0.4,
+                })
+        dt = DecisionTable(pd.DataFrame(rows))
+        cfg = EconomicConfig(monthly_curtailment_hour_budget=6)
+        r = online_policy(dt, {(2020, 8): peak}, "intraday", "timestral_risk", cfg, 0.3, max_hours_per_day=1)
+        self.assertLessEqual(r["curtailed_hours"], 6)
+        self.assertEqual(r["official_4cp_hits"], 0)  # cap exhausted on Aug 4-9, before the Aug 13 peak
+        cfg12 = EconomicConfig(monthly_curtailment_hour_budget=24)
+        r2 = online_policy(dt, {(2020, 8): peak}, "intraday", "timestral_risk", cfg12, 0.3, max_hours_per_day=1)
+        self.assertEqual(r2["official_4cp_hits"], 1)
+        self.assertEqual(r2["false_alert_hours"], r2["curtailed_hours"] - 1)
+        j7 = online_policy(dt, {(2020, 8): peak}, "intraday", "seasonal_j7", cfg12, 0.3)
+        self.assertEqual(j7["curtailed_hours"], 0)
+        self.assertTrue(math.isclose(j7["simulated_net_usd"], 0.0))
+
+
+if __name__ == "__main__":
+    unittest.main()
