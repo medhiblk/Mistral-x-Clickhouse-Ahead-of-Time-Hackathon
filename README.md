@@ -21,6 +21,7 @@
 ## Problem & Economic Value
 
 [**Fiche orale — le problème réel, la décision GPU et les objections du jury**](docs/COUPE_LES_GPU_FICHE_ORALE.md)
+[**Rapport d’architecture — du SQL à la décision et aux 21 quantiles de Timestral**](docs/COUPE_LES_GPU_ARCHITECTURE.md)
 
 In Texas (**ERCOT**), four summer 15-minute coincident peak intervals (**4CP**, June–September) are used to allocate transmission costs and can affect annual charges for data centers on applicable tariffs. Using **explicit editable economic hypotheses** in the UI/API (default scenario: **`$70,000/MW·yr`** ≈ `$5.83/kW·mo` transmission tariff hypothesis, **`40 MW`** flexible checkpointed batch GPU load ≈ `28,000 GPUs` at `~1.4 kW/GPU` all-in, and **`$250/MWh`** net batch deferral cost), catching one official peak with 40 MW of sustained meter-level reduction is worth **$700,000 gross** under that tariff scenario while a 2-hour surgical shed of 40 MW costs **$20,000** (`$12,500` for our 25 MW Critic-safe slice).
 
