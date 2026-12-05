@@ -75,8 +75,8 @@ Les tarifs Oncor, CenterPoint, AEP Texas et TNMP **n'ont pas été vérifiés**.
 
 - **EIA-930 (ERCO)** : moyennes horaires horodatées en **heure de fin** (la ligne de 01:00 couvre 00:00–01:00), publiées dans le fuseau local de la BA. Les jours de changement d'heure comptent 23 h ou 25 h, avec doublons ou trous. Des champs UTC existent. https://www.eia.gov/electricity/930-content/about.html
 - ❌ RÉFUTÉ (0-3) : « les données horaires par BA sont publiées sans aucune imputation ». Ne pas l'afficher.
-- **Dataset Chronos `ercot` (2004–2021)** : **il ne recouvre pas** les intervalles officiels 2024–2025 vérifiés ici. Pour un backtest sur 2024, il faut l'**EIA-930 ERCO** ou les dépôts 4CP historiques d'ERCOT pour les années 2004–2021.
-- **Non vérifiés** : le 1er septembre 2020 à 14h30 CT, la censure de la charge pendant Uri, la méthode anti-fuite pour HRRR. Ne pas les présenter comme des faits. En attendant, le **20/09/2024 à 16:00** sert d'exemple confirmé d'un pic hors de la fenêtre 17h–19h.
+- **Dataset Chronos `ercot` (2004–2021)** : **il ne recouvre pas** les intervalles officiels 2024–2025 vérifiés ici. Le backtest principal se fait donc sur 2018–2021, avec les labels de `data/ercot_official_4cp.csv`. Pour 2024, il faut la table `ercot_observation_revisions` (EIA-930, voir §7).
+- **Non vérifiés par cette recherche** : la censure de la charge pendant Uri et la méthode anti-fuite pour HRRR. Le **01/09/2020 à 14:30 CT** figure dans `data/ercot_official_4cp.csv` avec la source `PUCT_51612_Revised_2020_4CP` (64 829 MW), mais il n'a pas été recoupé ici (voir §7). Le **20/09/2024 à 16:00** est un exemple confirmé d'un pic hors de la fenêtre 17h–19h.
 
 ---
 
@@ -158,3 +158,32 @@ Les tarifs Oncor, CenterPoint, AEP Texas et TNMP **n'ont pas été vérifiés**.
 ## Réfuté (ne pas afficher)
 - « Emerald : les hyperscalers accepteraient 25 % pendant 200 h contre une interconnexion prioritaire de 1 GW » (1-2).
 - « EIA-930 par BA sans aucune imputation » (0-3).
+
+---
+
+## 7. Recoupement avec le repo (05/12, à lire par tous les agents)
+
+Ce qui suit confronte la recherche ci-dessus au contenu du repo : `data/`, `src/contracts.py`, `data/backtest_results_2018_2020.json` et `AGENTS.md`.
+
+### 7.1 Chiffres du repo que cette recherche N'A PAS vérifiés : à étiqueter « hypothèse » dans l'UI et le pitch
+| Où | Valeur | Statut |
+|---|---|---|
+| `src/contracts.py`, `AGENTS.md` §3.7 | Oncor 4CP `70 000 $/MW·an` (« ~6,26 $/kW·mois ») | **Non vérifié.** Incohérence interne : 6,26 × 12 × 1 000 = **75 120 $/MW·an**, alors que 70 000 $/MW·an = **5,83 $/kW·mois**. Choisir l'un ou l'autre et citer le tarif Oncor en vigueur. |
+| `src/contracts.py` | `curtailment_cost_usd_per_mwh = 250` | Hypothèse de calcul : aucun coût d'opportunité GPU en $/GPU-h n'a été sourcé. |
+| `AGENTS.md` §3.7 | « 40 MW ≈ 28 000 GPU », « 100 MW ≈ 70 000 GPU » | Ordre de grandeur plausible (≈ 1,4 kW tout compris par GPU), non sourcé ici. |
+| `data/ercot_official_4cp.csv` | 2018–2021, dont **01/09/2020 14:30 CT** (PUCT 51612) | Seul 2024 (`*_2024_verified.csv`, Docket 55999) a été recoupé avec la source primaire. Comme le demande `BACKTESTING.md` §4, rapprocher 2018–2021 de leurs dépôts PUCT avant tout chiffrage financier. |
+
+### 7.2 Constats sur le backtest 2018–2020 (`data/backtest_results_2018_2020.json`)
+- **Bande q10–q90 trop étroite** : couverture observée de **74,3 %** pour 80 % nominal ; q05–q95 à **85,4 %** pour 90 %. C'est un honest miss à afficher : les queues de Timestral sont **sous-dispersées** sur les heures de pointe. Cela justifie que le Critic exige une marge ou que la règle utilise un quantile supérieur.
+- **2021 est bien gardé à l'écart** (`holdout_reserved: "2021 untouched"`). Les origines de l'été 2021 ne doivent pas avoir février 2021 (Uri, charge censurée) dans leur contexte. `src/timestral_engine.py` signale déjà un régime anormal ; vérifier la longueur de contexte effective.
+- **Ratés documentés** : 2019-07 (pic à 16:00, q90 à 67,6 GW contre 70,9 GW réalisés) et 2019-09. Les afficher tels quels dans le panneau backtest.
+
+### 7.3 Données 2024 (`ercot_observation_revisions`, EIA-930)
+- Elles permettent la démo « AS_OF 48 h avant le 20/08/2024 ». Il s'agit de **moyennes horaires en heure de fin (EIA-930)**, et non de l'intervalle de règlement de 15 min. Les 85 379 MW EIA (horaire) et les 85 357,56 MW PUCT (15 min, charge CP sans WSL ni DC ties) sont deux métriques différentes : afficher les deux avec leur nom, sans prétendre qu'elles concordent.
+- La démo 2024 n'est **pas** un holdout du jury : les données ont été ajoutées par l'équipe. Elle doit rester séparée du score de backtest 2018–2021.
+
+### 7.4 Météo
+- Le contenu exact de `weatherbench_hourly` (réanalyse observée ou prévisions émises) **n'a pas été vérifié**. WeatherBench repose en général sur ERA5 (réanalyse). Si c'est le cas, l'utiliser comme covariable *future* constitue une fuite. La consigne d'`AGENTS.md` §1 (covariable passée uniquement, ou ablation explicite) s'applique ; dans le cas d'une ablation, l'annoncer comme « météo parfaite ».
+
+### 7.5 Pitch : régime réglementaire
+- PUCT Project 58000 (12CP sur 30 min, demande facturable minimale des grandes charges) : **pas d'ordre d'adoption confirmé au 05/12/2026**. Formulation suggérée pour le jury : « le moteur est paramétré en N pics × durée d'intervalle ; le passage au 12CP change un paramètre, pas l'architecture ».
