@@ -46,8 +46,13 @@ Operator Trigger / Holdout Cutoff (AS_OF)
 | `seasonal_j7` *(same hour 7 days earlier)* | 0 / 12 (0.0%) | 42 h | $0 | $420,000 | −$420,000 |
 
 - **4 Real Slide-13 Wins (HTTP 200 Median Missed, 21q Caught):** `2018-06-27`, `2018-09-19`, `2019-06-19`, and `2020-06-08` (official 67,839 MW at 18:00 CT; `q50 = 67,375 MW` missed while `q90 = 70,806 MW`, `P = 46.2%` caught it).
-- **Documented Honest Misses:** `2019-07-30` (sudden heatwave without weather forecast, `P = 1.0%`), `2019-09-06` (`P = 18.4% < 25%` budget floor), `2020-09-01` (early 14:30 CT peak breaking fixed 16–19h rules), `2018-09-19` (15-min spike 64,693 MW edged out Sep 18 hourly peak 64,606 MW), and Feb 2021 Winter Storm Uri (censored by forced load shedding).
+- **Documented Honest Misses:** `2019-07-30` (sudden heatwave without weather forecast, `P = 1.0%`), `2019-09-06` (`P = 18.4% < 25%` budget floor), `2020-09-01` (early **14:30 CT** peak breaking fixed 16–19h rules), `2018-09-19` (15-min spike 64,693 MW edged out Sep 18 hourly peak 64,606 MW), and Feb 2021 Winter Storm Uri (censored by forced load shedding).
 - **Verified Public Langfuse Cloud Trace (`2020-06-08` live run):** https://cloud.langfuse.com/project/cmxacpdoh00g0ad0eba49uq2s/traces/d25f6976f647a558c853711c794111a9
+
+### Dataset choisi, cas difficile & audit sources
+[Person 2 data handoff](DATA_DICTIONARY.md) · [Real eight-zone ERCOT sample](data/sample_ercot.csv) · [Comparatif des cinq sources](docs/ERCOT_DATASET_CHALLENGE.md)
+
+Utiliser la table horaire `ercot` du hackathon pour la prévision, et les labels ERCOT/PUCT à 15 minutes pour évaluer la décision. Le **1er septembre 2020 à 14 h 30 CT** est le cas public à rejouer (manqué par la règle fixe 16 h–19 h et corroboré par EIA-930).
 
 ---
 
@@ -66,7 +71,8 @@ cp .env.example .env
 .venv/bin/python src/run_backtest_real.py
 .venv/bin/python scripts/run_zonal_forecasts_and_views.py
 
-# 4. Run parameterized holdout evaluation on any AS_OF date (e.g. 2020-06-08 or untouched 2021)
+# 4. Run offline smoke test OR live parameterized holdout evaluation on any AS_OF date
+.venv/bin/python -m src.run_holdout --as-of "2020-08-12T06:00:00" --horizon 48 --dry-run
 .venv/bin/python -m src.run_holdout --as-of "2020-06-08T06:00:00" --horizon 48 --window-hours 2 --series ERCOT_SYSTEM
 
 # 5. Launch the operational Dispatch Cockpit (Altair 21q fan chart + live VETO + HITL)
@@ -74,6 +80,14 @@ cp .env.example .env
 ```
 
 ---
+
+### ClickHouse team handoff
+
+Inspect the event table first with `python -m src.run_holdout --as-of "2020-08-12T06:00:00" --inspect-only`. Apply `sql/01_schema.sql` directly only if the preloaded column names are `timestamp`, `target` and `id`. Otherwise, call `inspect_ercot_table()` then `apply_schema()` on the same Python client to map the detected column names.
+
+For historical scoring, ingest publication-timed revisions and set `ERCOT_PUBLISHED_SOURCE` in your private environment. Run the same CLI without `--dry-run` after configuring ClickHouse, the Timestral UDF, Mistral and Langfuse. Use `ERCOT_ALLOW_UNVERSIONED=1` only for exploratory runs on a snapshot without publication metadata.
+
+[Data dictionary and local sample SQL](DATA_DICTIONARY.md) · [Parameterized SQL](sql/queries.sql) · [Backtesting and observability](BACKTESTING.md)
 
 ## Repository Structure (Parallel Multi-Agent Layout)
 

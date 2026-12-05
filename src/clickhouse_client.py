@@ -11,16 +11,21 @@ Rule 2 compliance:
 from __future__ import annotations
 
 import csv
+import itertools
 import json
 import os
+import time
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
+from zoneinfo import ZoneInfo
 
 from src.contracts import AgentOutputRecord, ForecastPoint
 
 OFFICIAL_4CP_CSV = Path(__file__).resolve().parent.parent / "data" / "ercot_official_4cp.csv"
+DATA_SCHEMA_SQL_PATH = Path(__file__).resolve().parent.parent / "sql" / "schema.sql"
+CENTRAL = ZoneInfo("America/Chicago")
 SCHEMA_SQL_PATH = Path(__file__).resolve().parent.parent / "sql" / "01_schema.sql"
 
 
@@ -99,6 +104,7 @@ class ClickHouseERCOTClient:
         self.value_col = value_col
         self.series_col = series_col
         self._client: Any = None
+        self.tracer: Any = None
 
     def connect(self) -> Any:
         if self._client is None:
@@ -113,6 +119,33 @@ class ClickHouseERCOTClient:
                 secure=self.secure,
             )
         return self._client
+
+    def _execute(self, operation: str, method: str, *args: Any, **kwargs: Any) -> Any:
+        started = time.perf_counter()
+        status: dict[str, Any] = {"status": "ok"}
+        try:
+            result = getattr(self.connect(), method)(*args, **kwargs)
+            summary = getattr(result, "summary", None) or {}
+            for key in ("read_rows", "written_rows", "query_id"):
+                if key in summary:
+                    status[key] = summary[key]
+            if hasattr(result, "row_count"):
+                status["result_rows"] = result.row_count
+            return result
+        except Exception as exc:
+            status = {"status": "error", "error_type": type(exc).__name__}
+            raise
+        finally:
+            if self.tracer is not None:
+                latency_ms = (time.perf_counter() - started) * 1000
+                self.tracer.log_span(
+                    "clickhouse." + operation, {"method": method}, status,
+                    latency_ms=latency_ms,
+                    metadata={"run_id": self.tracer.run_id, "latency_ms": round(latency_ms, 2)},
+                )
+
+    def query(self, operation: str, sql: str, **kwargs: Any) -> Any:
+        return self._execute(operation, "query", sql, **kwargs)
 
     def inspect_ercot_table(self) -> dict[str, Any]:
         """Inspect preloaded `ercot` schema, row count, and exact timestamp bounds."""
@@ -154,6 +187,9 @@ class ClickHouseERCOTClient:
         if self.value_col != "target":
             raw_sql = raw_sql.replace("sum(target)", f"sum({self.value_col})")
 
+        raw_sql = raw_sql.replace("uniqExact(id)", f"uniqExact({self.series_col})")
+        if sql_path == SCHEMA_SQL_PATH:
+            raw_sql = DATA_SCHEMA_SQL_PATH.read_text(encoding="utf-8") + "\n" + raw_sql
         for statement in raw_sql.split(";"):
             cleaned = "\n".join(
                 line for line in statement.splitlines() if not line.strip().startswith("--")
@@ -177,6 +213,53 @@ class ClickHouseERCOTClient:
         )
         return len(rows)
 
+    def _query_published_state(
+        self, as_of_timestamp: datetime, history_hours: int, source: str
+    ) -> ErcotStateSnapshot:
+        local = (
+            as_of_timestamp.replace(tzinfo=CENTRAL) if as_of_timestamp.tzinfo is None
+            else as_of_timestamp.astimezone(CENTRAL)
+        )
+        cutoff = local.astimezone(UTC)
+        earliest = cutoff - timedelta(hours=history_hours)
+        month_start = local.replace(
+            day=1, hour=0, minute=0, second=0, microsecond=0,
+        ).astimezone(UTC)
+        sql = """
+            SELECT toUnixTimestamp(interval_end_utc), system_mw, zones_present
+            FROM ercot_hourly_as_of(
+                source={source:String}, start_utc={start_utc:DateTime64(3, 'UTC')},
+                cutoff_utc={cutoff_utc:DateTime64(3, 'UTC')}
+            ) ORDER BY interval_end_utc
+        """
+        params = {
+            "source": source,
+            "start_utc": min(earliest, month_start).strftime("%Y-%m-%d %H:%M:%S.%f"),
+            "cutoff_utc": cutoff.strftime("%Y-%m-%d %H:%M:%S.%f"),
+        }
+        rows = self.query("published_history", sql, parameters=params).result_rows
+        history = [r for r in rows if r[0] > earliest.timestamp()]
+        month_rows = [r for r in rows if r[0] > month_start.timestamp()]
+        if not history or not month_rows:
+            raise ValueError("No complete publication-timed ERCOT history for the requested cutoff")
+        if (
+            month_rows[0][0] != month_start.timestamp() + 3600
+            or any(b[0] - a[0] != 3600 for a, b in itertools.pairwise(rows))
+        ):
+            raise ValueError("ERCOT history has gaps or incomplete month-to-date coverage")
+        timestamps = tuple(
+            datetime.fromtimestamp(row[0], CENTRAL).replace(tzinfo=None) for row in history
+        )
+        return ErcotStateSnapshot(
+            as_of_timestamp=local.replace(tzinfo=None), series_id="ERCOT_SYSTEM",
+            zones_present=int(history[-1][2]), latest_timestamp=timestamps[-1],
+            latest_system_mw=float(history[-1][1]),
+            monthly_running_max_mw=max(float(row[1]) for row in month_rows),
+            data_freshness_lag_hours=(cutoff.timestamp() - history[-1][0]) / 3600,
+            history_timestamps=timestamps, history_values_mw=tuple(float(r[1]) for r in history),
+            sql_query=sql,
+        )
+
     def query_ercot_state(
         self,
         as_of_timestamp: datetime,
@@ -184,7 +267,16 @@ class ClickHouseERCOTClient:
         series_id: str = "ERCOT_SYSTEM",
     ) -> ErcotStateSnapshot:
         """Query strictly causal ERCOT history and monthly running max up to `as_of_timestamp`."""
-        client = self.connect()
+        source = os.getenv("ERCOT_PUBLISHED_SOURCE")
+        if source:
+            if series_id != "ERCOT_SYSTEM":
+                raise ValueError("Publication-aware history currently supports ERCOT_SYSTEM only")
+            return self._query_published_state(as_of_timestamp, history_hours, source)
+        if os.getenv("ERCOT_REQUIRE_PUBLISHED") == "1" and os.getenv("ERCOT_ALLOW_UNVERSIONED") != "1":
+            raise ValueError(
+                "Set ERCOT_PUBLISHED_SOURCE for strict replay. "
+                "ERCOT_ALLOW_UNVERSIONED=1 enables exploratory archive mode only."
+            )
         as_of_str = as_of_timestamp.strftime("%Y-%m-%d %H:%M:%S")
         month_start_str = as_of_timestamp.replace(day=1, hour=0, minute=0, second=0, microsecond=0).strftime(
             "%Y-%m-%d %H:%M:%S"
@@ -201,6 +293,7 @@ class ClickHouseERCOTClient:
             WHERE {self.timestamp_col} > toDateTime('{history_start_str}')
               AND {self.timestamp_col} <= toDateTime('{as_of_str}')
             GROUP BY ts
+            HAVING count() = 8 AND uniqExact({self.series_col}) = 8
             ORDER BY ts ASC
             """.strip()
 
@@ -212,7 +305,7 @@ class ClickHouseERCOTClient:
                 WHERE {self.timestamp_col} >= toDateTime('{month_start_str}')
                   AND {self.timestamp_col} <= toDateTime('{as_of_str}')
                 GROUP BY ts
-                HAVING count() = 8
+                HAVING count() = 8 AND uniqExact({self.series_col}) = 8
             )
             """.strip()
         else:
@@ -236,7 +329,7 @@ class ClickHouseERCOTClient:
               AND {self.timestamp_col} <= toDateTime('{as_of_str}')
             """.strip()
 
-        rows = client.query(sql_history).result_rows
+        rows = self.query("archive_history", sql_history).result_rows
         if not rows:
             raise ValueError(f"No ERCOT rows found for series={series_id} up to {as_of_str}")
 
@@ -246,12 +339,13 @@ class ClickHouseERCOTClient:
         latest_ts = timestamps[-1]
         lag_hours = max(0.0, (as_of_timestamp - latest_ts).total_seconds() / 3600.0)
 
-        rm_rows = client.query(sql_running_max).result_rows
+        rm_rows = self.query("archive_month_max", sql_running_max).result_rows
         raw_running_max = float(rm_rows[0][0]) if rm_rows and rm_rows[0][0] is not None else max(values[-24:])
         # Strictly causal prior-years monthly-peak floor (year < current_year, zero leakage)
         prior_floor = 0.0
         if series_id == "ERCOT_SYSTEM":
-            pf_rows = client.query(
+            pf_rows = self.query(
+                "prior_year_month_floor",
                 f"""
                 SELECT quantileExact(0.50)(monthly_max_mw)
                 FROM (
@@ -263,11 +357,11 @@ class ClickHouseERCOTClient:
                           AND toYear({self.timestamp_col}) >= {int(as_of_timestamp.year - 5)}
                           AND toYear({self.timestamp_col}) < {int(as_of_timestamp.year)}
                         GROUP BY {self.timestamp_col}
-                        HAVING count() = 8
+                        HAVING count() = 8 AND uniqExact({self.series_col}) = 8
                     )
                     GROUP BY y
                 )
-                """
+                """,
             ).result_rows
             if pf_rows and pf_rows[0][0] is not None:
                 prior_floor = float(pf_rows[0][0])
@@ -290,7 +384,6 @@ class ClickHouseERCOTClient:
         """Persist every Timestral forecast row into ClickHouse `forecasts`."""
         if not points:
             return 0
-        client = self.connect()
         cols = [
             "run_id",
             "langfuse_trace_id",
@@ -311,12 +404,11 @@ class ClickHouseERCOTClient:
             "anomaly_score",
         ]
         rows = [[p.to_clickhouse_row()[c] for c in cols] for p in points]
-        client.insert("forecasts", rows, column_names=cols)
+        self._execute("insert_forecasts", "insert", "forecasts", rows, column_names=cols)
         return len(rows)
 
     def insert_agent_output(self, record: AgentOutputRecord) -> None:
         """Persist an agent step / Critic VETO / HITL decision into ClickHouse `agent_outputs`."""
-        client = self.connect()
         cols = [
             "run_id",
             "langfuse_trace_id",
@@ -360,7 +452,7 @@ class ClickHouseERCOTClient:
             record.latency_ms,
             json.dumps(record.payload, default=str),
         ]
-        client.insert("agent_outputs", [row], column_names=cols)
+        self._execute("insert_agent_output", "insert", "agent_outputs", [row], column_names=cols)
 
 
 class InMemoryERCOTStore:

@@ -1,0 +1,20 @@
+# ERCOT 4CP point-in-time replay
+
+## Inputs available at the cutoff
+
+1. Load revision records from a source with verified publication metadata into `ercot_observation_revisions`. The ingest contract requires a UTC interval end, an actual publication timestamp in UTC, and average MW per weather zone. Keep prior revisions. Use the actual information arrival time when it is later than the source publication. Unknown vintages stay out of strict evaluation.
+2. Set `ERCOT_PUBLISHED_SOURCE` to that source. `ercot_hourly_as_of` selects the latest revision that was already available, rejects issues with conflicting values at the same revision timestamp, and emits only hours with all eight valid zones. The Python data agent rejects gaps and incomplete month-to-date history. Timestral receives the same approved series from the Data Agent. If a publication delay leaves a gap between the latest hour and the cutoff, earlier forecast steps are discarded and the prediction horizon is anchored on the last known observation.
+3. Preserve UTC in the revision store. Compute summer monthly windows in `America/Chicago`, then convert boundaries to UTC. The existing CLI expects Central wall-clock cutoffs and the Python decision contract uses Central wall-clock hours. Limit scored 4CP decision runs to June–September, where DST transitions do not occur. Convert the hour-ending source label to the hour-start label before comparing a decision block against an official event.
+4. Keep official labels, later revisions, realized values and any unissued weather forecast outside the feature query. Validate labels against their regulatory filing and retain the citation/vintage. The checked-in labels are a candidate corpus, with one timestamp per month for 2018–2021. Dates and source completeness were checked structurally here. Primary filings and their MW values need independent reconciliation before financial scoring. [ERCOT official calculations](https://www.ercot.com/mktinfo/data_agg/4cp)
+
+## Scoring and persistence
+
+For each policy, choose at most one forecast for a target at the chosen decision lead time, pass it to the policy comparison, and debit the same monthly hour cap as eligible target hours occur. Provide as-of running maxima for the corresponding origins. Compare J−7, q50, q90 and the cost threshold on identical eligible windows. A hit requires coverage of the entire 15-minute interval. Store q10/q50/q90 coverage and pinball loss and report hour spend, false alerts, official hits and modeled net value. The comparison function assumes the caller has fixed the decision lead before providing forecasts.
+
+Use `ClickHouseERCOTClient.insert_forecasts` and `insert_agent_output` during the pipeline. Persist policy/month metrics with `INSERT INTO backtest_policy_eval FORMAT JSONEachRow`, using a unique `eval_run_id` and writing once per policy/month. The reusable reads, join and aggregation are in [queries.sql](sql/queries.sql). The `4CP` table and legacy agent date columns use Central wall-clock labels. Load them using a consistent database/client timezone convention before applying the join.
+
+## Validation and logging
+
+The EIA archive sample is for offline development. Its first-publication times are unknown. A local ClickHouse engine benchmark used its 1,344 observations with an **artificial one-hour latency for the test only**. All 25 reads succeeded, with **8.69 ms p50 / 10.62 ms p95** on this host. Tests also checked a delayed revision, a conflicting revision and exclusion of an hour before publication. This is a local smoke benchmark, without network, cluster-scale data or model execution.
+
+SQL spans record operation name, latency, success or error type, backend row counts when available and the run ID. The query wrapper emits no credentials, parameter values or raw error messages. Configure Langfuse in the environment for remote traces. Local JSONL tracing is available without keys. Cluster benchmarks and hosted traces require access to the team's services.

@@ -12,7 +12,7 @@ SELECT
     count()     AS zones_present
 FROM ercot
 GROUP BY timestamp
-HAVING zones_present = 8
+HAVING zones_present = 8 AND uniqExact(id) = 8
 ORDER BY timestamp;
 
 -- 2. Official ERCOT 4CP 15-minute peak intervals (ground truth for decision backtest)
