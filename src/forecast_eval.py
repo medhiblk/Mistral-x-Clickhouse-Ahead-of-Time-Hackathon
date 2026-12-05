@@ -279,6 +279,7 @@ def build_decision_table(
     origin_pos = {o: i for i, o in enumerate(origins)}
     floors = {(y, m): prior_month_floor(series, y, m) for y in years for m in (6, 7, 8, 9)}
     rows: list[dict[str, Any]] = []
+    mtd_cache: dict[tuple[pd.Timestamp, tuple[int, int]], float] = {}
     for o, i in origin_pos.items():
         for lead_name, steps in (("intraday", range(1, 25)), ("day_ahead", range(25, 49))):
             if q.shape[1] < max(steps):
@@ -289,9 +290,11 @@ def build_decision_table(
                 ym = billing_month(target)
                 if ym[0] not in years or ym[1] not in (6, 7, 8, 9):
                     continue
-                month_start_label = pd.Timestamp(datetime(ym[0], ym[1], 1, 1))
-                known = series[(series.index >= month_start_label) & (series.index <= o)]
-                mtd = float(known.max()) if known.notna().any() else float("-inf")
+                if (o, ym) not in mtd_cache:
+                    month_start_label = pd.Timestamp(datetime(ym[0], ym[1], 1, 1))
+                    known = series.loc[month_start_label:o]
+                    mtd_cache[(o, ym)] = float(known.max()) if known.notna().any() else float("-inf")
+                mtd = mtd_cache[(o, ym)]
                 floor = floors[ym]
                 qs = q[i, s - 1]
                 j7_label = target - pd.Timedelta(hours=168)
@@ -327,10 +330,9 @@ def _signal(df: pd.DataFrame, policy: str, risk_threshold: float) -> tuple[pd.Se
     thr = df["threshold_mw"]
     if policy == "seasonal_j7":
         return df["j7_mw"] > thr, df["j7_mw"]
-    if policy == "timestral_q50":
-        return df["q50"] > thr, df["q50"]
-    if policy == "timestral_q90":
-        return df["q90"] > thr, df["q90"]
+    if policy.startswith("timestral_q") and policy[len("timestral_q"):].isdigit():
+        col = "q" + policy[len("timestral_q"):]
+        return df[col] > thr, df[col]
     if policy == "timestral_risk":
         return df["p_exceed"] > risk_threshold, df["p_exceed"]
     raise ValueError(policy)
@@ -558,6 +560,91 @@ def actual_matrix(series: pd.Series, origins: list[pd.Timestamp], horizon: int) 
     for i, p in enumerate(pos):
         seg = vals[p + 1 : p + 1 + horizon]
         out[i, : len(seg)] = seg
+    return out
+
+
+# --------------------------------------------------------------------------------------
+# Improvement layer: per-level quantile recalibration, proper scoring of p_exceed, proxy labels
+# --------------------------------------------------------------------------------------
+def calibration_groups(origins: list[pd.Timestamp], horizon: int, afternoon: tuple[int, int] = (13, 20)) -> np.ndarray:
+    """Group id per (origin, step): 0/1 = steps 1-24 non-afternoon/afternoon, 2/3 = steps 25-48."""
+    g = np.zeros((len(origins), horizon), dtype=np.int64)
+    for i, o in enumerate(origins):
+        for s in range(1, horizon + 1):
+            h = (o + pd.Timedelta(hours=s)).hour
+            g[i, s - 1] = (2 if s > 24 else 0) + int(afternoon[0] <= h <= afternoon[1])
+    return g
+
+
+def fit_level_shifts(q: np.ndarray, actual: np.ndarray, groups: np.ndarray, n_groups: int = 4) -> np.ndarray:
+    """Per-group, per-level additive shift s_tau = empirical tau-quantile of (y - q_tau).
+
+    After the shift, P(y <= q_tau + s_tau) = tau on the fitting sample. Fitted ONLY on
+    origins whose targets are fully realized before the period it is applied to.
+    """
+    shifts = np.zeros((n_groups, len(LEVELS)))
+    for g in range(n_groups):
+        m = (groups == g) & np.isfinite(actual)
+        if m.sum() < 200:
+            continue
+        resid = actual[m][:, None] - q[m]
+        for k, t in enumerate(LEVELS):
+            shifts[g, k] = float(np.quantile(resid[:, k], t))
+    return shifts
+
+
+def apply_level_shifts(q: np.ndarray, groups: np.ndarray, shifts: np.ndarray) -> np.ndarray:
+    out = q + shifts[groups]
+    return np.maximum.accumulate(out, axis=-1)
+
+
+def expanding_year_recalibration(
+    q: np.ndarray, actual: np.ndarray, origins: list[pd.Timestamp], first_fit_year: int
+) -> tuple[np.ndarray, dict[int, list[list[float]]]]:
+    """Recalibrate each summer Y with shifts fitted on summers [first_fit_year, Y-1] only.
+
+    Years without any prior fitting summer are left uncalibrated (returned unchanged).
+    """
+    groups = calibration_groups(origins, q.shape[1])
+    years = np.array([o.year for o in origins])
+    out = q.copy()
+    used: dict[int, list[list[float]]] = {}
+    for y in sorted(set(years.tolist())):
+        fit = (years >= first_fit_year) & (years < y)
+        if not fit.any():
+            continue
+        sh = fit_level_shifts(q[fit], actual[fit], groups[fit])
+        sel = years == y
+        out[sel] = apply_level_shifts(q[sel], groups[sel], sh)
+        used[int(y)] = np.round(sh, 1).tolist()
+    return out, used
+
+
+def brier_and_logloss(p: np.ndarray, event: np.ndarray) -> dict[str, float]:
+    """Proper scores of a probability forecast (lower is better)."""
+    m = np.isfinite(p) & np.isfinite(event)
+    pp = np.clip(p[m], 1e-4, 1 - 1e-4)
+    e = event[m].astype(float)
+    base = e.mean()
+    return {
+        "n": int(m.sum()),
+        "event_rate": round(float(base), 4),
+        "brier": round(float(np.mean((pp - e) ** 2)), 5),
+        "brier_climatology": round(float(np.mean((base - e) ** 2)), 5),
+        "log_loss": round(float(-np.mean(e * np.log(pp) + (1 - e) * np.log(1 - pp))), 4),
+    }
+
+
+def hourly_max_proxy_labels(series: pd.Series, years: tuple[int, ...]) -> dict[tuple[int, int], pd.Timestamp]:
+    """Hour-ending label of each summer month's hourly maximum (proxy 4CP for tuning years only)."""
+    out = {}
+    for y in years:
+        for m in (6, 7, 8, 9):
+            start = pd.Timestamp(datetime(y, m, 1, 0))
+            end = pd.Timestamp(datetime(y, m + 1, 1, 0))
+            month = series[(series.index > start) & (series.index <= end)]
+            if month.notna().any():
+                out[(y, m)] = month.idxmax()
     return out
 
 
