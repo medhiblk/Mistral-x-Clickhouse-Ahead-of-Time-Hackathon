@@ -17,8 +17,9 @@ All endpoints return JSON with `Access-Control-Allow-Origin: *`.
 | `GET` | `/api/health` | Liveness check (`{"status": "ok", "track": "Track 3 - ERCOT 4CP"}`) |
 | `GET` | `/api/scenarios` | Verified scenario presets (4 real Slide-13 wins, Sep 1 2020 14:30 CT, 2019-07-30 honest miss, untouched 2021 holdout) |
 | `GET` | `/api/backtest` | Full measured 2018–2020 backtest (Raw + Online CQR conformal calibration + 2h/3h & 4CP/12CP sensitivity matrix + CO₂) + live ClickHouse Cloud SQL views + official 4CP table + Emerald AI Flex 0–3 sandbox GPU jobs |
-| `GET` | `/api/ood2024` | Strictly separated Summer 2024 Out-Of-Distribution zero-shot stress test (`EIA-930-ARCHIVE-2024` via ClickHouse `ercot_hourly_as_of`, 85.6 GW max load, 80.2%/90.0% CQR calibration, PUCT Docket 55999 peaks) |
-| `POST` | `/api/run` | Triggers the live **multi-turn ReAct `mistral-large-4` + `ministral-14b-latest` + `Timestral-209M` (+ optional causal CQR) + 100%-code Critic VETO + Langfuse public trace** pipeline on any `as_of` |
+| `GET` | `/api/ood2024` | Strictly separated Summer 2024 Out-Of-Distribution zero-shot stress test (`EIA-930-ARCHIVE-2024` via ClickHouse `ercot_hourly_as_of`, 85.6 GW max load, 80.3%/90.1% CQR calibration, PUCT Docket 55999 peaks) |
+| `GET` | `/api/weather-ablation` | Isolated NASA POWER satellite weather (`9,720` rows in `ercot_weather_nasa`) + ClickHouse `ASOF JOIN` SQL + real 3-arm Timestral-209M ablation (`load_only` vs `past_nasa_causal` `-23.4% MAE` vs `nwp_day_ahead_proxy` `-31.3% MAE`) |
+| `POST` | `/api/run` | Triggers live **multi-turn ReAct `mistral-large-4` + `ministral-14b-latest` + univariate `ERCOT_SYSTEM` Timestral-209M (+ SQL-causal CQR) + joint multivariate `(1,8,336)` 8-zone `zone_forecasts[]` (~132 ms) + 100%-code Critic VETO + Langfuse public trace** |
 | `POST` | `/api/hitl` | Records human `APPROVED \| REDUCED \| REJECTED` sandbox action into ClickHouse `agent_outputs` AND pushes a live Langfuse `ANNOTATION` score (**strictly rejects `APPROVED`/`REDUCED` with `409 Conflict` unless Critic issued `GO`**) |
 
 ---
@@ -48,7 +49,7 @@ Key fields returned:
 - `peak_forecast`: `{target_timestamp, q05_mw, q10_mw, q50_mw, q90_mw, q95_mw, p_exceed_monthly_max, cost_threshold_c_star}`
 - `initial_critic` (`verdict: "VETO"`, `constraints_pass: false`, `blocked_job_ids`)
 - `final_critic` (`verdict: "GO"`, `constraints_pass: true`, `safe_mw: 25.0`, `expected_net_value_usd`)
-- `operator_prescription`, `agent_turns[]`, `zonal_stress[]`, `langfuse_scores[]`, `sql`, `forecast_series[]` (48 hourly points with `q05/q10/q50/q90/q95` + `realized_mw`).
+- `operator_prescription`, `agent_turns[]`, `zonal_stress[]`, `zone_forecasts[]` (8 Texas zones from joint multivariate `(1,8,336)` Timestral-209M with `gpu_hub_label`, `stress_ratio`, `stress_level` for the Texas Choropleth), `joint_multivariate_latency_ms`, `avoided_peaker_tco2`, `cqr_applied`, `langfuse_scores[]`, `sql`, `forecast_series[]`.
 
 ## Example `POST /api/hitl`
 

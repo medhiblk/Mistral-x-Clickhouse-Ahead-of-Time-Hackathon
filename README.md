@@ -76,6 +76,20 @@ Queried strictly via ClickHouse publication-time view `ercot_hourly_as_of` over 
   - **Exact-hour `q10–q90` CQR coverage:** **`3/3 (100%)`** — Sunday `2024-06-30` (`79,645 MW` vs `exact_q90_cqr = 79,874 MW`), Tuesday `2024-08-20` (`85,379 MW` vs `exact_q90_cqr = 85,676 MW`), and Friday `2024-09-20` (`77,820 MW` vs `exact_q90_cqr = 80,170 MW`).
   - **Honest OOD Dispatch Failure Disclosure:** **`0/3`** load-only CQR alerts crossed `c* = 25%` on the 3 audited 2024 peak days (`P_cqr = 8.2%` on Sunday June 30; `13.0%` on Aug 20; `1.0%` on Sep 20) — proving empirically why **operational NWP weather forecasts (e.g. NOAA HRRR)** are the #1 next engineering addition for extreme modern Texas heatwaves.
 
+### Isolated NASA POWER Satellite Weather + ClickHouse `ASOF JOIN` 3-Arm Ablation (`src/weather_ablation.py`)
+
+Strictly isolated from the main load-only backtest (`9,720` real hourly NASA POWER satellite rows across DFW, Houston, and Austin ingested in ClickHouse Cloud `ercot_weather_nasa` and joined via native ClickHouse **`ASOF LEFT JOIN`** across 20 Summer 2020 origins, exposed at `GET /api/weather-ablation`):
+
+| Timestral-209M Arm | Causal Integrity | 48h MAE (`q50`) | MAE Lift vs Load-Only | `q10–q90` Coverage | Sep 1, 2020 48h MAE |
+|---|---|---:|---:|---:|---:|
+| `load_only` (univariate) | 100% causal | 2,455.7 MW | — | 76.8% | 8,385 MW |
+| `past_nasa_causal` (`past_covariates <= as_of`) | **100% causal** | **1,880.7 MW** | **−23.4%** | **88.0%** | **5,535 MW (−34%)** |
+| `nwp_day_ahead_proxy` (`known_covariates` + HRRR noise) | Explicitly labeled noisy day-ahead NWP proxy | **1,686.8 MW** | **−31.3%** | 99.4% | **3,822 MW (−54%)** |
+
+### Joint Multivariate 8-Zone Texas Stress Forecasting (`POST /api/run`)
+
+Every live `/api/run` call also executes **Timestral-209M joint multivariate `(1, 8, 336)`** across all 8 ERCOT weather zones in a single forward pass (**`131.9 ms` CPU**), persisting all 384 zonal forecast rows into ClickHouse `forecasts` and returning ISA-101 stress cards (`NORTH_C · Dallas–Fort Worth`, `COAST · Houston`, `WEST · Abilene`, `SOUTH_C · Austin / San Antonio`, etc.) — while keeping the 4CP curtailment decision strictly univariate on `ERCOT_SYSTEM` (never summing zonal `q90` quantiles).
+
 ### Verified Slide-13 Wins & Honest Limitations (Evidence Beats Polish)
 
 - **4 Slide-13 Wins (HTTP 200 Median Missed, 21q Tail Caught):** Under the unified ERCOT Hour-Ending dispatch window (`compute_dispatch_window` shared identically between backtest and live cockpit), `timestral_21q_cqr_c_star` achieves **9/12 hits (+$4.68M net)** and `timestral_c_star_causal` achieves **8/12 hits (+$4.14M net)** vs `5/12 (+$2.90M)` for `timestral_q50` — including our live demo hero **`2020-06-08`** (`67,839 MW` at `18:00 CT`, where `q50 = 67,375 MW` missed the causal threshold `67,617 MW`, while `q90 = 70,806 MW`, `P = 46.2% ≥ c* = 25%` caught it cleanly inside `[16:00–18:00 CT]`). Live cockpit Online CQR computes `delta_80 / delta_90` strictly causally from ClickHouse SQL (`target_timestamp <= as_of`, zero future leakage).

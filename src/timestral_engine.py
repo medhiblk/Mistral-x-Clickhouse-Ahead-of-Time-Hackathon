@@ -139,6 +139,79 @@ def forecast_hourly_series(
     )
 
 
+def forecast_multivariate_zones(
+    zone_series_map: dict[str, Sequence[float]],
+    forecast_origin: datetime,
+    horizon: int = 48,
+    *,
+    run_id: str,
+    langfuse_trace_id: str,
+    repo_id: str = DEFAULT_REPO_ID,
+    device: str | None = None,
+    local_files_only: bool = True,
+) -> tuple[dict[str, list[ForecastPoint]], float]:
+    """Run Timestral-209M joint multivariate `(1, V, T)` forecast across all 8 ERCOT weather zones.
+
+    Forecasts all zones together in ONE single forward pass (Track 3 brief: 'forecast grid zones together').
+    NOTE: Used purely for regional stress telemetry / Texas choropleth — the 4CP curtailment decision
+    remains strictly univariate on `ERCOT_SYSTEM` (never summing zonal q90 quantiles).
+    """
+    import numpy as np
+
+    zone_ids = sorted(zone_series_map.keys())
+    if not zone_ids:
+        return {}, 0.0
+    min_len = min(len(zone_series_map[z]) for z in zone_ids)
+    if min_len < 24:
+        raise ValueError(f"Expected >= 24 hourly steps per zone for multivariate pass, got {min_len}")
+
+    # Shape: (B=1, V=len(zone_ids), T=min_len)
+    mat = np.stack(
+        [np.asarray(zone_series_map[z][-min_len:], dtype=np.float32) for z in zone_ids],
+        axis=0,
+    )[None, :, :]
+
+    resolved_device = device or _resolve_device()
+    forecaster = load_timestral_forecaster(
+        repo_id=repo_id,
+        device=resolved_device,
+        local_files_only=local_files_only,
+    )
+    t0 = time.perf_counter()
+    fc = forecaster.forecast(mat, prediction_length=horizon)
+    latency_ms = round((time.perf_counter() - t0) * 1000.0, 2)
+
+    q_arr = fc.quantiles.detach().cpu().numpy() if hasattr(fc.quantiles, "detach") else np.asarray(fc.quantiles)
+    # Expected shape: (1, V, H, 21)
+    if q_arr.ndim == 4:
+        q_arr = q_arr[0]
+    if q_arr.shape[-1] != len(TIMESTRAL_QUANTILE_LEVELS):
+        raise RuntimeError(f"Expected 21 Timestral quantiles in multivariate pass, got shape={q_arr.shape}")
+
+    out: dict[str, list[ForecastPoint]] = {}
+    for v_idx, z_id in enumerate(zone_ids):
+        pts: list[ForecastPoint] = []
+        for step_idx in range(horizon):
+            raw_q = [float(x) for x in q_arr[v_idx, step_idx, :]]
+            for j in range(1, len(raw_q)):
+                raw_q[j] = max(raw_q[j], raw_q[j - 1])
+            pts.append(
+                ForecastPoint(
+                    run_id=run_id,
+                    langfuse_trace_id=langfuse_trace_id,
+                    forecast_origin=forecast_origin,
+                    target_timestamp=forecast_origin + timedelta(hours=step_idx + 1),
+                    horizon_step=step_idx + 1,
+                    series_id=z_id,
+                    quantiles_21=tuple(raw_q),
+                    model_name="timestral",
+                    model_size="209m",
+                )
+            )
+        out[z_id] = pts
+    return out, latency_ms
+
+
 def compute_timestral_anomaly_score(
     realized_values: Sequence[float],
     predicted_points: Sequence[ForecastPoint],

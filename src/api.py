@@ -36,8 +36,20 @@ logger = logging.getLogger(__name__)
 ROOT = Path(__file__).resolve().parent.parent
 BACKTEST_JSON = ROOT / "data" / "backtest_results_2018_2020.json"
 OOD_2024_JSON = ROOT / "data" / "stress_test_2024_ood.json"
+WEATHER_ABLATION_JSON = ROOT / "data" / "weather_ablation_2020.json"
 # Authoritative in-memory ledger of executed runs so /api/hitl enforces real Critic verdicts
 _RUN_REGISTRY: dict[str, dict[str, Any]] = {}
+
+TEXAS_GPU_HUB_LABELS: dict[str, str] = {
+    "NORTH_C": "NORTH_C · Dallas–Fort Worth",
+    "COAST": "COAST · Houston",
+    "SOUTH_C": "SOUTH_C · Austin / San Antonio",
+    "WEST": "WEST · Abilene",
+    "FAR_WEST": "FAR_WEST · Permian AI Hubs",
+    "SOUTHERN": "SOUTHERN · Rio Grande",
+    "EAST": "EAST · East Texas",
+    "NORTH": "NORTH · North Texas",
+}
 
 SCENARIO_PRESETS: list[dict[str, Any]] = [
     {
@@ -192,6 +204,130 @@ def get_ood_2024_payload() -> dict[str, Any]:
     return {"available": False, "note": "Run scripts/run_2024_ood_stress.py to generate."}
 
 
+def get_weather_ablation_payload() -> dict[str, Any]:
+    """Return the isolated NASA POWER + ClickHouse ASOF JOIN 3-arm Timestral-209M ablation JSON."""
+    if WEATHER_ABLATION_JSON.exists():
+        return json.loads(WEATHER_ABLATION_JSON.read_text(encoding="utf-8"))
+    return {"available": False, "note": "Run `.venv/bin/python -m src.weather_ablation` to generate."}
+
+
+def _build_joint_zone_forecasts(
+    store: ClickHouseERCOTClient | InMemoryERCOTStore,
+    as_of: datetime,
+    horizon: int,
+    run_id: str,
+    trace_id: str,
+    dry_run: bool,
+) -> tuple[list[dict[str, Any]], float]:
+    """TOP ADD #1: Joint multivariate `(1, 8, 336)` Timestral-209M across all 8 ERCOT weather zones.
+
+    Persists all 8 zones x horizon rows to ClickHouse `forecasts` and returns ISA-101 stress cards
+    for the Texas SVG Choropleth Map (4CP decision remains strictly univariate on ERCOT_SYSTEM).
+    """
+    if dry_run or not isinstance(store, ClickHouseERCOTClient):
+        fixture_zones = [
+            ("NORTH_C", 21_400.0, 25_100.0, 26_900.0, 26_200.0),
+            ("COAST", 16_800.0, 19_400.0, 20_650.0, 20_400.0),
+            ("SOUTH_C", 10_100.0, 11_900.0, 12_650.0, 12_900.0),
+            ("WEST", 2_150.0, 2_550.0, 2_760.0, 2_650.0),
+            ("FAR_WEST", 3_950.0, 4_280.0, 4_520.0, 4_400.0),
+            ("SOUTHERN", 4_900.0, 5_850.0, 6_250.0, 6_450.0),
+            ("EAST", 2_250.0, 2_720.0, 2_900.0, 3_050.0),
+            ("NORTH", 1_450.0, 1_780.0, 1_910.0, 2_050.0),
+        ]
+        peak_iso = (as_of + timedelta(hours=11)).isoformat()
+        cards = []
+        for z_id, cur_mw, q50, q90, p95 in fixture_zones:
+            ratio = round(q90 / p95, 4)
+            level = "CRITICAL" if ratio >= 1.02 else ("ELEVATED" if ratio >= 0.94 else "NORMAL")
+            cards.append(
+                {
+                    "zone_id": z_id,
+                    "gpu_hub_label": TEXAS_GPU_HUB_LABELS.get(z_id, z_id),
+                    "current_mw": cur_mw,
+                    "peak_q50_mw": q50,
+                    "peak_q90_mw": q90,
+                    "peak_timestamp": peak_iso,
+                    "hist_p95_mw": p95,
+                    "stress_ratio": ratio,
+                    "stress_level": level,
+                }
+            )
+        return cards, 0.0
+
+    try:
+        from src.timestral_engine import forecast_multivariate_zones
+
+        as_of_s = as_of.strftime("%Y-%m-%d %H:%M:%S")
+        start_s = (as_of - timedelta(hours=336)).strftime("%Y-%m-%d %H:%M:%S")
+        rows = store.query(
+            "zonal_multivariate_336h",
+            f"""
+            SELECT {store.series_col} AS zone_id, {store.timestamp_col} AS ts, {store.value_col} AS mw
+            FROM {store.ercot_table}
+            WHERE {store.timestamp_col} > toDateTime('{start_s}')
+              AND {store.timestamp_col} <= toDateTime('{as_of_s}')
+            ORDER BY zone_id ASC, ts ASC
+            """,
+        ).result_rows
+        p95_rows = store.query(
+            "zonal_causal_p95",
+            f"""
+            SELECT {store.series_col} AS zone_id, quantileExact(0.95)({store.value_col}) AS p95_mw
+            FROM {store.ercot_table}
+            WHERE {store.timestamp_col} <= toDateTime('{as_of_s}')
+              AND toMonth({store.timestamp_col}) BETWEEN 6 AND 9
+            GROUP BY zone_id
+            """,
+        ).result_rows
+        p95_map = {str(r[0]): max(1.0, float(r[1])) for r in p95_rows}
+        series_map: dict[str, list[float]] = {}
+        for r in rows:
+            series_map.setdefault(str(r[0]), []).append(float(r[2]))
+        if len(series_map) < 8:
+            return [], 0.0
+
+        zone_pts_map, latency_ms = forecast_multivariate_zones(
+            series_map,
+            forecast_origin=as_of,
+            horizon=horizon,
+            run_id=run_id,
+            langfuse_trace_id=trace_id,
+            local_files_only=True,
+        )
+        all_z_pts = [pt for pts in zone_pts_map.values() for pt in pts]
+        try:
+            store.insert_forecasts(all_z_pts)
+        except Exception as exc:  # noqa: BLE001 - non-fatal zonal storage
+            logger.warning("Zonal multivariate insert skipped: %s", exc)
+
+        cards: list[dict[str, Any]] = []
+        for z_id in sorted(zone_pts_map.keys()):
+            day_pts = zone_pts_map[z_id][:24]
+            pk = max(day_pts, key=lambda p: p.q90)
+            p95 = p95_map.get(z_id, max(1.0, pk.q90))
+            ratio = round(pk.q90 / p95, 4)
+            level = "CRITICAL" if ratio >= 1.02 else ("ELEVATED" if ratio >= 0.94 else "NORMAL")
+            cards.append(
+                {
+                    "zone_id": z_id,
+                    "gpu_hub_label": TEXAS_GPU_HUB_LABELS.get(z_id, z_id),
+                    "current_mw": round(series_map[z_id][-1], 1),
+                    "peak_q50_mw": round(pk.q50, 1),
+                    "peak_q90_mw": round(pk.q90, 1),
+                    "peak_timestamp": pk.target_timestamp.isoformat(),
+                    "hist_p95_mw": round(p95, 1),
+                    "stress_ratio": ratio,
+                    "stress_level": level,
+                }
+            )
+        cards.sort(key=lambda c: c["stress_ratio"], reverse=True)
+        return cards, latency_ms
+    except Exception as exc:  # noqa: BLE001 - optional enrichment never blocks primary forecast
+        logger.warning("Joint multivariate 8-zone forecast skipped: %s", exc)
+        return [], 0.0
+
+
 def execute_run_payload(body: dict[str, Any]) -> dict[str, Any]:
     """Run the live (or dry-run) 5-agent pipeline and return complete chart + VETO + Langfuse JSON."""
     _load_dotenv_if_present()
@@ -250,6 +386,15 @@ def execute_run_payload(body: dict[str, Any]) -> dict[str, Any]:
         apply_cqr_conformal=apply_cqr,
     )
 
+    zone_forecasts, joint_zonal_ms = _build_joint_zone_forecasts(
+        store=store,
+        as_of=as_of,
+        horizon=horizon,
+        run_id=res.run_id,
+        trace_id=res.langfuse_trace_id,
+        dry_run=dry_run,
+    )
+
     response_payload: dict[str, Any] = {
         "run_id": res.run_id,
         "langfuse_trace_id": res.langfuse_trace_id,
@@ -260,6 +405,8 @@ def execute_run_payload(body: dict[str, Any]) -> dict[str, Any]:
         "causal_4cp_threshold_mw": round(res.snapshot.monthly_running_max_mw, 1),
         "latest_system_mw": round(res.snapshot.latest_system_mw, 1),
         "zones_present": res.snapshot.zones_present,
+        "zone_forecasts": zone_forecasts,
+        "joint_multivariate_latency_ms": joint_zonal_ms,
         "peak_forecast": {
             "target_timestamp": res.forecast.peak_step.target_timestamp.isoformat(),
             "q05_mw": round(res.forecast.peak_step.q05, 1),
@@ -446,6 +593,8 @@ class ErcotApiHandler(BaseHTTPRequestHandler):
             self._send_json(HTTPStatus.OK, get_backtest_payload())
         elif path == "/api/ood2024":
             self._send_json(HTTPStatus.OK, get_ood_2024_payload())
+        elif path == "/api/weather-ablation":
+            self._send_json(HTTPStatus.OK, get_weather_ablation_payload())
         else:
             self._send_json(HTTPStatus.NOT_FOUND, {"error": f"Unknown GET route: {path}"})
 
