@@ -29,6 +29,13 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--series", default="ERCOT_SYSTEM", help="Series ID (default: ERCOT_SYSTEM)")
     parser.add_argument("--hours-used", type=float, default=3.0, help="Monthly curtailment hours already used")
     parser.add_argument("--window-hours", type=int, default=3, help="Curtailment window length in hours")
+    parser.add_argument(
+        "--context-hours",
+        type=int,
+        default=2880,
+        help="Timestral context lookback hours clamped 168..2880 (default: 2880 champion)",
+    )
+    parser.add_argument("--cqr", action="store_true", help="Apply strictly causal Online CQR conformal calibration")
     parser.add_argument("--dry-run", action="store_true", help="Run offline with in-memory fixture")
     parser.add_argument(
         "--approve",
@@ -58,6 +65,7 @@ def main(argv: list[str] | None = None) -> int:
     if isinstance(store, ClickHouseERCOTClient):
         store.inspect_ercot_table()
 
+    eff_context_hours = max(168, min(2880, int(args.context_hours)))
     decision: HitlDecision = args.approve
     result = run_ercot_4cp_pipeline(
         as_of_timestamp=as_of,
@@ -71,6 +79,8 @@ def main(argv: list[str] | None = None) -> int:
         use_live_sql_forecast=not args.dry_run,
         enable_remote_langfuse=not args.dry_run,
         human_decision=decision,
+        apply_cqr_conformal=bool(args.cqr),
+        context_hours=eff_context_hours,
     )
 
     output: dict[str, Any] = {
@@ -79,6 +89,8 @@ def main(argv: list[str] | None = None) -> int:
         "langfuse_url": result.langfuse_url,
         "orchestrator_mode": result.orchestrator_mode,
         "forecast_backend": result.forecast.backend,
+        "context_hours": eff_context_hours,
+        "cqr_applied": result.cqr_applied,
         "monthly_running_max_mw": result.snapshot.monthly_running_max_mw,
         "peak_forecast": {
             "target_timestamp": result.forecast.peak_step.target_timestamp.isoformat(),

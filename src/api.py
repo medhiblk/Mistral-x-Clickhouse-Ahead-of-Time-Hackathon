@@ -38,6 +38,7 @@ BACKTEST_JSON = ROOT / "data" / "backtest_results_2018_2020.json"
 OOD_2024_JSON = ROOT / "data" / "stress_test_2024_ood.json"
 WEATHER_ABLATION_JSON = ROOT / "data" / "weather_ablation_2020.json"
 TIMESTRAL_ABLATION_JSON = ROOT / "data" / "timestral_superpowers_ablation.json"
+MOONSHOT_JSON = ROOT / "data" / "moonshot_4summer_nasa_2880h.json"
 # Static Optimistral Web UI (served read-only; strict path-traversal guard in `_send_static`)
 FRONTEND_DIR = ROOT / "frontend"
 FIGURES_DIR = ROOT / "outputs" / "forecasting" / "figures"
@@ -247,6 +248,13 @@ def get_timestral_ablation_payload() -> dict[str, Any]:
     if TIMESTRAL_ABLATION_JSON.exists():
         return json.loads(TIMESTRAL_ABLATION_JSON.read_text(encoding="utf-8"))
     return {"available": False, "note": "Run `scripts/run_timestral_superpowers_ablation.py` to generate."}
+
+
+def get_moonshot_payload() -> dict[str, Any]:
+    """Return the 4-summer 2,880h + NASA POWER ClickHouse ASOF JOIN moonshot JSON."""
+    if MOONSHOT_JSON.exists():
+        return json.loads(MOONSHOT_JSON.read_text(encoding="utf-8"))
+    return {"available": False, "note": "Run `scripts/run_moonshot_4summer_nasa_2880h.py` to generate."}
 
 
 def _build_joint_zone_forecasts(
@@ -638,10 +646,14 @@ def execute_timestral_udf_payload(body: dict[str, Any]) -> dict[str, Any]:
                 "forecast_origin": as_of.isoformat(),
                 "target_timestamp": (as_of + timedelta(hours=h)).isoformat(),
                 "horizon_step": h,
+                "q05": round(last_v * 0.94, 1),
                 "q10": round(last_v * 0.96, 1),
                 "q50": round(last_v, 1),
                 "q90": round(last_v * 1.05, 1),
+                "q95": round(last_v * 1.07, 1),
                 "quantiles_21": [round(last_v * (0.94 + 0.006 * i), 1) for i in range(21)],
+                "latency_ms": 0.1,
+                "backend": "dry_run_udf",
             }
             for h in range(1, horizon + 1)
         ]
@@ -668,6 +680,8 @@ def execute_timestral_udf_payload(body: dict[str, Any]) -> dict[str, Any]:
             "q90": round(p.q90, 1),
             "q95": round(p.q95, 1),
             "quantiles_21": [round(q, 1) for q in p.quantiles_21],
+            "latency_ms": fc_res.latency_ms,
+            "backend": fc_res.backend,
         }
         for p in fc_res.points
     ]
@@ -775,6 +789,8 @@ class ErcotApiHandler(BaseHTTPRequestHandler):
             self._send_json(HTTPStatus.OK, get_weather_ablation_payload())
         elif path == "/api/timestral-ablation":
             self._send_json(HTTPStatus.OK, get_timestral_ablation_payload())
+        elif path == "/api/moonshot":
+            self._send_json(HTTPStatus.OK, get_moonshot_payload())
         elif path == "/api/timestral-udf":
             try:
                 q_params = parse_qs(urlparse(self.path).query)
