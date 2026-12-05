@@ -265,3 +265,109 @@ mkdir -p data/cache && curl -L -o data/cache/ercot_chronos.parquet \
 .venv/Scripts/python -m src.run_forecast_eval --source parquet     # ~70 s on CPU (gitignored local cache, read-only)
 .venv/Scripts/python -m pytest -q
 ```
+
+---
+
+## 11. Improvement study (pre-registered, leakage-safe)
+
+Script: `python -m src.run_forecast_improve`. Results: `outputs/forecasting/improvement_study.json`, `improvement_decisions.csv`, `improvement_equal_spend_test.csv`, `improvement_tuning_grid.csv`, and figures `context_selection.png`, `reliability_test_before_after.png`, `equal_spend_test_ref_vs_new.png`. §1–§10 remain the validated reference.
+
+### 11.1 Protocol
+
+* **Tuning summers 2015–2018; test summers 2019–2020.** 2021 is never read.
+* The decision-rule tuning months are 2016–2018. 2018 uses official 4CP labels. 2016–2017 use the hour of the monthly hourly maximum as a proxy label (it matched the official hour in 9/12 months, §3).
+* Every selection criterion was fixed **before** any test number was computed:
+  * **forecast variant**: lowest CRPS on afternoon labels 13:00–20:00 of 2015–2018;
+  * **recalibration**: kept only if it lowers that CRPS on 2016–2018;
+  * **decision rule**: highest simulated net value on 2016–2018, separately for $250 and $1,500/MWh.
+* **Recalibration method.** For each forecast group (lead 1–24 or 25–48 × afternoon or not) and each of the 21 levels, add the shift `s_τ = τ-quantile of (y − q_τ)`. Shifts are fitted on **prior summers only**, with an expanding window starting in 2015 (2019 uses 2015–2018; 2020 uses 2015–2019). Quantile crossings are then removed. This corrects the asymmetric, hour-dependent errors of §5; the symmetric CQR in `run_backtest_real.py` cannot.
+
+### 11.2 Verified native Timestral capabilities
+
+Checked in the installed source `timestral/forecaster.py`, `forecast()` signature:
+
+* **Multivariate targets.** `context (B, V, T)`; "the variates of a series are forecast jointly".
+* **Covariates.** `past_covariates (B, C, T)`, `known_covariates (B, C, T+H)`, and categorical past/known covariates (target-encoded per series).
+* **Other options.** `observation_mask`, `symmetric_averaging=True`, `clip_nonnegative=True`.
+* **Context and sizes.** Context up to 32,768 steps; sizes 5M, 28M, 123M, 209M on the HF Hub.
+
+A covariate ablation was also launched: calendar codes (hour, day-of-week) as categorical known covariates, the 8 zones as past covariates with the system total as target, and both. Its results are in §11.9 if it completed before the deadline.
+
+### 11.3 Context length (selection on tuning, test reported once)
+
+| Context | Tuning CRPS, afternoon | Tuning CRPS, all | **Test CRPS, all** | **Test MAE** | Test skill vs J-7 | CPU time, 738 forecasts |
+|---|---|---|---|---|---|---|
+| 720 h (reference) | 2,054 | 1,452 | 1,600 | 2,205 | 45.2 % | 77 s |
+| 1440 h | 2,009 | 1,414 | 1,550 | 2,151 | 46.5 % | 155 s |
+| **2880 h (selected)** | **1,964** | **1,374** | **1,524** | **2,115** | **47.4 %** | 500 s* |
+
+\*Measured while another inference job was running; about 0.7 s per 48 h forecast in the worst case. The monotone gain on tuning years carries over to the test years (−4.8 % CRPS, −4.1 % MAE).
+
+### 11.4 Upper-quantile calibration (test 2019–2020)
+
+| Forecast | Afternoon 80 % coverage | Afternoon P(y > q90) (target 0.10) | Afternoon P(y > q95) (target 0.05) | Afternoon P(y < q10) (target 0.10) | All-hours 80 % / 90 % / 98 % | Test CRPS, all |
+|---|---|---|---|---|---|---|
+| 720 h raw (reference) | 70.9 % | 0.131 | 0.071 | 0.160 | 75.2 / 85.9 / 96.8 % | 1,600 |
+| 2880 h raw | 72.2 % | 0.116 | 0.054 | 0.162 | 76.2 / 87.5 / 97.1 % | 1,524 |
+| **2880 h + recalibration** | **79.7 %** | **0.099** | **0.055** | **0.104** | **80.6 / 90.8 / 98.0 %** | **1,516** |
+
+On the tuning years the recalibration also lowered afternoon CRPS (2,042 → 2,030), so it was kept under the pre-registered rule.
+
+### 11.5 Exceedance probability quality (proper scores, test hours)
+
+Event: realized load > decision threshold M. Lower is better.
+
+| Lead | Brier, reference | Brier, new | Climatology | Log-loss, reference | Log-loss, new |
+|---|---|---|---|---|---|
+| intraday | 0.01234 | **0.01140** (−7.6 %) | 0.01331 | 0.0485 | **0.0401** (−17 %) |
+| day-ahead | 0.01872 | **0.01754** (−6.3 %) | 0.01913 | 0.0655 | **0.0581** (−11 %) |
+
+### 11.6 Decisions (rule tuned on 2016–2018, scored on 2019–2020; 18 h/month cap, ≤ 2 h/day)
+
+| Cost | Lead | Policy | Test hits | Hours | Net (simulated) |
+|---|---|---|---|---|---|
+| $250/MWh | intraday | reference risk θ = 0.30 (720 h, raw) | 5/8 | 74 | +$2.76 M |
+| $250/MWh | intraday | reference q90 | **6/8** | 122 | **+$2.98 M** |
+| $250/MWh | intraday | **new: risk θ = 0.40 (2880 h + recal.)** | 5/8 | **64** | +$2.86 M |
+| $250/MWh | day-ahead | reference risk θ = 0.30 | 1/8 | 88 | −$0.18 M |
+| $250/MWh | day-ahead | reference q90 | **4/8** | 134 | **+$1.46 M** |
+| $250/MWh | day-ahead | new: risk θ = 0.40 | 2/8 | 53 | +$0.87 M |
+| $1,500/MWh | intraday | reference q50 (best reference) | 3/8 | 36 | −$0.06 M |
+| $1,500/MWh | intraday | reference risk θ = 0.30 | 5/8 | 74 | −$0.94 M |
+| $1,500/MWh | intraday | **new: risk θ = 0.50** | 4/8 | **41** | **+$0.34 M** |
+| $1,500/MWh | day-ahead | all policies | ≤ 4/8 | — | negative |
+
+Re-tuning the reference forecast with the same 2016–2018 protocol picks θ = 0.25 (test: 5/8, 85 h, +$2.65 M). The new forecast therefore gains on its own, not only through a better threshold.
+
+Equal spend on the test months (intraday, risk score, official 4CP covered out of 8; `improvement_equal_spend_test.csv`):
+
+| k h/month | 2 | 3 | 4 | 6 | 8 | 12 | 18 |
+|---|---|---|---|---|---|---|---|
+| reference | 2 | 2 | 2 | 3 | 5 | 5 | 6 |
+| new | 1 | 2 | 3 | 4 | 5 | **7** | **7** |
+
+### 11.7 Conclusions
+
+**Retained, because they are better on tuning and confirmed on test:**
+
+* the 2880 h context;
+* prior-years per-level recalibration;
+* the risk threshold re-tuned per cost regime (θ = 0.40 at $250/MWh, θ = 0.50 at $1,500/MWh).
+
+**Measured gains on test:**
+
+* CRPS −5.2 %, MAE −4.2 %;
+* afternoon 80 % coverage 70.9 % → 79.7 %;
+* Brier −7.6 % (intraday);
+* same 5/8 hits with 64 h instead of 74 h;
+* the **only policy with positive net value at $1,500/MWh**.
+
+**Not established:** the new risk rule does not beat plain q90 in hits or in net value at $250/MWh on 8 test months. q90 remains the most aggressive and most profitable option when curtailment is cheap.
+
+### 11.8 Integration impact
+
+* `src/forecast.py`, `src/contracts.py`, `src/agents.py` and `src/api.py` are unchanged, so Person 3's deployment is unaffected.
+* To adopt the improvement live:
+  * pass 2,880 h of context to `forecast_hourly_series`;
+  * apply the latest shifts (`shifts_by_year_group_level_mw["2020"]` in `improvement_study.json`, groups listed alongside) with `src.forecast_eval.apply_level_shifts`;
+  * use θ = 0.40 ($250/MWh) or θ = 0.50 ($1,500/MWh).

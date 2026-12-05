@@ -171,3 +171,20 @@ They are reasonably calibrated overall. At afternoon peak hours they are a bit o
 
 **"Why 48 hours?"**
 To give operators time to checkpoint GPU jobs. Measured honestly, the strong warning comes about 11 h ahead; the 33–35 h warning works for about half the peaks.
+
+---
+
+## 11. What we improved after the first version (and how we stayed honest)
+
+**Rule of the game.** We tuned everything on the summers **2015–2018** and then looked **once** at 2019–2020. We never chose a setting because it looked good on 2019–2020. 2021 was never touched.
+
+1. **Longer memory.** Giving Timestral 120 days of history instead of 30 lowered the error on every test year. MAE fell from 2,205 to 2,115 MW, and the overall score (CRPS) by about 5 %.
+2. **Honest ranges.** The 80 % band used to contain reality only 71 % of the time in the afternoon. We measured, on *past* summers only, how far reality usually lands from each quantile, at each time of day, and shifted the quantiles by that amount. Afternoon coverage on the test years is now 79.7 % (target 80 %). Reality now exceeds q90 9.9 % of the time (target 10 %).
+3. **Better probabilities.** The Brier score, a standard way to grade probability forecasts, improved by about 8 % on test hours.
+4. **Smarter trigger.** With the new forecast, the rule "curtail when the probability > 40 %" covered the same 5 of 8 peaks with 64 hours instead of 74. If curtailment is expensive ($1,500/MWh), the rule "probability > 50 %" is the **only one that still makes money** (+$0.34 M simulated).
+5. **What did not improve.** The simple "q90 above the record" rule still covers the most peaks (6/8) and makes the most money when curtailment is cheap. We say so.
+
+**Timestral options we checked in its source code:** several variables forecast together, extra input signals known in the past or in the future (for example hour of day), longer memory (up to 32,768 hours) and four model sizes. We also launched a test of calendar signals and of the 8 zones as extra inputs (report §11.9).
+
+**New judge question — "Did you tune on the test set?"**
+No. All choices were made on 2015–2018 with rules written before testing; 2019–2020 was scored once, and we report the cases where we did not win.
