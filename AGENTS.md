@@ -33,8 +33,10 @@ To avoid merge conflicts when running Antigravity, Codex (Astra), and Claude Cod
 
 ### Git Protocol for Parallel Agents
 - Pull latest `main` before starting (`git pull --rebase`), work on a slice branch (`feat/s1-clickhouse`, `feat/s2-backtest`, etc.) or disjoint files only.
+- **Push frequently:** after EVERY verified slice/milestone (every 15–25 min max), run `./scripts/check`, `git pull --rebase origin main`, commit cleanly, and `git push` so teammates and parallel agents stay synced with zero big-bang merge conflicts.
 - **Never** edit `src/contracts.py` without broadcasting to the team.
 - Run `./scripts/check` before every commit. Conventional commits (`feat:`, `fix:`, `docs:`, `test:`, `sql:`). **Zero attribution trailers.** Never commit `.env` or secrets.
+- **Live Infra & Verified Research:** See [`docs/INFRA_AND_BULK_INGEST.md`](docs/INFRA_AND_BULK_INGEST.md) (ClickHouse Cloud HTTPS `:443`, Langfuse v4 OTel, AWS S3 `s3()` bulk ingest, AWS Bedrock fallback) and [`docs/RESEARCH_4CP.md`](docs/RESEARCH_4CP.md) (verified 2024 PUCT 55999 peaks, PUCT 58000 / 12CP risk, Flex 0–3 tiers, Google SRE L2 Red Button, and banned refuted claims).
 
 ---
 
