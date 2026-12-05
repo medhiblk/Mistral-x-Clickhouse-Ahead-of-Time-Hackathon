@@ -1,0 +1,405 @@
+"""Zero-dependency HTTP JSON API server exposing the live ERCOT 4CP backend for any UI frontend.
+
+Allows the UI team (React, Next.js, vanilla HTML/JS, Node, or Streamlit) to plug directly into:
+- Live ClickHouse Cloud (:443) 1.24M ERCOT rows + 4 SQL analytics views
+- Live Timestral-209M (21 quantiles, ~55 ms CPU)
+- Live Mistral Large 4 + Ministral-14B multi-turn VETO loop (with deterministic numeric fidelity guard)
+- Live Langfuse Cloud public traces + deterministic code evaluators + HITL ANNOTATION
+
+Run:
+  .venv/bin/python -m src.api --port 8000
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import logging
+from datetime import datetime, timedelta
+from http import HTTPStatus
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from typing import Any
+from urllib.parse import urlparse
+
+from src.agents import run_ercot_4cp_pipeline
+from src.clickhouse_client import (
+    ClickHouseERCOTClient,
+    InMemoryERCOTStore,
+    load_official_4cp_peaks,
+)
+from src.contracts import AgentOutputRecord, EconomicConfig, HitlDecision
+from src.critic import DEFAULT_SANDBOX_JOBS
+from src.observability import RunTracer
+
+logger = logging.getLogger(__name__)
+ROOT = Path(__file__).resolve().parent.parent
+BACKTEST_JSON = ROOT / "data" / "backtest_results_2018_2020.json"
+
+SCENARIO_PRESETS: list[dict[str, Any]] = [
+    {
+        "id": "slide13_2020_06_08",
+        "label": "Slide-13 Hero · 2020-06-08 (q50 missed 67.8 GW, 21q caught)",
+        "as_of": "2020-06-08T06:00:00",
+        "official_4cp_ct": "2020-06-08 18:00",
+        "official_mw": 67839.0,
+        "category": "slide13_win",
+    },
+    {
+        "id": "slide13_2018_06_27",
+        "label": "Slide-13 · 2018-06-27 (q50 missed 69.3 GW, 21q caught)",
+        "as_of": "2018-06-27T06:00:00",
+        "official_4cp_ct": "2018-06-27 17:00",
+        "official_mw": 69255.0,
+        "category": "slide13_win",
+    },
+    {
+        "id": "audit_2018_09_19",
+        "label": "15-min vs 1h Audit · 2018-09-19 (intra-hour spike)",
+        "as_of": "2018-09-19T06:00:00",
+        "official_4cp_ct": "2018-09-19 16:30",
+        "official_mw": 64693.0,
+        "category": "slide13_win",
+    },
+    {
+        "id": "early_peak_2020_09_01",
+        "label": "Early Peak Stress · 2020-09-01 (14:30 CT beats fixed 16-19h)",
+        "as_of": "2020-09-01T06:00:00",
+        "official_4cp_ct": "2020-09-01 14:30",
+        "official_mw": 64829.0,
+        "category": "stress_test",
+    },
+    {
+        "id": "honest_miss_2019_07_30",
+        "label": "Honest Miss · 2019-07-30 (sudden heatwave without weather)",
+        "as_of": "2019-07-30T06:00:00",
+        "official_4cp_ct": "2019-07-30 16:00",
+        "official_mw": 70899.0,
+        "category": "honest_miss",
+    },
+    {
+        "id": "holdout_2021_07_26",
+        "label": "Untouched 2021 Holdout · 2021-07-26",
+        "as_of": "2021-07-26T06:00:00",
+        "official_4cp_ct": "2021-07-26 17:00",
+        "official_mw": 73022.0,
+        "category": "holdout_2021",
+    },
+]
+
+
+def _load_dotenv_if_present() -> None:
+    try:
+        from dotenv import load_dotenv  # type: ignore[import-not-found]
+
+        load_dotenv(ROOT / ".env", override=True)
+    except ImportError:
+        pass
+
+
+def get_backtest_payload() -> dict[str, Any]:
+    """Return measured 2018-2020 backtest JSON enriched with live ClickHouse SQL views if reachable."""
+    base: dict[str, Any] = (
+        json.loads(BACKTEST_JSON.read_text(encoding="utf-8")) if BACKTEST_JSON.exists() else {}
+    )
+    sql_views: dict[str, Any] = {"connected": False}
+    try:
+        from src.clickhouse_io import get_write_client
+
+        c = get_write_client(timeout_s=10)
+        cal = c.query("SELECT * FROM v_ercot_backtest_calibration_sql").result_rows
+        score = c.query("SELECT * FROM v_ercot_policy_scoreboard_sql").result_rows
+        zonal = c.query("SELECT * FROM v_ercot_zonal_stress_sql").result_rows
+        align = c.query("SELECT * FROM v_ercot_4cp_alignment_audit_sql").result_rows
+        sql_views = {
+            "connected": True,
+            "total_ercot_rows": int(c.query("SELECT count() FROM ercot").result_rows[0][0]),
+            "total_forecast_rows": int(c.query("SELECT count() FROM forecasts").result_rows[0][0]),
+            "total_series": int(c.query("SELECT uniqExact(series_id) FROM forecasts").result_rows[0][0]),
+            "calibration_sql": [list(r) for r in cal],
+            "scoreboard_sql": [list(r) for r in score],
+            "zonal_sql": [
+                {
+                    "zone_id": str(r[0]),
+                    "origins": int(r[1]),
+                    "forecast_rows": int(r[2]),
+                    "zone_mae_mw": float(r[3]),
+                    "max_q90_mw": float(r[4]),
+                    "coverage_80": float(r[5]),
+                }
+                for r in zonal
+            ],
+            "alignment_sql": [
+                {
+                    "year": int(r[0]),
+                    "month": int(r[1]),
+                    "official_4cp_15m_ct": str(r[2]),
+                    "official_mw": float(r[3]),
+                    "ch_hourly_peak_ct": str(r[4]),
+                    "ch_hourly_max_mw": float(r[5]),
+                    "delta_mw": float(r[6]),
+                    "status": str(r[7]),
+                    "source": str(r[8]),
+                }
+                for r in align
+            ],
+        }
+    except Exception as exc:  # noqa: BLE001 - serve cached backtest cleanly if CH offline
+        sql_views["error"] = str(exc)
+
+    return {
+        "backtest_2018_2020": base,
+        "clickhouse_sql_views": sql_views,
+        "official_4cp_peaks": [
+            {
+                "year": p.year,
+                "month": p.month,
+                "interval_end_ct": p.interval_end_ct.isoformat(),
+                "official_mw": p.official_mw,
+                "source_doc": p.source_doc,
+            }
+            for p in load_official_4cp_peaks()
+        ],
+        "sandbox_jobs": [
+            {
+                "job_id": j.job_id,
+                "cluster_name": j.cluster_name,
+                "power_mw": j.power_mw,
+                "gpu_count": j.gpu_count,
+                "sla_tier": j.sla_tier,
+                "checkpoint_age_min": j.checkpoint_age_min,
+                "is_synthetic": j.is_synthetic,
+            }
+            for j in DEFAULT_SANDBOX_JOBS
+        ],
+    }
+
+
+def execute_run_payload(body: dict[str, Any]) -> dict[str, Any]:
+    """Run the live (or dry-run) 5-agent pipeline and return complete chart + VETO + Langfuse JSON."""
+    _load_dotenv_if_present()
+    as_of = datetime.fromisoformat(str(body.get("as_of", "2020-06-08T06:00:00")))
+    horizon = int(body.get("horizon", 48))
+    window_hours = int(body.get("window_hours", 2))
+    hours_used = float(body.get("monthly_hours_used", 4.0))
+    dry_run = bool(body.get("dry_run", False))
+    series_id = str(body.get("series_id", "ERCOT_SYSTEM"))
+
+    cfg = EconomicConfig(
+        tariff_4cp_usd_per_mw_year=float(body.get("tariff_4cp_usd_per_mw_year", 70_000.0)),
+        flexible_mw=float(body.get("flexible_mw", 40.0)),
+        curtailment_cost_usd_per_mwh=float(body.get("curtailment_cost_usd_per_mwh", 250.0)),
+        monthly_curtailment_hour_budget=int(body.get("monthly_curtailment_hour_budget", 18)),
+        peaks_per_year=int(body.get("peaks_per_year", 4)),
+    )
+
+    store: ClickHouseERCOTClient | InMemoryERCOTStore = (
+        InMemoryERCOTStore() if dry_run else ClickHouseERCOTClient()
+    )
+    realized_map: dict[datetime, float] = {}
+    if isinstance(store, ClickHouseERCOTClient):
+        store.inspect_ercot_table()
+        try:
+            start_s = as_of.strftime("%Y-%m-%d %H:%M:%S")
+            end_s = (as_of + timedelta(hours=horizon)).strftime("%Y-%m-%d %H:%M:%S")
+            r_rows = store.query(
+                "realized_overlay",
+                f"""
+                SELECT timestamp, system_mw
+                FROM ercot_system_hourly
+                WHERE timestamp > toDateTime('{start_s}')
+                  AND timestamp <= toDateTime('{end_s}')
+                ORDER BY timestamp ASC
+                """,
+            ).result_rows
+            realized_map = {r[0].replace(tzinfo=None): float(r[1]) for r in r_rows}
+        except Exception:  # noqa: BLE001 - optional post-hoc overlay
+            realized_map = {}
+
+    res = run_ercot_4cp_pipeline(
+        as_of_timestamp=as_of,
+        store=store,
+        horizon=horizon,
+        series_id=series_id,
+        monthly_hours_used=hours_used,
+        window_hours=window_hours,
+        config=cfg,
+        use_live_llm=not dry_run,
+        use_live_sql_forecast=not dry_run,
+        enable_remote_langfuse=not dry_run,
+        human_decision="PENDING",
+    )
+
+    return {
+        "run_id": res.run_id,
+        "langfuse_trace_id": res.langfuse_trace_id,
+        "langfuse_url": res.langfuse_url,
+        "orchestrator_mode": res.orchestrator_mode,
+        "forecast_backend": res.forecast.backend,
+        "as_of_timestamp": res.as_of_timestamp.isoformat(),
+        "causal_4cp_threshold_mw": round(res.snapshot.monthly_running_max_mw, 1),
+        "latest_system_mw": round(res.snapshot.latest_system_mw, 1),
+        "zones_present": res.snapshot.zones_present,
+        "peak_forecast": {
+            "target_timestamp": res.forecast.peak_step.target_timestamp.isoformat(),
+            "q05_mw": round(res.forecast.peak_step.q05, 1),
+            "q10_mw": round(res.forecast.peak_step.q10, 1),
+            "q50_mw": round(res.forecast.peak_step.q50, 1),
+            "q90_mw": round(res.forecast.peak_step.q90, 1),
+            "q95_mw": round(res.forecast.peak_step.q95, 1),
+            "p_exceed_monthly_max": res.forecast.peak_exceedance_prob,
+            "cost_threshold_c_star": round(res.revised_plan.cost_threshold, 4),
+        },
+        "window": {
+            "start": res.revised_plan.window_start.isoformat(),
+            "end": res.revised_plan.window_end.isoformat(),
+            "hours": res.revised_plan.window_hours,
+        },
+        "initial_critic": res.initial_verdict.to_dict(),
+        "final_critic": res.final_verdict.to_dict(),
+        "operator_prescription": res.operator_prescription,
+        "human_decision": res.human_decision,
+        "total_cost_usd": res.total_cost_usd,
+        "elapsed_ms": res.elapsed_ms,
+        "agent_turns": list(res.agent_turns),
+        "zonal_stress": list(res.zonal_stress),
+        "langfuse_scores": list(res.scores),
+        "sql": {"data_sql": res.snapshot.sql_query, "forecast_sql": res.forecast.sql_query},
+        "forecast_series": [
+            {
+                "timestamp": p.target_timestamp.isoformat(),
+                "horizon_step": p.horizon_step,
+                "q05": round(p.q05, 1),
+                "q10": round(p.q10, 1),
+                "q50": round(p.q50, 1),
+                "q90": round(p.q90, 1),
+                "q95": round(p.q95, 1),
+                "realized_mw": realized_map.get(p.target_timestamp),
+            }
+            for p in res.forecast.points
+        ],
+    }
+
+
+def record_hitl_payload(body: dict[str, Any]) -> dict[str, Any]:
+    """Record operator HITL sandbox approval directly into ClickHouse + Langfuse ANNOTATION."""
+    _load_dotenv_if_present()
+    run_id = str(body["run_id"])
+    trace_id = str(body["langfuse_trace_id"])
+    decision: HitlDecision = body.get("decision", "APPROVED")
+    note = str(body.get("operator_note", "Operator HITL click via Web Cockpit"))
+    dry_run = bool(body.get("dry_run", False))
+
+    tracer = RunTracer(name="hitl_annotation", run_id=run_id, enable_remote=not dry_run)
+    tracer.trace_id = trace_id
+    score = tracer.record_hitl_annotation(decision, operator_note=note)
+    tracer.flush()
+
+    ch_saved = False
+    if not dry_run:
+        try:
+            as_of = datetime.fromisoformat(str(body.get("as_of_timestamp", "2020-06-08T06:00:00")))
+            win_start = datetime.fromisoformat(str(body.get("window_start", "2020-06-08T16:00:00")))
+            win_end = datetime.fromisoformat(str(body.get("window_end", "2020-06-08T18:00:00")))
+            ClickHouseERCOTClient().insert_agent_output(
+                AgentOutputRecord(
+                    run_id=run_id,
+                    langfuse_trace_id=trace_id,
+                    agent_role="hitl",
+                    model_name="human-operator",
+                    as_of_timestamp=as_of,
+                    series_id=str(body.get("series_id", "ERCOT_SYSTEM")),
+                    proposed_mw=float(body.get("proposed_mw", 50.0)),
+                    safe_mw=float(body.get("safe_mw", 25.0)),
+                    window_start=win_start,
+                    window_end=win_end,
+                    p_exceed_max=float(body.get("p_exceed_max", 0.46)),
+                    cost_threshold=float(body.get("cost_threshold", 0.25)),
+                    critic_verdict="GO",
+                    constraints_pass=True,
+                    human_decision=decision,
+                    payload={"operator_note": note, "annotation_score": score.value},
+                )
+            )
+            ch_saved = True
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("ClickHouse HITL persistence skipped: %s", exc)
+
+    return {
+        "status": "recorded",
+        "run_id": run_id,
+        "langfuse_trace_id": trace_id,
+        "decision": decision,
+        "annotation_score": score.value,
+        "clickhouse_persisted": ch_saved,
+    }
+
+
+class ErcotApiHandler(BaseHTTPRequestHandler):
+    """Minimal CORS-enabled JSON API handler for any frontend."""
+
+    def _send_json(self, status: int, payload: Any) -> None:
+        encoded = json.dumps(payload, default=str).encode("utf-8")
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Length", str(len(encoded)))
+        self.send_header("Access-Control-Allow-Origin", "*")
+        self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
+        self.send_header("Access-Control-Allow-Headers", "Content-Type")
+        self.end_headers()
+        self.wfile.write(encoded)
+
+    def do_OPTIONS(self) -> None:
+        self._send_json(HTTPStatus.NO_CONTENT, {})
+
+    def do_GET(self) -> None:
+        path = urlparse(self.path).path
+        if path == "/api/health":
+            self._send_json(HTTPStatus.OK, {"status": "ok", "track": "Track 3 - ERCOT 4CP"})
+        elif path == "/api/scenarios":
+            self._send_json(HTTPStatus.OK, {"scenarios": SCENARIO_PRESETS})
+        elif path == "/api/backtest":
+            self._send_json(HTTPStatus.OK, get_backtest_payload())
+        else:
+            self._send_json(HTTPStatus.NOT_FOUND, {"error": f"Unknown GET route: {path}"})
+
+    def do_POST(self) -> None:
+        path = urlparse(self.path).path
+        length = int(self.headers.get("Content-Length", "0"))
+        raw = self.rfile.read(length) if length > 0 else b"{}"
+        try:
+            body = json.loads(raw.decode("utf-8"))
+        except ValueError:
+            self._send_json(HTTPStatus.BAD_REQUEST, {"error": "Invalid JSON body"})
+            return
+
+        try:
+            if path == "/api/run":
+                self._send_json(HTTPStatus.OK, execute_run_payload(body))
+            elif path == "/api/hitl":
+                self._send_json(HTTPStatus.OK, record_hitl_payload(body))
+            else:
+                self._send_json(HTTPStatus.NOT_FOUND, {"error": f"Unknown POST route: {path}"})
+        except Exception as exc:  # noqa: BLE001
+            self._send_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"error": str(exc)})
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description="Run COUPE LES GPU JSON API server for the UI team.")
+    parser.add_argument("--host", default="127.0.0.1")
+    parser.add_argument("--port", type=int, default=8000)
+    args = parser.parse_args()
+    _load_dotenv_if_present()
+    server = ThreadingHTTPServer((args.host, args.port), ErcotApiHandler)
+    print(f"COUPE LES GPU API listening on http://{args.host}:{args.port} (CORS enabled)")
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        server.server_close()
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -1,0 +1,61 @@
+# UI ↔ Backend JSON API Contract (`src/api.py`)
+
+For the UI team building a custom frontend (React, Next.js, HTML/JS, or Streamlit): run our zero-dependency CORS-enabled backend API in one command:
+
+```bash
+.venv/bin/python -m src.api --port 8000
+```
+
+All endpoints return JSON with `Access-Control-Allow-Origin: *`.
+
+---
+
+## Endpoints
+
+| Method | Route | Purpose |
+|---|---|---|
+| `GET` | `/api/health` | Liveness check (`{"status": "ok", "track": "Track 3 - ERCOT 4CP"}`) |
+| `GET` | `/api/scenarios` | Verified scenario presets (4 real Slide-13 wins, Sep 1 2020 14:30 CT, 2019-07-30 honest miss, untouched 2021 holdout) |
+| `GET` | `/api/backtest` | Full measured 2018–2020 backtest + live ClickHouse Cloud SQL views (`v_ercot_backtest_calibration_sql`, `v_ercot_policy_scoreboard_sql`, `v_ercot_zonal_stress_sql`, `v_ercot_4cp_alignment_audit_sql`) + official 4CP table + synthetic sandbox GPU jobs |
+| `POST` | `/api/run` | Triggers the live **5-agent `mistral-large-4` + `ministral-14b-latest` + `Timestral-209M` + 100%-code Critic VETO + Langfuse public trace** pipeline on any `as_of` |
+| `POST` | `/api/hitl` | Records human `APPROVED \| REDUCED \| REJECTED` sandbox action into ClickHouse `agent_outputs` AND pushes a live Langfuse `ANNOTATION` score |
+
+---
+
+## Example `POST /api/run`
+
+```json
+{
+  "as_of": "2020-06-08T06:00:00",
+  "horizon": 48,
+  "window_hours": 2,
+  "monthly_hours_used": 4,
+  "tariff_4cp_usd_per_mw_year": 70000,
+  "flexible_mw": 40,
+  "curtailment_cost_usd_per_mwh": 250,
+  "monthly_curtailment_hour_budget": 18,
+  "peaks_per_year": 4,
+  "dry_run": false
+}
+```
+
+Key fields returned:
+- `run_id`, `langfuse_trace_id`, `langfuse_url` *(public judge-clickable trace!)*
+- `orchestrator_mode` (`"live:mistral-large-4"`), `forecast_backend` (`"local_timestral_209m:cpu (83ms)"`)
+- `total_cost_usd` (`~0.0015`), `elapsed_ms`
+- `peak_forecast`: `{target_timestamp, q05_mw, q10_mw, q50_mw, q90_mw, q95_mw, p_exceed_monthly_max, cost_threshold_c_star}`
+- `initial_critic` (`verdict: "VETO"`, `constraints_pass: false`, `blocked_job_ids`)
+- `final_critic` (`verdict: "GO"`, `constraints_pass: true`, `safe_mw: 25.0`, `expected_net_value_usd`)
+- `operator_prescription`, `agent_turns[]`, `zonal_stress[]`, `langfuse_scores[]`, `sql`, `forecast_series[]` (48 hourly points with `q05/q10/q50/q90/q95` + `realized_mw`).
+
+## Example `POST /api/hitl`
+
+```json
+{
+  "run_id": "ercot4cp-c2ae7d8578",
+  "langfuse_trace_id": "ff97b6235470d256a1baf440cde37b92",
+  "decision": "APPROVED",
+  "safe_mw": 25.0,
+  "operator_note": "Approved 25 MW checkpointed batch shed in sandbox"
+}
+```

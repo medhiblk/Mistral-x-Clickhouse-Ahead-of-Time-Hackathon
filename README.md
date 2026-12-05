@@ -1,15 +1,30 @@
 # COUPE LES GPU — ERCOT 4CP Predictive GPU Curtailment Agent
 
 > **Mistral AI × ClickHouse × Langfuse — *Ahead of Time* Hackathon (Paris, Dec 5, 2026)**  
-> **Track 3 · The Plant Room** — Forecast Texas grid peaks 48h ahead with **Timestral-209M** from **ClickHouse SQL**, prescribe SLA-safe GPU load shedding with **Mistral Large 4**, enforce a **100% deterministic code Critic VETO + HITL gate**, and prove every decision in **Langfuse**.
+> **Track 3 · The Plant Room** — Forecast Texas grid peaks 48h ahead with **Timestral-209M (21 quantiles)** over **ClickHouse Cloud SQL**, prescribe SLA-safe GPU load shedding with **Mistral Large 4 + Ministral-14B**, enforce a **100% deterministic code Critic VETO + HITL gate**, and prove every decision with deterministic code evaluators & Experiments in **Langfuse Cloud**.
 
 ---
 
-## Problem & Value
+## Live Verified Proof Links (Judge-Clickable)
 
-In Texas (**ERCOT**), four summer 15-minute peak intervals (**4CP**, June–September) drive both grid blackout risk / peaker-plant emissions and **~$70k/MW·yr** in annual transmission charges (Oncor/CenterPoint tariffs) for AI data centers — roughly **$2.8M/yr** for **40 MW** of flexible batch GPU compute (~28,000 GPUs).
+- **Live Public Agent Trace (`2020-06-08` Slide-13 Hero · `mistral-large-4` + `ministral-14b-latest` + `Timestral-209M` + Critic `VETO -> GO` + HITL `APPROVED` · `$0.00345/run`):**  
+  https://cloud.langfuse.com/project/cmxacpdoh00g0ad0eba49uq2s/traces/1509b9d4e6bc10a629200e78f3da6134
+- **Live Langfuse Cloud Dataset (`ercot-4cp-2018-2020-official-peaks`, 12 official peaks) + 4 Side-by-Side Experiments (100% deterministic code evaluators, zero LLM-as-a-judge):**
+  - `ercot-4cp-timestral-21q-c-star` (**8/12 hits · +$4,140,000 net**): https://cloud.langfuse.com/project/cmxacpdoh00g0ad0eba49uq2s/experiments/results?baseline=e669a415c2856372
+  - `ercot-4cp-timestral-q50-median` (5/12 hits · +$2,900,000 net · exposes 4 Slide-13 blind misses): https://cloud.langfuse.com/project/cmxacpdoh00g0ad0eba49uq2s/experiments/results?baseline=7be6c21961e155c9
+  - `ercot-4cp-naive-fixed-16-19` (3/12 hits · −$20,000 net): https://cloud.langfuse.com/project/cmxacpdoh00g0ad0eba49uq2s/experiments/results?baseline=b89574e3b642ca88
+  - `ercot-4cp-seasonal-j7` (0/12 hits · −$420,000 net): https://cloud.langfuse.com/project/cmxacpdoh00g0ad0eba49uq2s/experiments/results?baseline=53883e6409af9aa2
+- **Live ClickHouse Cloud Scale (`c67b6warts.europe-west4.gcp.clickhouse.cloud:443`):** `1,238,832` real ERCOT rows (8 Texas zones) · `154,854` complete 8-zone system hours · `26,976` real Timestral-209M forecast rows (`566,496` quantile values across all **9 series**) · `20` official 4CP peaks (2018–2021 + verified 2024 PUCT Docket 55999) · 4 live SQL views (`v_ercot_backtest_calibration_sql`, `v_ercot_policy_scoreboard_sql`, `v_ercot_zonal_stress_sql`, `v_ercot_4cp_alignment_audit_sql`).
 
-Forecasting with a single median (`q50`) looks green (`200 OK`) yet misses tail peaks costing hundreds of thousands of dollars per event. Using **Timestral-209M's 21 quantiles** directly inside **ClickHouse SQL**, our agents estimate the true probability of breaking the monthly running maximum and only recommend curtailing verified, checkpointed batch jobs when expected savings beat curtailment cost — after human approval.
+---
+
+## Problem & Economic Value
+
+In Texas (**ERCOT**), four summer 15-minute coincident peak intervals (**4CP**, June–September) drive grid stress, peaker-plant emissions, and annual transmission charges for AI data centers. Using **explicit editable economic hypotheses** in the UI/API (default scenario: **`$70,000/MW·yr`** ≈ `$5.83/kW·mo` transmission tariff hypothesis, **`40 MW`** flexible checkpointed batch GPU load ≈ `28,000 GPUs` at `~1.4 kW/GPU` all-in, and **`$250/MWh`** net batch deferral cost), missing a single 4CP peak costs **$700,000/yr** while a 2-hour surgical shed of 40 MW costs **$20,000** (`$12,500` for our 25 MW Critic-safe slice).
+
+Forecasting with a single median (`q50`) looks green (`200 OK`) yet misses tail peaks costing hundreds of thousands of dollars per event (**Slide 13 failure mode**). Using **Timestral-209M's 21 quantiles**, our agents compute the exact exceedance probability `P(load > causal_4CP_threshold)` against a strictly causal monthly running maximum + prior-5-year SQL median floor, and only recommend curtailing verified, checkpointed batch jobs when expected savings beat curtailment cost — **after Critic verification and human HITL approval**.
+
+> **Regulatory Adaptability (PUCT Project 58000 · 4CP ↔ 12CP):** `EconomicConfig.peaks_per_year` switches seamlessly between `4` (current ERCOT 4CP) and `12` (proposed 12CP scenario) in one sidebar/API parameter without changing the multi-agent architecture.
 
 ---
 
@@ -17,42 +32,47 @@ Forecasting with a single median (`q50`) looks green (`200 OK`) yet misses tail 
 
 ```text
 Operator Trigger / Holdout Cutoff (AS_OF)
-  └─► 1. Orchestrator (Mistral Large 4) — plans, selects series/horizon via traced tool calls
-        ├─► 2. Data Agent (Ministral)        — read-only ClickHouse SQL (8-zone sum, running max, freshness)
-        ├─► 3. Forecast Agent (Timestral SQL)— Timestral-209M 21 quantiles + anomaly score → INSERT forecasts
-        ├─► 4. Critic (100% Python code)     — VETOES SLA-critical / uncheckpointed jobs & budget overruns
-        └─► 5. Drafter + HITL (Sandbox)      — q10/q50/q90 + net-$ trade-off → human approval required
+  └─► 1. Orchestrator (Mistral Large 4)  — multi-turn tool-calling planner (series, horizon, Critic revision)
+        ├─► 2. Data Agent (ClickHouse)   — read-only SQL (8-zone sum, causal running max, prior-year floor, freshness)
+        ├─► 3. Forecast Agent (Timestral)— Timestral-209M 21 quantiles (~55 ms CPU) + anomaly gate → INSERT forecasts
+        ├─► 4. Critic (100% Python code) — VETOES SLA-critical / uncheckpointed jobs & hour-budget overruns
+        └─► 5. Drafter + HITL (Sandbox)  — Ministral-14B + deterministic numeric fidelity guard → HITL approval
               │
               ▼
-         ClickHouse (ercot + ercot_system_hourly + forecasts + agent_outputs)
-         Langfuse   (full trace + SQL spans + code evals + HITL ANNOTATION + cost/run)
+         ClickHouse Cloud (ercot + ercot_system_hourly + ercot_official_4cp + forecasts + agent_outputs + 4 SQL views)
+         Langfuse Cloud   (public traces + SQL spans + deterministic code evals + 4 Experiments + HITL ANNOTATION + $/run)
 ```
 
 ---
 
 ## Measured Held-Out Results (Real Timestral-209M × ClickHouse Cloud, 2018–2020)
 
-> **Zero fake numbers · Zero future leakage · 2021 untouched for hidden holdout.**  
-> **1,238,832** real ERCOT rows (8 Texas zones) ingested in ClickHouse Cloud · **26,784+** real Timestral-209M forecast rows (**562,000+ quantiles**) persisted across all **9 series** (`ERCOT_SYSTEM` + 8 Texas weather zones) · **54.6 ms** mean CPU latency per 48h × 21q forecast · Empirical coverage: **`74.3%`** (`q10–q90`) and **`85.4%`** (`q05–q95`) · MAE (`q50`): **`2,204 MW`**.
+> **Zero fake numbers · Zero future leakage · 2021 completely untouched for hidden holdout.**  
+> **366 rolling daily origins** (`06:00 CT`, Jun–Sep 2018–2020) · **17,616** matched forecast hours in `v_ercot_backtest_calibration_sql` · **54.9 ms** mean CPU latency per 48h × 21q forecast · **MAE (`q50`): `2,200 MW`** · **Pinball Loss:** `q10 = 641.7`, `q50 = 1,100.1`, `q90 = 421.5` · **Empirical Coverage:** `74.3%` (`q10–q90` vs `80%` nominal) and `85.5%` (`q05–q95` vs `90%` nominal).
 
-### Equal Monthly Budget Policy Scoreboard (18h/month cap · 2h windows · 40 MW flex · $70k/MW·yr Oncor 4CP · $250/MWh batch deferral)
+### Equal Monthly Budget Policy Scoreboard (18h/month cap · 2h surgical windows · editable economic hypotheses above)
 
 | Policy | Official 4CP Hits (2018–2020) | Curtailed Hours | Gross 4CP Saved | Curtailment Cost | **3-Summer Net Value** |
 |---|---:|---:|---:|---:|---:|
-| `timestral_c_star_causal` *(21q CDF + causal prior-year floor)* | **8 / 12 (66.7%)** | **146 h** | **$5,600,000** | **$1,460,000** | **+$4,140,000** |
-| `timestral_q50` *(median only — Slide 13 blind spot)* | 5 / 12 (41.7%) | 60 h | $3,500,000 | $600,000 | +$2,900,000 |
+| `timestral_c_star_causal` *(21q CDF + causal prior-year SQL floor)* | **8 / 12 (66.7%)** | **146 h** | **$5,600,000** | **$1,460,000** | **+$4,140,000** |
+| `timestral_q50` *(median only — Slide-13 blind spot)* | 5 / 12 (41.7%) | 60 h | $3,500,000 | $600,000 | +$2,900,000 |
 | `timestral_q90_raw_rm` *(naive q90 > raw running max)* | 6 / 12 (50.0%) | 214 h | $4,200,000 | $2,140,000 | +$2,060,000 |
 | `naive_fixed_16_19` *(fixed 16:00–19:00 CT)* | 3 / 12 (25.0%) | 212 h | $2,100,000 | $2,120,000 | −$20,000 |
 | `seasonal_j7` *(same hour 7 days earlier)* | 0 / 12 (0.0%) | 42 h | $0 | $420,000 | −$420,000 |
 
-- **4 Real Slide-13 Wins (HTTP 200 Median Missed, 21q Caught):** `2018-06-27`, `2018-09-19`, `2019-06-19`, and `2020-06-08` (official 67,839 MW at 18:00 CT; `q50 = 67,375 MW` missed while `q90 = 70,806 MW`, `P = 46.2%` caught it).
-- **Documented Honest Misses:** `2019-07-30` (sudden heatwave without weather forecast, `P = 1.0%`), `2019-09-06` (`P = 18.4% < 25%` budget floor), `2020-09-01` (early **14:30 CT** peak breaking fixed 16–19h rules), `2018-09-19` (15-min spike 64,693 MW edged out Sep 18 hourly peak 64,606 MW), and Feb 2021 Winter Storm Uri (censored by forced load shedding).
-- **Verified Public Langfuse Cloud Trace (`2020-06-08` live run):** https://cloud.langfuse.com/project/cmxacpdoh00g0ad0eba49uq2s/traces/d25f6976f647a558c853711c794111a9
+### Verified Slide-13 Wins & Honest Limitations (Evidence Beats Polish)
 
-### Dataset choisi, cas difficile & audit sources
-[Person 2 data handoff](DATA_DICTIONARY.md) · [Real eight-zone ERCOT sample](data/sample_ercot.csv) · [Comparatif des cinq sources](docs/ERCOT_DATASET_CHALLENGE.md)
+- **4 Real Slide-13 Wins (HTTP 200 Median Missed, 21q Tail Caught):** `2018-06-27`, `2018-09-19`, `2019-06-19`, and **`2020-06-08`** (official 67,839 MW at 18:00 CT; `q50 = 67,375 MW` missed the causal threshold `67,617 MW`, while `q90 = 70,806 MW`, `P = 46.2% ≥ c* = 25%` caught it).
+- **Honest Calibration Limitation (Under-Dispersion):** Empirical `q10–q90` coverage is **`74.3%`** vs `80%` nominal (`q05–q95 = 85.5%` vs `90%`). Timestral-209M tails are slightly narrow on extreme Texas heatwaves without weather covariates — which is why our Critic enforces conservative SLA & budget gates rather than auto-acting blindly.
+- **Documented Honest Misses:**
+  1. **`2019-07-30`** (official 70,899 MW at 16:00 CT): sudden heatwave surge invisible to load-only history (`P = 1.0%`) — adding operational NWP weather forecasts (not ERA5 reanalysis) is the #1 next engineering step.
+  2. **`2019-09-06`**: `P = 18.4% < 25%` budget threshold.
+  3. **`2020-09-01` (14:30 CT early peak)**: PUCT Revised Report p. 11 confirms the peak occurred at `14:30 CT` (`64,829 MW`), breaking fixed 16:00–19:00 rules.
+  4. **15-min PUCT Settlement vs Hourly Load (`v_ercot_4cp_alignment_audit_sql`)**: 11/12 months match `EXACT_DAY`; in **`2018-09`**, Sep 19's 15-min settlement spike (`64,693 MW`, excluding WSL/DC ties) beat Sep 18's hourly max (`64,606 MW`).
+  5. **Feb 2021 Winter Storm Uri**: realized load was artificially censored by forced ERCOT load shedding.
 
-Utiliser la table horaire `ercot` du hackathon pour la prévision, et les labels ERCOT/PUCT à 15 minutes pour évaluer la décision. Le **1er septembre 2020 à 14 h 30 CT** est le cas public à rejouer (manqué par la règle fixe 16 h–19 h et corroboré par EIA-930).
+### Dataset Choice & Source Audit
+[Person 2 data handoff](DATA_DICTIONARY.md) · [Verified 4CP & PUCT Research](docs/RESEARCH_4CP.md) · [UI ↔ Backend JSON API Contract](docs/UI_API_CONTRACT.md) · [Real eight-zone ERCOT sample](data/sample_ercot.csv) · [Comparatif des cinq sources](docs/ERCOT_DATASET_CHALLENGE.md)
 
 ---
 
@@ -61,60 +81,57 @@ Utiliser la table horaire `ercot` du hackathon pour la prévision, et les labels
 ```bash
 # 1. Environment (Python 3.12 via uv)
 cp .env.example .env
-# Fill ClickHouse, Mistral (hackathon key), and Langfuse keys in .env (never commit .env)
+# Fill ClickHouse Cloud (:443), Mistral API, and Langfuse Cloud keys in .env (never commit .env)
 
-# 2. Run deterministic contract, Critic VETO & E2E tests
+# 2. Run deterministic contract, Critic VETO, API & 12CP tests + Ruff lint (19/19 green)
 ./scripts/check
 
-# 3. Bootstrap real ERCOT 1.24M rows + SQL analytics views into ClickHouse Cloud
+# 3. Bootstrap real ERCOT 1.24M rows + 2018-2020 backtest + 8-zone SQL views + Langfuse Experiments
 .venv/bin/python scripts/load_ercot_clickhouse.py
 .venv/bin/python src/run_backtest_real.py
 .venv/bin/python scripts/run_zonal_forecasts_and_views.py
+.venv/bin/python scripts/push_langfuse_experiments.py
 
-# 4. Run offline smoke test OR live parameterized holdout evaluation on any AS_OF date
+# 4. Run offline dry-run OR live parameterized holdout evaluation on any AS_OF date (Rule 4)
 .venv/bin/python -m src.run_holdout --as-of "2020-08-12T06:00:00" --horizon 48 --dry-run
-.venv/bin/python -m src.run_holdout --as-of "2020-06-08T06:00:00" --horizon 48 --window-hours 2 --series ERCOT_SYSTEM
+.venv/bin/python -m src.run_holdout --as-of "2020-06-08T06:00:00" --horizon 48 --window-hours 2 --hours-used 4 --approve APPROVED
 
-# 5. Launch the operational Dispatch Cockpit (Altair 21q fan chart + live VETO + HITL)
+# 5. Launch the Streamlit Dispatch Cockpit OR the CORS JSON API for custom UI frontends
 .venv/bin/streamlit run src/ui.py
+.venv/bin/python -m src.api --port 8000
 ```
 
 ---
 
-### ClickHouse team handoff
-
-Inspect the event table first with `python -m src.run_holdout --as-of "2020-08-12T06:00:00" --inspect-only`. Apply `sql/01_schema.sql` directly only if the preloaded column names are `timestamp`, `target` and `id`. Otherwise, call `inspect_ercot_table()` then `apply_schema()` on the same Python client to map the detected column names.
-
-For historical scoring, ingest publication-timed revisions and set `ERCOT_PUBLISHED_SOURCE` in your private environment. Run the same CLI without `--dry-run` after configuring ClickHouse, the Timestral UDF, Mistral and Langfuse. Use `ERCOT_ALLOW_UNVERSIONED=1` only for exploratory runs on a snapshot without publication metadata.
-
-[Data dictionary and local sample SQL](DATA_DICTIONARY.md) · [Parameterized SQL](sql/queries.sql) · [Backtesting and observability](BACKTESTING.md)
-
-## Repository Structure (Parallel Multi-Agent Layout)
+## Repository Structure
 
 | Path | Purpose |
 |---|---|
-| [`COUPE_LES_GPU.md`](COUPE_LES_GPU.md) | Full Track 3 specification, verified economics, 3-min demo script & timeline |
-| [`AGENTS.md`](AGENTS.md) | Shared engineering contract for AGY, Astra (Codex), and Claude Code (`CLAUDE.md` imports `@AGENTS.md`) |
-| [`sql/01_schema.sql`](sql/01_schema.sql) | ClickHouse DDL (`ercot_system_hourly`, `ercot_official_4cp`, `forecasts`, `agent_outputs`, `backtest_policy_eval`) |
-| [`src/contracts.py`](src/contracts.py) | Frozen shared data contracts & 21-quantile cost-threshold math (zero external deps) |
-| [`src/critic.py`](src/critic.py) | Deterministic 100%-code Critic VETO engine (SLA, checkpoint freshness, hour budget, Timestral anomaly gate) |
-| [`tests/test_critic_and_contracts.py`](tests/test_critic_and_contracts.py) | Automated unit tests for Critic VETO and quantile probability math |
-| [`scripts/check`](scripts/check) | Local deterministic verification gate (tests, syntax, `AGENTS.md` size cap, secret scan) |
+| [`COUPE_LES_GPU.md`](COUPE_LES_GPU.md) | Full Track 3 specification, economics, and 3-min demo script |
+| [`AGENTS.md`](AGENTS.md) | Shared engineering contract (`CLAUDE.md` imports `@AGENTS.md`, `7,530 B <= 16 KB`) |
+| [`sql/01_schema.sql`](sql/01_schema.sql) & [`sql/02_analytics_views.sql`](sql/02_analytics_views.sql) | ClickHouse DDL + 4 SQL analytics views (calibration, scoreboard, 8 zones, 15m/1h audit) |
+| [`src/contracts.py`](src/contracts.py) | Frozen shared data contracts, 21q CDF math & 4CP↔12CP parameterization |
+| [`src/critic.py`](src/critic.py) | 100%-code Critic VETO engine (SLA, checkpoint freshness, hour budget, Timestral anomaly gate) |
+| [`src/agents.py`](src/agents.py) | Live multi-turn `mistral-large-4` + `ministral-14b-latest` (numeric fidelity guard) + Langfuse v5 |
+| [`src/timestral_engine.py`](src/timestral_engine.py) & [`src/forecast.py`](src/forecast.py) | Timestral-209M 21-quantile forecasting (~55 ms CPU) + ClickHouse persistence |
+| [`src/ui.py`](src/ui.py) & [`src/api.py`](src/api.py) | Operational Dispatch Cockpit (Altair 21q fan + HITL) & zero-dep CORS JSON API ([contract](docs/UI_API_CONTRACT.md)) |
+| [`scripts/push_langfuse_experiments.py`](scripts/push_langfuse_experiments.py) | Pushes Langfuse Dataset + 4 deterministic side-by-side policy Experiments |
+| [`scripts/check`](scripts/check) | Local deterministic verification gate (`pytest`, syntax, Ruff, `AGENTS.md` cap, secret scan) |
 
 ---
 
 ## Judging Evidence Checklist (100 pts)
 
-- **Forecast & Prescription (25 pts):** Held-out multi-summer backtest on preloaded `ercot` vs official ERCOT 4CP timestamps, compared against `q50` and J-7 seasonal baseline at equal curtailment-hour budget + honest misses (Sept 1, 2020 14:30 CT peak; Feb 2021 Uri load-shedding censorship).
-- **Multi-Agent Design (25 pts):** `mistral-large-4` decides what to forecast via tool calls; 100%-code Critic blocks SLA-protected jobs (`constraints_pass = 0`) before human sandbox approval.
-- **Observability & Eval (20 pts):** Every run traced end-to-end in Langfuse with SQL spans, cost/run, deterministic code evals (`missed_4cp_green_trace`, `constraints_pass`), and HITL `ANNOTATION` scores (zero LLM-as-a-judge).
-- **ClickHouse at Scale (15 pts):** 8-zone SQL aggregation, rolling-origin forecast storage (`issued_at`, `model_size`, `quantiles_21`), SQL running-max / pinball / policy replay views.
-- **Decision & Impact (15 pts):** Operator-signable MW schedule with `q10/q50/q90`, false-positive cost accounting, and explicit tariff/cost assumptions.
+- **Forecast & Prescription (25 pts):** Held-out 3-summer backtest (366 origins, 12 official 4CP peaks, 2021 untouched) vs `q50`, `q90_raw`, `fixed_16_19`, and `seasonal_j7` at equal 18h/mo budget (`8/12 hits`, `+$4.14M net`) + documented honest misses & calibration under-dispersion.
+- **Multi-Agent Design (25 pts):** Multi-turn `mistral-large-4` tool-calling orchestrator + 100%-code Critic VETO (`constraints_pass: 0 -> 1`) + `ministral-14b-latest` Drafter with deterministic numeric fidelity guard + mandatory HITL sandbox gate.
+- **Observability & Eval (20 pts):** Public Langfuse Cloud traces, SQL spans, `$0.00345/run` cost tracking, 4 side-by-side Langfuse Dataset Experiments with deterministic code evaluators (`official_4cp_hit`, `no_slide13_green_trace_miss`, `constraints_pass`, `hitl_operator_approval`) — zero LLM-as-a-judge.
+- **ClickHouse at Scale (15 pts):** `1.24M` ERCOT rows, `26,976` stored Timestral forecasts (`566k` quantiles across 9 series), and 4 live ClickHouse SQL views computing MAE, Pinball loss, coverage, scoreboard, zonal stress, and 15m/1h audit.
+- **Decision & Impact (15 pts):** Operator-signable MW schedule with `q10/q50/q90`, false-alert cost accounting, explicit editable economic hypotheses, and 4CP↔12CP regulatory toggle.
 
 ---
 
 ## Pre-Existing Code & Data Disclosure (Rule 6)
 
-- **Built during the event (Dec 5, 2026):** All Track 3 (`COUPE LES GPU`) code under `src/`, `sql/`, `tests/`, `scripts/`, and specification docs (`COUPE_LES_GPU.md`, updated `AGENTS.md` / `README.md`).
-- **Preloaded / external data:** Shared hackathon ClickHouse `ercot` dataset (from `autogluon/chronos_datasets`) + public ERCOT/PUCT official 4CP timestamps. The GPU job queue (`DEFAULT_SANDBOX_JOBS` in `src/critic.py`) is explicitly labeled synthetic (`is_synthetic=True`) for sandbox Critic demonstration.
-- **Archived ideation / pre-event files (unused by Track 3):** Early ideation notes (`THOMASIDEA.md`, `IDEES_PROJETS_MEDHI_BALOUKA.md`, `docs/`) and the archived Node.js *Orbital Sentinel* prototype (`server.js`, `backtest.js`, `public/`, `package.json`) remain untouched for history and are not part of the submitted Track 3 system.
+- **Built during the event (Dec 5, 2026):** All Track 3 (`COUPE LES GPU`) code under `src/`, `sql/`, `tests/`, `scripts/`, and docs (`COUPE_LES_GPU.md`, `README.md`, `AGENTS.md`, `docs/RESEARCH_4CP.md`, `docs/INFRA_AND_BULK_INGEST.md`, `docs/UI_API_CONTRACT.md`, `docs/ERCOT_DATASET_CHALLENGE.md`).
+- **Preloaded / external data:** Hackathon ClickHouse `ercot` dataset (`autogluon/chronos_datasets`) + public ERCOT/PUCT official 4CP filings (2018–2021 & PUCT Docket 55999 2024). The GPU job queue (`DEFAULT_SANDBOX_JOBS` in `src/critic.py`) is explicitly labeled synthetic (`is_synthetic=True`) for sandbox Critic demonstration.
+- **Archived ideation / pre-event files (unused by Track 3):** Early ideation notes (`THOMASIDEA.md`, `IDEES_PROJETS_MEDHI_BALOUKA.md`) and the archived Node.js *Orbital Sentinel* prototype (`server.js`, `backtest.js`, `public/`, `package.json`) remain untouched for history and are not part of the submitted Track 3 system.

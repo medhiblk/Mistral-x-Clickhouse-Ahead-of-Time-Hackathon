@@ -265,30 +265,44 @@ def _call_mistral_drafter(
     fallback_text: str,
     context_payload: dict[str, Any],
 ) -> str:
-    """Use cost-efficient Ministral sub-agent to write concise operator briefing."""
+    """Use Ministral-14B sub-agent for crisp briefing with deterministic numeric fidelity check."""
     api_key = os.getenv("MISTRAL_API_KEY", "").strip()
     if not api_key:
         return fallback_text
-    model = os.getenv("MISTRAL_SUBAGENT_MODEL", "ministral-3b-latest").strip()
+    model = os.getenv("MISTRAL_SUBAGENT_MODEL", "ministral-14b-latest").strip()
+    if model == "ministral-3b-latest":
+        model = "ministral-14b-latest"
     t0 = time.perf_counter()
     try:
         client = _make_mistral_client(api_key)
         prompt = (
-            "Write a crisp 3-sentence operator briefing for an ERCOT 4CP GPU curtailment decision. "
-            "All timestamps are in Central Time (CT) — NEVER write UTC. "
-            "MUST include exact numbers from the JSON: q10, q50, q90 MW, P(peak) vs c*, "
-            "which jobs the deterministic Critic VETOED, safe MW, false-alert cost, expected net USD, "
-            "top stressed ERCOT zone, and state HITL sandbox approval is required. "
-            "Never invent any number outside this JSON:\n"
+            "Write a crisp 3-sentence operator briefing in Central Time (CT) for an ERCOT 4CP GPU curtailment decision. "
+            "Do NOT confuse Texas grid load (~67,000 MW) with our datacenter GPU curtailment (~25 MW). "
+            "Respect `q50_vs_threshold` strictly (never claim q50 exceeds the threshold when it is BELOW). "
+            "Copy these exact formatted figures verbatim from the JSON: "
+            "window_ct, grid_q10_mw, grid_q50_mw, grid_q90_mw, grid_causal_4cp_threshold_mw, p_exceed_pct, c_star_pct, "
+            "blocked_jobs, gpu_curtailment_safe_mw, false_alert_cost_usd, expected_net_value_usd, "
+            "top_stressed_zone, and state HITL sandbox approval is required.\n"
             f"{json.dumps(context_payload, default=str)}"
         )
         resp = client.chat.complete(
             model=model,
             messages=[{"role": "user", "content": prompt}],
-            temperature=0.1,
-            max_tokens=400,
+            temperature=0.0,
+            max_tokens=320,
         )
         text = _extract_mistral_text(resp.choices[0].message.content)
+        # Deterministic numeric guard (anti-hallucination): verify quantiles + key figures appear verbatim
+        required_tokens = (
+            str(context_payload.get("grid_q10_mw", "")),
+            str(context_payload.get("grid_q50_mw", "")),
+            str(context_payload.get("grid_q90_mw", "")),
+            str(context_payload.get("gpu_curtailment_safe_mw", "")),
+            str(context_payload.get("p_exceed_pct", "")),
+        )
+        numeric_ok = bool(text) and all(tok and (tok in text) for tok in required_tokens)
+        final_text = text if numeric_ok else fallback_text
+
         usage = getattr(resp, "usage", None)
         in_tok = int(getattr(usage, "prompt_tokens", 350) or 350)
         out_tok = int(getattr(usage, "completion_tokens", 120) or 120)
@@ -296,12 +310,13 @@ def _call_mistral_drafter(
             name="drafter_briefing_ministral",
             model=model,
             input_data=context_payload,
-            output_data=text,
+            output_data=final_text,
             input_tokens=in_tok,
             output_tokens=out_tok,
             latency_ms=(time.perf_counter() - t0) * 1000.0,
+            metadata={"numeric_fidelity_pass": numeric_ok},
         )
-        return text or fallback_text
+        return final_text
     except Exception as exc:  # noqa: BLE001 - graceful fallback across Mistral SDK errors
         tracer.log_span("drafter_fallback", {"error": str(exc)}, {"used_deterministic_template": True})
         return fallback_text
@@ -742,20 +757,24 @@ def run_ercot_4cp_pipeline(
             tracer=tracer,
             fallback_text=template_prescription,
             context_payload={
-                "window_start": win_start.isoformat(),
-                "window_end": win_end.isoformat(),
-                "peak_q10_mw": bundle.peak_step.q10,
-                "peak_q50_mw": bundle.peak_step.q50,
-                "peak_q90_mw": bundle.peak_step.q90,
-                "causal_4cp_threshold_mw": snapshot.monthly_running_max_mw,
-                "p_exceed": bundle.peak_exceedance_prob,
-                "c_star": round(c_star, 4),
+                "window_ct": f"{win_start:%Y-%m-%d %H:%M}-{win_end:%H:%M} CT",
+                "grid_q10_mw": f"{bundle.peak_step.q10:,.0f} MW",
+                "grid_q50_mw": f"{bundle.peak_step.q50:,.0f} MW",
+                "grid_q90_mw": f"{bundle.peak_step.q90:,.0f} MW",
+                "grid_causal_4cp_threshold_mw": f"{snapshot.monthly_running_max_mw:,.0f} MW",
+                "q50_vs_threshold": (
+                    "BELOW (median misses 4CP threshold; upper-tail q90 triggers alert)"
+                    if bundle.peak_step.q50 <= snapshot.monthly_running_max_mw
+                    else "ABOVE (median exceeds 4CP threshold)"
+                ),
+                "p_exceed_pct": f"{bundle.peak_exceedance_prob * 100:.1f}%",
+                "c_star_pct": f"{c_star * 100:.1f}%",
                 "blocked_jobs": list(initial_verdict.blocked_job_ids),
                 "safe_jobs": list(final_verdict.safe_job_ids),
-                "safe_mw": final_verdict.safe_mw,
-                "false_alert_cost_usd": cfg.curtailment_window_cost_usd(final_verdict.safe_mw, float(window_hours)),
-                "expected_net_value_usd": final_verdict.expected_net_value_usd,
-                "top_stressed_zone": zonal_stress[0] if zonal_stress else None,
+                "gpu_curtailment_safe_mw": f"{final_verdict.safe_mw:.1f} MW",
+                "false_alert_cost_usd": f"${cfg.curtailment_window_cost_usd(final_verdict.safe_mw, float(window_hours)):,.0f}",
+                "expected_net_value_usd": f"${final_verdict.expected_net_value_usd:,.0f}",
+                "top_stressed_zone": zonal_stress[0]["zone"] if zonal_stress else "NORTH_C",
             },
         )
     else:

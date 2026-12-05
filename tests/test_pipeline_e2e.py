@@ -11,6 +11,7 @@ from contextlib import redirect_stdout
 from datetime import datetime, timedelta
 
 from src.agents import run_ercot_4cp_pipeline
+from src.api import execute_run_payload, get_backtest_payload, record_hitl_payload
 from src.backtest import compare_policies_equal_budget
 from src.clickhouse_client import InMemoryERCOTStore, load_official_4cp_peaks
 from src.contracts import TIMESTRAL_QUANTILE_LEVELS, EconomicConfig, ForecastPoint
@@ -127,6 +128,48 @@ class TestEndToEndPipeline(unittest.TestCase):
         self.assertEqual(payload["human_decision"], "APPROVED")
         # Ensure timestamp delta check works cleanly
         self.assertIsInstance(datetime.fromisoformat(payload["peak_forecast"]["target_timestamp"]) - timedelta(hours=1), datetime)
+
+    def test_api_dry_run_hitl_and_backtest_payloads(self) -> None:
+        bt = get_backtest_payload()
+        self.assertIn("backtest_2018_2020", bt)
+        self.assertEqual(len(bt["sandbox_jobs"]), 4)
+        self.assertTrue(all(j["is_synthetic"] for j in bt["sandbox_jobs"]))
+
+        run_out = execute_run_payload(
+            {
+                "as_of": "2020-08-12T06:00:00",
+                "horizon": 24,
+                "window_hours": 2,
+                "monthly_hours_used": 4,
+                "dry_run": True,
+            }
+        )
+        self.assertEqual(run_out["initial_critic"]["verdict"], "VETO")
+        self.assertEqual(run_out["final_critic"]["verdict"], "GO")
+        self.assertEqual(len(run_out["forecast_series"]), 24)
+        self.assertAlmostEqual(run_out["final_critic"]["safe_mw"], 25.0)
+
+        hitl_out = record_hitl_payload(
+            {
+                "run_id": run_out["run_id"],
+                "langfuse_trace_id": run_out["langfuse_trace_id"],
+                "decision": "APPROVED",
+                "safe_mw": 25.0,
+                "dry_run": True,
+            }
+        )
+        self.assertEqual(hitl_out["status"], "recorded")
+        self.assertEqual(hitl_out["decision"], "APPROVED")
+        self.assertEqual(hitl_out["annotation_score"], 1.0)
+
+    def test_12cp_regulatory_parameterization_puct_58000(self) -> None:
+        cfg_4cp = EconomicConfig(peaks_per_year=4)
+        cfg_12cp = EconomicConfig(peaks_per_year=12)
+        # Moving 4CP -> 12CP divides each monthly peak value by 3 without changing architecture
+        self.assertAlmostEqual(cfg_4cp.peak_value_usd(40.0) / 3.0, cfg_12cp.peak_value_usd(40.0))
+        self.assertGreater(
+            cfg_12cp.critical_probability_threshold(2.0), cfg_4cp.critical_probability_threshold(2.0)
+        )
 
 
 if __name__ == "__main__":

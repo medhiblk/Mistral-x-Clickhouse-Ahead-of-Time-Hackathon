@@ -301,11 +301,21 @@ def main() -> None:
         hours_used = st.slider("Monthly Hours Already Used", min_value=0, max_value=18, value=4)
 
         st.divider()
-        st.subheader("Explicit 4CP Economics")
-        tariff = st.number_input("Oncor/ERCOT 4CP Tariff ($/MW·yr)", value=70_000, step=5_000)
+        st.subheader("Editable Economic Hypotheses")
+        st.caption(
+            "Explicit scenario inputs (not fixed 2026 tariffs): default $70k/MW·yr (~$5.83/kW·mo), "
+            "$250/MWh deferral, ~1.4 kW/GPU all-in."
+        )
+        tariff = st.number_input("4CP/12CP Tariff Hypothesis ($/MW·yr)", value=70_000, step=5_000)
         flex_mw = st.number_input("Flexible GPU Capacity (MW)", value=40.0, step=5.0)
         curtail_mwh = st.number_input("Batch Deferral Cost ($/MWh)", value=250.0, step=50.0)
         budget_h = st.number_input("Monthly Hour Cap (h/mo)", value=18, step=2)
+        regime = st.radio(
+            "ERCOT Billing Regime (PUCT 58000)",
+            ["4CP (4 summer peaks/yr)", "12CP (12 monthly peaks/yr)"],
+            index=0,
+        )
+        peaks_per_year = 4 if regime.startswith("4CP") else 12
 
         run_btn = st.button("Execute 5-Agent Decision Run", type="primary", use_container_width=True)
 
@@ -314,6 +324,7 @@ def main() -> None:
         flexible_mw=float(flex_mw),
         curtailment_cost_usd_per_mwh=float(curtail_mwh),
         monthly_curtailment_hour_budget=int(budget_h),
+        peaks_per_year=peaks_per_year,
     )
 
     # Auto-run initial preset on first load so inspector is NEVER empty (operate-ui rule!)
@@ -503,7 +514,11 @@ def main() -> None:
             b4.metric("Coverage q10–q90 / q05–q95", f"{cal['coverage_q10_q90']:.1%} / {cal['coverage_q05_q95']:.1%}")
             b5.metric("Timestral CPU Latency", f"{cal['mean_timestral_latency_ms']:.1f} ms")
 
-            st.markdown("#### Equal Monthly Budget Policy Scoreboard (18h/mo cap · 2h windows · 40 MW flex · $70k/MW·yr · $250/MWh)")
+            st.markdown(
+                "#### Equal Monthly Budget Policy Scoreboard (18h/mo cap · 2h windows · editable hypotheses: 40 MW flex · $70k/MW·yr · $250/MWh)  \n"
+                "Live Langfuse Experiments: [Compare all 4 policies in Langfuse Cloud]"
+                "(https://cloud.langfuse.com/project/cmxacpdoh00g0ad0eba49uq2s/experiments/results?baseline=e669a415c2856372)"
+            )
             sb_df = pd.DataFrame(bt_data["scoreboard"]).sort_values("net_value_usd", ascending=False)
             st.dataframe(sb_df, use_container_width=True, hide_index=True)
 
@@ -532,9 +547,12 @@ def main() -> None:
                 st.markdown("#### Documented Honest Misses & Known Failure Modes")
                 st.dataframe(pd.DataFrame(bt_data["honest_misses"]), use_container_width=True, hide_index=True)
                 st.caption(
-                    "Additional structural disclosures: (1) Sep 1, 2020 official 4CP peaked at 14:30 CT; "
-                    "(2) Sep 19, 2018 15-min spike (64,693 MW) edged out Sep 18 hourly peak (64,606 MW); "
-                    "(3) Feb 2021 Winter Storm Uri load is censored by forced load shedding."
+                    "Honest calibration & structural disclosures: "
+                    "(1) Empirical Timestral q10–q90 coverage is 74.3% vs 80% nominal (q05–q95 = 85.4% vs 90%), "
+                    "showing mild tail under-dispersion on extreme summer peaks — justifying conservative Critic safety margins; "
+                    "(2) Sep 1, 2020 official 4CP peaked at 14:30 CT (outside fixed 16–19h rules); "
+                    "(3) Sep 19, 2018 15-min settlement spike (64,693 MW) edged out Sep 18 hourly peak (64,606 MW); "
+                    "(4) Feb 2021 Winter Storm Uri load is censored by forced load shedding."
                 )
         else:
             st.warning("Run `.venv/bin/python src/run_backtest_real.py` to generate measured backtest data.")

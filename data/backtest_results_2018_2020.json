@@ -1,6 +1,6 @@
 {
-  "eval_run_id": "bt-2018-2020-47b5ef79",
-  "generated_utc": "2026-12-05T12:24:42.712956+00:00",
+  "eval_run_id": "bt-2018-2020-88c5f9b5",
+  "generated_utc": "2026-12-05T13:01:30.576529+00:00",
   "years": [
     2018,
     2019,
@@ -27,7 +27,7 @@
     "pinball_q90": 422.2,
     "coverage_q10_q90": 0.7428,
     "coverage_q05_q95": 0.8543,
-    "mean_timestral_latency_ms": 54.6
+    "mean_timestral_latency_ms": 54.9
   },
   "scoreboard": [
     {
@@ -1219,5 +1219,5 @@
       "net_value_usd": -100000.0
     }
   ],
-  "total_runtime_s": 23.04
+  "total_runtime_s": 24.16
 }
