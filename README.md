@@ -1,4 +1,8 @@
-# Orbital Sentinel
+# Ahead of Time — PharmaStock
+
+La piste retenue porte sur la [demande d’amoxicilline en France et aux États-Unis](docs/demo-us-france.md).
+
+## Prototype archivé · Orbital Sentinel
 
 Historical mission-control prototype for the February 2022 Starlink deployment loss. It replays observed geomagnetic activity and lets an operator approve or dismiss a simulated recommendation.
 

@@ -4,7 +4,7 @@ Chaque idée associe une prévision à une décision concrète qu’un opérateu
 
 | Idée | Données | Prévision Timestral | Décision proposée par Mistral Large 4 | Démo et validation |
 | --- | --- | --- | --- | --- |
-| Orbital Sentinel | GFZ Kp et replay Starlink | Kp à 3–12 h | Soumettre un report du déploiement à l’opérateur en simulation. | Délai d’alerte et fausses alertes sur plusieurs fenêtres historiques. |
+| PharmaStock | Open Medic et Medicare Part D | Évolution des délivrances d’amoxicilline par marché | Simuler une revue des stocks et des capacités fournisseurs. | Erreur sur une année tenue à l’écart, face à la persistance. |
 | StockPilot | M5, ventes Walmart | Demande quotidienne par produit et magasin | Répartir le stock disponible et proposer les commandes. | Ruptures et coût de surstock simulés face à une règle fixe. |
 | On-Call Radar | Métriques et traces ClickStack/OpenTelemetry | Latence p95 et taux d’erreur à 30 min | Comparer une montée en capacité, un retour de version ou l’attente dans un bac à sable. | Délai d’alerte et précision sur des incidents rejoués. |
 | GridFlex | ERCOT, météo et production solaire | Charge nette à 24 h par zone | Proposer une fenêtre de report de consommation. | Réduction simulée du pic face à un horaire fixe. |
@@ -19,6 +19,6 @@ Chaque idée associe une prévision à une décision concrète qu’un opérateu
 
 Stocker les observations, les prévisions horodatées et les décisions dans ClickHouse. Tracer les appels et évaluations dans Langfuse. Rejouer une période historique en utilisant uniquement les données disponibles à chaque instant, puis comparer Timestral à une référence simple. Soumettre les décisions à une validation humaine et exécuter les actions en simulation.
 
-**Pour continuer le prototype actuel**, choisir Orbital Sentinel et comparer Timestral à la prévision par persistance déjà en place. **Pour repartir sur un jeu de données du hackathon**, StockPilot et VéloBalance offrent chacun une décision facile à montrer et une métrique à mesurer.
+**Piste retenue** · [PharmaStock, demande d’amoxicilline France–États-Unis](demo-us-france.md). Le [replay Orbital Sentinel](refus/demo-orbital-us-france.md) est archivé dans les pistes écartées.
 
 Sources et jeux de données dans le [resource pack](resource-pack.md) et les [slides](hackathon-slides.md).
