@@ -96,7 +96,7 @@ label.ctx { flex: 0 1 auto; }
 /* ---- main grid ---------------------------------------------------------- */
 .grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(240px, 280px) minmax(270px, 310px); gap: var(--gap); padding: 2px 16px 10px; min-height: 0; }
 body.chat-closed .grid { grid-template-columns: minmax(0, 1fr) minmax(240px, 280px) 44px; }
-.row2 { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: var(--gap); }
+.row2 { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr); gap: var(--gap); }
 .col { display: flex; flex-direction: column; gap: var(--gap); min-height: 0; min-width: 0; }
 .card { background: var(--plate); border: 1px solid var(--rule-2); min-height: 0; min-width: 0; display: flex; flex-direction: column; transition: opacity 0.35s ease, box-shadow 0.35s ease, filter 0.35s ease; }
 .card-h { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; padding: 10px 12px 0; }
@@ -249,27 +249,12 @@ body[data-beat]:not([data-beat="0"]) .card:not(.focus) { opacity: 0.38; filter: 
 }
 
 /* ---- texas -------------------------------------------------------------- */
-.tx { flex: 1; }
-.tx-stage { position: relative; flex: 1; min-height: 0; margin: 2px 6px 0; }
-.tx-stage svg { position: absolute; inset: 0; width: 100%; height: 100%; }
-.tx-stage text { font-family: var(--mono); font-size: 14px; font-weight: 700; text-anchor: middle; pointer-events: none; }
-.tx-stage .tz { stroke: #fff; stroke-width: 2; stroke-linejoin: round; transition: fill 0.5s ease; }
-.tx-stage .tz:hover { stroke: var(--prime-night); }
-.dc { cursor: pointer; }
-.dc-halo { fill: #fff; transition: opacity 0.5s ease; }
-.dc-box { fill: var(--prime-night); stroke: var(--prime-night); stroke-width: 2; transition: fill 0.5s ease, stroke 0.5s ease; }
-.tx-stage .dc-g { font-size: 11px; fill: #fff; transition: fill 0.5s ease; }
-.tx-stage .dc-l { font-size: 14px; fill: var(--ink); paint-order: stroke; stroke: #fff; stroke-width: 3px; stroke-linejoin: round; font-weight: 600; transition: fill 0.5s ease; }
-.dc-ring { fill: none; stroke: var(--ink); stroke-width: 2; opacity: 0; transform-box: fill-box; transform-origin: center; }
-.dc.warn .dc-ring { animation: ring 1.6s ease-out infinite; }
-@keyframes ring { 0% { opacity: 0.85; transform: scale(1); } 100% { opacity: 0; transform: scale(1.75); } }
-.dc.locked .dc-box { fill: var(--crimson); stroke: var(--crimson); }
-.dc.curb .dc-box { fill: var(--go); stroke: var(--go); }
-.dc.off .dc-box { fill: #fff; stroke: var(--ink-3); stroke-dasharray: 3 2; }
-.dc.off .dc-g { fill: var(--ink-3); }
-.dc.off .dc-halo { opacity: 0.85; }
-.dc.off .dc-l { fill: var(--go); }
-.dc.hl .dc-halo { stroke: var(--prime); stroke-width: 4; }
+#card-tx { flex: 1; background: var(--prime-night); border-color: var(--prime-night); }
+#card-tx h2 { color: #fff; }
+#card-tx .sub, #card-tx .legend { color: #a9bbec; }
+.tx-stage { position: relative; flex: 1; min-height: 0; }
+.tx-stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; cursor: grab; touch-action: none; }
+.tx-stage canvas:active { cursor: grabbing; }
 .job.hl { box-shadow: 0 0 0 2px var(--prime); }
 .tag.peak { background: var(--f1); border-color: var(--f1); color: var(--ink); }
 
@@ -443,9 +428,9 @@ pre.sql { background: var(--prime-night); color: #dbe7ff; font-family: var(--mon
       </article>
       <article class="card tx" id="card-tx">
         <div class="card-h"><h2>Texas · 8 zones</h2><span class="sub" id="tx-sub">zonal stress</span></div>
-        <div class="tx-stage"><svg id="tx-svg" viewBox="0 0 450 425" preserveAspectRatio="xMidYMid meet" role="img" aria-label="ERCOT 8-zone stress map"></svg></div>
+        <div class="tx-stage"><canvas id="tx-cv" role="img" aria-label="3D map of ERCOT zones and synthetic data-center sites"></canvas></div>
         <ul class="legend" aria-hidden="true">
-          <li><i style="background:#dc1414"></i>critical</li><li><i style="background:#ffaf00"></i>elevated</li><li><i style="background:#bfdbfe"></i>normal</li>
+          <li><i style="background:#b3182e"></i>critical</li><li><i style="background:#b9821a"></i>elevated</li><li><i style="background:#5f7fc4"></i>normal</li><li><i style="background:#ff3b30"></i>kept on</li><li><i style="background:#10b981"></i>curb</li>
         </ul>
       </article>
       </div>
@@ -1131,57 +1116,175 @@ pre.sql { background: var(--prime-night); color: #dbe7ff; font-family: var(--mon
   const TX_OFF = [[PT.NM2, [-103.04, 36.5], [-100.0, 36.5], PT.RR0, PT.F, PT.C], [PT.B, [-106.62, 32.0], [-106.62, 31.95], [-106.2, 31.5], [-105.6, 31.1], [-105.0, 30.7], PT.A]];
   const TX_AT = { FAR_WEST: [-102.85, 31.05], WEST: [-100.25, 31.35], NORTH: [-98.8, 33.85], NORTH_C: [-97.2, 32.25], EAST: [-94.85, 32.35], COAST: [-94.75, 29.95], SOUTH_C: [-97.2, 29.95], SOUTHERN: [-98.6, 27.6] };
   const TX_NAME = { FAR_WEST: "Far West", WEST: "West", NORTH: "North", NORTH_C: "Dallas", EAST: "East", COAST: "Houston", SOUTH_C: "Austin", SOUTHERN: "South" };
-  const TX_FILL = { CRITICAL: ["#dc1414", "#fff"], ELEVATED: ["#ffaf00", "#0b1220"], NORMAL: ["#bfdbfe", "#0b1b4d"] };
+  // 3D extruded map: idea and projection adapted from teammate John El Yahchouchi's hub map
+  // (branch feat/optimistral-demo-ui). Here it shows our zone forecast and our 4 synthetic sites.
+  const TX_FILL = { CRITICAL: "#b3182e", ELEVATED: "#b9821a", NORMAL: "#5f7fc4" };
+  const TX_K = Math.cos((31 * Math.PI) / 180), TX_SLAB = 0.32;
+  const DC_RGB = { idle: [236, 241, 255], locked: [255, 59, 48], curb: [16, 185, 129], off: [104, 120, 168] };
+  const DC_AT = { west: [[-101.0, 33.05], [-100.3, 30.75]], north: [[-97.75, 32.95], [-96.2, 31.6]], south: [[-98.35, 30.05], [-96.9, 28.9]] };
+  const TX_AT3 = { ...TX_AT, WEST: [-99.55, 31.95], NORTH_C: [-96.55, 32.1], SOUTH_C: [-97.15, 29.55] };
+  const T3 = { W: 0, H: 0, S: 1, tilt: 0.6, cy: 0, yaw0: -0.26, yaw: -0.26, drag: false, moved: 0, lastX: 0, zones: {}, sites: [], hits: [], hover: null, ctx: null,
+    still: window.matchMedia("(prefers-reduced-motion: reduce)").matches };
+  function txP(pt, z = 0) {
+    const x = (pt[0] + 100.0) * TX_K, y = -(pt[1] - 31.2), c = Math.cos(T3.yaw), s = Math.sin(T3.yaw);
+    const xr = x * c - y * s, yr = x * s + y * c;
+    return [T3.W * 0.5 + xr * T3.S, T3.cy + yr * T3.S * T3.tilt - z * T3.S, yr];
+  }
+  function txPath(pts) {
+    const c = T3.ctx;
+    c.beginPath();
+    pts.forEach((q, i) => (i ? c.lineTo(q[0], q[1]) : c.moveTo(q[0], q[1])));
+    c.closePath();
+  }
+  function txResize() {
+    const cv = $("tx-cv"), r = cv.getBoundingClientRect(), dpr = Math.min(2, window.devicePixelRatio || 1);
+    if (r.width < 10 || r.height < 10) return;
+    T3.W = r.width; T3.H = r.height;
+    cv.width = Math.round(r.width * dpr); cv.height = Math.round(r.height * dpr);
+    T3.ctx = cv.getContext("2d");
+    T3.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    T3.S = Math.min(T3.W / 12.4, T3.H / 7.2);
+    T3.tilt = Math.max(0.5, Math.min(0.84, (T3.H * 0.6) / (10.9 * T3.S)));
+    T3.cy = T3.H * 0.58;
+  }
   function renderTexas() {
-    const svg = $("tx-svg"), by = {};
+    const by = {}, old = {}, n = {};
     ((S.run && S.run.zone_forecasts) || []).forEach((z) => { by[String(z.zone_id || "").toUpperCase()] = z; });
-    const pts = (poly) => poly.map((p) => proj(p).map((v) => v.toFixed(1)).join(",")).join(" ");
-    let g = `<defs><pattern id="hatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="6" height="6" fill="#f8fafc"/><line x1="0" y1="0" x2="0" y2="6" stroke="#cbd5e1" stroke-width="2"/></pattern></defs>`;
-    TX_OFF.forEach((o) => { g += `<polygon points="${pts(o)}" fill="url(#hatch)" stroke="#cbd5e1"/>`; });
-    let labels = "";
-    Object.entries(TX_ZONES).forEach(([id, poly]) => {
-      const z = by[id], [fill, ink] = (z && TX_FILL[z.stress_level]) || ["#e2e8f0", "#64748b"];
-      g += `<polygon class="tz" points="${pts(poly)}" fill="${fill}"><title>${esc(z ? `${z.gpu_hub_label || id} · peak q90 ${fmtN(z.peak_q90_mw)} MW · q90 ÷ historical p95 = ${Number(z.stress_ratio).toFixed(2)} · ${z.stress_level}` : id)}</title></polygon>`;
-      const [x, y] = proj(TX_AT[id]);
-      labels += `<text x="${x}" y="${y}" fill="${ink}">${TX_NAME[id]}</text>` + (z ? `<text x="${x}" y="${y + 15}" fill="${ink}" style="font-weight:400">${fmtGW(z.peak_q90_mw, 1)}</text>` : "");
-    });
-    const sites = sitesHtml();
-    svg.innerHTML = g + labels + sites;
-    updateSites();
-    $("tx-sub").textContent = sites ? "synthetic sites · q90 GW" : "peak q90, GW";
-    $("tx-sub").title = `Joint 8-zone forecast${S.runDry ? " (dry-run fixture)" : ""}. Colour = q90 ÷ historical p95. The 4CP decision uses the system aggregate only.`;
-  }
-  // Synthetic data-center sites (sandbox job registry), placed by cluster name. State follows S.stage / S.hitl.
-  const DC_AT = { west: [[-100.8, 32.85], [-99.3, 32.85]], north: [[-96.6, 33.42], [-97.95, 33.0]], south: [[-98.75, 29.85], [-97.6, 29.0]] };
-  function sitesHtml() {
-    const jobs = (S.backtest && S.backtest.sandbox_jobs) || [], n = {};
-    return jobs.map((j) => {
+    T3.zones = by;
+    T3.sites.forEach((s) => { old[s.id] = s; });
+    T3.sites = ((S.backtest && S.backtest.sandbox_jobs) || []).map((j) => {
       const m = /^tx-(west|north|south)/.exec(String(j.cluster_name || ""));
-      if (!m || !isNum(j.power_mw)) return "";
-      const k = m[1], i = (n[k] = (n[k] || 0) + 1) - 1, [x, y] = proj(DC_AT[k][i % DC_AT[k].length]);
-      const sz = Math.max(18, Math.min(30, 16 + Number(j.power_mw) * 0.7)), h = sz / 2;
-      return `<g class="dc" data-id="${esc(j.job_id)}" data-mw="${Number(j.power_mw)}" transform="translate(${x.toFixed(1)},${y.toFixed(1)})">` +
-        `<title>${esc(`${j.cluster_name} · ${j.job_id} · ${fmtN(j.power_mw)} MW · synthetic site`)}</title>` +
-        `<rect class="dc-ring" x="${-h - 4}" y="${-h - 4}" width="${sz + 8}" height="${sz + 8}"/>` +
-        `<rect class="dc-halo" x="${-h - 2}" y="${-h - 2}" width="${sz + 4}" height="${sz + 4}"/>` +
-        `<rect class="dc-box" x="${-h}" y="${-h}" width="${sz}" height="${sz}"/>` +
-        `<text class="dc-g" y="4">DC</text><text class="dc-l" y="${(h + 16).toFixed(1)}">${fmtN(j.power_mw)} MW</text></g>`;
-    }).join("");
+      if (!m || !isNum(j.power_mw)) return null;
+      const k = m[1], i = (n[k] = (n[k] || 0) + 1) - 1, mw = Number(j.power_mw), full = 0.7 + Math.min(1, mw / 18) * 2.5;
+      return old[j.job_id] || { id: j.job_id, name: String(j.cluster_name).replace(/^tx-/, ""), cluster: j.cluster_name, mw, cut: mw, at: DC_AT[k][i % DC_AT[k].length], full, h: 0.04, th: full,
+        rgb: DC_RGB.idle.slice(), trgb: DC_RGB.idle, st: "", warn: false, phase: i * 0.37 + k.length * 0.21 };
+    }).filter(Boolean);
+    updateSites();
+    $("tx-sub").textContent = T3.sites.length ? "synthetic sites · q90 GW" : "peak q90, GW";
+    $("tx-sub").title = `Joint 8-zone forecast${S.runDry ? " (dry-run fixture)" : ""}. Zone colour = q90 ÷ historical p95. Towers = synthetic sandbox sites, height = MW. The 4CP decision uses the system aggregate only.`;
   }
+  // Site state follows S.stage / S.hitl, in sync with the gate and the job list.
   function updateSites() {
     const run = S.run, ini = (run && run.initial_critic) || {}, fin = (run && run.final_critic) || {};
     const f = facts(), staged = S.stage === "veto" || S.stage === "final";
     const acted = Boolean(S.hitl) && S.hitl.decision !== "REJECTED";
     const warn = Boolean(run) && S.stage !== "idle" && S.stage !== "running" && !S.hitl && f.p > f.c;
-    document.querySelectorAll("#tx-svg .dc").forEach((el) => {
-      const id = el.dataset.id, mw = Number(el.dataset.mw);
-      const blocked = staged && (ini.blocked_job_ids || []).includes(id);
-      const safe = S.stage === "final" && fin.verdict === "GO" && (fin.safe_job_ids || []).includes(id);
-      const st = blocked ? "locked" : safe ? (acted ? "off" : "curb") : "";
-      el.setAttribute("class", `dc ${st}${warn && !blocked ? " warn" : ""}${S.hlId === id ? " hl" : ""}`);
-      const cut = S.hitl && S.hitl.decision === "REDUCED" ? mw / 2 : mw;
-      el.querySelector(".dc-l").textContent = st === "off" ? `−${fmtN(cut, cut % 1 ? 1 : 0)} MW` : `${fmtN(mw)} MW`;
+    T3.sites.forEach((s) => {
+      const blocked = staged && (ini.blocked_job_ids || []).includes(s.id);
+      const safe = S.stage === "final" && fin.verdict === "GO" && (fin.safe_job_ids || []).includes(s.id);
+      const half = safe && acted && S.hitl.decision === "REDUCED";
+      s.st = blocked ? "locked" : safe ? (acted ? "off" : "curb") : "";
+      s.warn = warn && !blocked;
+      s.cut = half ? s.mw / 2 : s.mw;
+      s.th = s.st === "off" ? (half ? s.full / 2 : 0.07) : s.full;
+      s.trgb = half ? DC_RGB.curb : DC_RGB[s.st || "idle"];
     });
+  }
+  function txSite(s, t) {
+    const c = T3.ctx, k = T3.S, w = 0.17 + Math.min(1, s.mw / 18) * 0.1, zb = TX_SLAB, zt = zb + s.h;
+    const cor = [[-w, -w], [w, -w], [w, w], [-w, w]].map(([dx, dy]) => txP([s.at[0] + dx / TX_K, s.at[1] - dy], 0));
+    const lift = (q, z) => [q[0], q[1] - z * k];
+    const [cx, cy] = txP(s.at, zb), hl = S.hlId === s.id || T3.hover === s.id;
+    const ell = (r) => { c.beginPath(); c.ellipse(cx, cy, r, r * T3.tilt, 0, 0, 6.2832); };
+    ell(k * w * 2.7); c.fillStyle = "rgba(255,255,255,0.14)"; c.fill();
+    c.strokeStyle = hl ? "#fff" : "rgba(255,255,255,0.4)"; c.lineWidth = hl ? 2.5 : 1; c.stroke();
+    if (s.warn) {
+      c.lineWidth = 2;
+      for (let i = 0; i < 3; i++) {
+        const q = T3.still ? (i + 1) / 3.2 : (t / 1500 + i / 3 + s.phase) % 1;
+        c.strokeStyle = `rgba(255,216,0,${((1 - q) * 0.95).toFixed(3)})`;
+        ell(k * (0.3 + q * 1.05)); c.stroke();
+      }
+    }
+    c.lineWidth = 1;
+    if (s.st === "off" && s.h < s.full - 0.04) { // ghost of the load that was shed
+      const zf = zb + s.full;
+      c.setLineDash([3, 3]); c.strokeStyle = "rgba(255,255,255,0.42)";
+      cor.forEach((q) => { c.beginPath(); c.moveTo(q[0], q[1] - zt * k); c.lineTo(q[0], q[1] - zf * k); c.stroke(); });
+      txPath(cor.map((q) => lift(q, zf))); c.stroke();
+      c.setLineDash([]);
+    }
+    const rgb = s.rgb, col = (m) => `rgb(${rgb.map((v) => Math.round(v * m)).join(",")})`;
+    [[0, 1], [1, 2], [2, 3], [3, 0]].map(([a, b]) => ({ a, b, d: (cor[a][2] + cor[b][2]) / 2 })).sort((p, q) => p.d - q.d).forEach((fc, i) => {
+      txPath([lift(cor[fc.a], zb), lift(cor[fc.b], zb), lift(cor[fc.b], zt), lift(cor[fc.a], zt)]);
+      c.fillStyle = col(0.46 + i * 0.13); c.fill();
+      c.strokeStyle = "rgba(5,13,43,0.55)"; c.stroke();
+      if (i > 1) {
+        c.strokeStyle = "rgba(5,13,43,0.3)";
+        for (let z = 0.2; z < s.h - 0.06; z += 0.22) {
+          const p1 = lift(cor[fc.a], zb + z), p2 = lift(cor[fc.b], zb + z);
+          c.beginPath(); c.moveTo(p1[0], p1[1]); c.lineTo(p2[0], p2[1]); c.stroke();
+        }
+      }
+    });
+    txPath(cor.map((q) => lift(q, zt))); c.fillStyle = col(1); c.fill(); c.strokeStyle = "rgba(5,13,43,0.5)"; c.stroke();
+    const top = cy - (Math.max(s.h, s.st === "off" ? s.full : 0) + 0.3) * k, px = Math.max(10, Math.min(14, k * 0.42));
+    const txt = (str, y, font, fill) => { c.font = font; c.lineWidth = 3; c.strokeStyle = "rgba(5,13,43,0.9)"; c.strokeText(str, cx, y); c.fillStyle = fill; c.fillText(str, cx, y); };
+    c.textAlign = "center"; c.textBaseline = "alphabetic"; c.lineJoin = "round";
+    const off = s.st === "off";
+    txt(off ? `−${fmtN(s.cut, s.cut % 1 ? 1 : 0)} MW` : `${fmtN(s.mw)} MW`, top, `700 ${px}px "JetBrains Mono", monospace`, off ? "#6ee7b7" : "#fff");
+    const tag = s.st === "locked" ? "KEPT ON" : s.st === "curb" ? "CURB" : hl ? s.name : "";
+    if (tag) txt(tag, top - px - 2, `750 ${Math.max(8.5, px * 0.72)}px Archivo, system-ui, sans-serif`, s.st === "locked" ? "#ff9a8f" : s.st === "curb" ? "#6ee7b7" : "#c7d5f5");
+    c.lineWidth = 1;
+    T3.hits.push({ id: s.id, x: cx, y0: top - px, y1: cy + k * 0.3, r: Math.max(16, k * 0.75), s });
+  }
+  function txFrame(t) {
+    requestAnimationFrame(txFrame);
+    const c = T3.ctx;
+    if (!c || T3.W < 10) return;
+    T3.yaw = T3.yaw0 + (T3.still ? 0 : 0.17 * Math.sin(t / 5200));
+    c.clearRect(0, 0, T3.W, T3.H);
+    const polys = Object.entries(TX_ZONES).map(([id, poly]) => ({ id, poly })).concat(TX_OFF.map((poly) => ({ id: null, poly })));
+    polys.forEach((z) => { z.bot = z.poly.map((q) => txP(q, 0)); z.top = z.poly.map((q) => txP(q, TX_SLAB)); });
+    c.lineWidth = 1; c.lineJoin = "round";
+    polys.forEach((z) => z.bot.forEach((q, i) => {
+      const j = (i + 1) % z.bot.length;
+      txPath([q, z.bot[j], z.top[j], z.top[i]]);
+      c.fillStyle = "#050d2b"; c.fill();
+      c.strokeStyle = "rgba(150,180,255,0.22)"; c.stroke();
+    }));
+    polys.forEach((z) => {
+      const zf = z.id && T3.zones[z.id];
+      txPath(z.top);
+      c.fillStyle = !z.id ? "#111f55" : (zf && TX_FILL[zf.stress_level]) || "#2a3f85"; c.fill();
+      c.strokeStyle = z.id ? "#0b1b4d" : "rgba(150,180,255,0.25)"; c.lineWidth = z.id ? 1.5 : 1; c.stroke();
+    });
+    const px = Math.max(9, Math.min(12.5, T3.S * 0.36));
+    c.textAlign = "center"; c.textBaseline = "alphabetic";
+    Object.keys(TX_ZONES).forEach((id) => {
+      const [x, y] = txP(TX_AT3[id], TX_SLAB), zf = T3.zones[id];
+      c.font = `700 ${px}px Archivo, system-ui, sans-serif`; c.fillStyle = "rgba(255,255,255,0.95)"; c.fillText(TX_NAME[id], x, y);
+      if (zf) { c.font = `500 ${px * 0.92}px "JetBrains Mono", monospace`; c.fillStyle = "rgba(255,255,255,0.72)"; c.fillText(fmtGW(zf.peak_q90_mw, 1), x, y + px + 1); }
+    });
+    T3.hits = [];
+    T3.sites.forEach((s) => {
+      s.h += (s.th - s.h) * (T3.still ? 1 : 0.085);
+      s.rgb = s.rgb.map((v, i) => v + (s.trgb[i] - v) * (T3.still ? 1 : 0.1));
+    });
+    T3.sites.slice().sort((a, b) => txP(a.at)[2] - txP(b.at)[2]).forEach((s) => txSite(s, t));
+  }
+  function txHit(e) {
+    const r = $("tx-cv").getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
+    return T3.hits.slice().reverse().find((h) => Math.abs(x - h.x) < h.r && y > h.y0 && y < h.y1) || null;
+  }
+  function txWire() {
+    const cv = $("tx-cv");
+    txResize();
+    if (window.ResizeObserver) new ResizeObserver(txResize).observe(cv.parentElement);
+    window.addEventListener("resize", txResize);
+    cv.addEventListener("pointerdown", (e) => { T3.drag = true; T3.moved = 0; T3.lastX = e.clientX; cv.setPointerCapture(e.pointerId); });
+    cv.addEventListener("pointermove", (e) => {
+      if (T3.drag) { const dx = e.clientX - T3.lastX; T3.yaw0 += dx * 0.006; T3.moved += Math.abs(dx); T3.lastX = e.clientX; return; }
+      const h = txHit(e);
+      T3.hover = h ? h.id : null;
+      cv.title = h ? `${h.s.cluster} · ${h.id} · ${fmtN(h.s.mw)} MW · synthetic site` : "Drag to rotate";
+    });
+    cv.addEventListener("pointerup", (e) => {
+      T3.drag = false;
+      if (T3.moved < 4) { const h = txHit(e); if (h) setHl(S.hlId === h.id ? null : h.id); }
+    });
+    cv.addEventListener("pointerleave", () => { T3.hover = null; });
+    requestAnimationFrame(txFrame);
   }
   function setHl(id) {
     S.hlId = id || null;
@@ -1202,7 +1305,7 @@ pre.sql { background: var(--prime-night); color: #dbe7ff; font-family: var(--mon
     $("replay").addEventListener("click", () => { if (S.run && !S.running) playChat(); });
     $("chat").addEventListener("click", (e) => { const t = e.target.closest(".msg"); if (t && t.querySelector(".m-more")) t.classList.toggle("open"); });
     $("jobs").addEventListener("click", (e) => { const t = e.target.closest(".job"); if (t) { t.classList.toggle("open"); setHl(t.classList.contains("open") ? t.dataset.id : null); } });
-    $("tx-svg").addEventListener("click", (e) => { const t = e.target.closest(".dc"); if (t) setHl(S.hlId === t.dataset.id ? null : t.dataset.id); });
+    txWire();
     $("chat-toggle").addEventListener("click", toggleChat);
     $("chat-rail").addEventListener("click", toggleChat);
     $("rx-more").addEventListener("click", () => { const o = $("card-rx").classList.toggle("open"); $("rx-more").setAttribute("aria-expanded", String(o)); setTimeout(() => renderFan(false), 40); });
