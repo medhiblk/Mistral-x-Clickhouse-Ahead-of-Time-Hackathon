@@ -44,6 +44,7 @@ from src.clickhouse_io import (
 from src.contracts import (
     EconomicConfig,
     ForecastPoint,
+    apply_conformal_calibration,
     exceedance_probability_from_quantiles,
 )
 from src.timestral_engine import compute_timestral_anomaly_score, forecast_hourly_series
@@ -118,11 +119,45 @@ def run_real_backtest(
     print(f"Running REAL Timestral-209M on {len(origins)} daily origins (2018-2020 summers)...")
 
     all_points: list[ForecastPoint] = []
+    all_points_cqr: list[ForecastPoint] = []
+    # Strictly causal online CQR residual buffer: stores (target_ts, e80, e90) only evaluated once target_ts <= origin
+    pending_cqr_forecasts: list[tuple[datetime, float, float, float, float]] = []
+    realized_e80: list[float] = []
+    realized_e90: list[float] = []
+    cqr_deltas_80: list[float] = []
+    cqr_deltas_90: list[float] = []
+
     # For each origin (06:00 CT), store day-ahead (next 24h) candidate signals per policy
     origin_records: list[dict[str, Any]] = []
     total_infer_ms = 0.0
 
     for idx_o, origin in enumerate(origins, start=1):
+        # 2a. Strictly causal CQR update: ingest residuals ONLY for past targets <= origin (ZERO leakage!)
+        still_pending: list[tuple[datetime, float, float, float, float]] = []
+        for t_ts, q05_v, q10_v, q90_v, q95_v in pending_cqr_forecasts:
+            if t_ts <= origin:
+                y_obs = actuals_by_ts.get(t_ts)
+                if y_obs is not None:
+                    realized_e80.append(max(q10_v - y_obs, y_obs - q90_v))
+                    realized_e90.append(max(q05_v - y_obs, y_obs - q95_v))
+            else:
+                still_pending.append((t_ts, q05_v, q10_v, q90_v, q95_v))
+        pending_cqr_forecasts = still_pending
+
+        # Rolling 30-day window (720 realized hours) finite-sample conformal quantile (Romano et al., NeurIPS 2019)
+        if len(realized_e80) >= 24:
+            win_e80 = realized_e80[-720:]
+            win_e90 = realized_e90[-720:]
+            n80 = len(win_e80)
+            n90 = len(win_e90)
+            delta_80 = float(np.quantile(win_e80, min(1.0, (0.80 * (n80 + 1)) / n80)))
+            delta_90 = float(np.quantile(win_e90, min(1.0, (0.90 * (n90 + 1)) / n90)))
+        else:
+            delta_80 = 0.0
+            delta_90 = 0.0
+        cqr_deltas_80.append(delta_80)
+        cqr_deltas_90.append(delta_90)
+
         end_idx = ts_to_idx[origin] + 1
         ctx = values[end_idx - context_hours : end_idx]
 
@@ -145,11 +180,34 @@ def run_real_backtest(
         total_infer_ms += fc_res.latency_ms
         all_points.extend(fc_res.points)
 
+        cqr_pts: list[ForecastPoint] = []
+        for fp in fc_res.points:
+            pending_cqr_forecasts.append((fp.target_timestamp, fp.q05, fp.q10, fp.q90, fp.q95))
+            cal_q21 = apply_conformal_calibration(fp.quantiles_21, delta_80_mw=delta_80, delta_90_mw=delta_90)
+            cqr_pts.append(
+                ForecastPoint(
+                    run_id=fp.run_id,
+                    langfuse_trace_id=fp.langfuse_trace_id,
+                    forecast_origin=fp.forecast_origin,
+                    target_timestamp=fp.target_timestamp,
+                    horizon_step=fp.horizon_step,
+                    series_id="ERCOT_SYSTEM_CQR",
+                    quantiles_21=cal_q21,
+                    model_name=fp.model_name,
+                    model_size=fp.model_size,
+                    anomaly_score=fp.anomaly_score,
+                )
+            )
+        all_points_cqr.extend(cqr_pts)
+
         # Evaluate day-ahead 24h window (07:00 CT to next day 06:00 CT) for daily dispatch decision
         day_pts = fc_res.points[:24]
+        day_pts_cqr = cqr_pts[:24]
         peak_pt = max(day_pts, key=lambda p: p.q90)
+        peak_pt_cqr = max(day_pts_cqr, key=lambda p: p.q90)
         peak_med_pt = max(day_pts, key=lambda p: p.q50)
         p_exc_eff = exceedance_probability_from_quantiles(peak_pt.quantiles_21, eff_threshold)
+        p_exc_cqr = exceedance_probability_from_quantiles(peak_pt_cqr.quantiles_21, eff_threshold)
         p_exc_raw = exceedance_probability_from_quantiles(peak_pt.quantiles_21, raw_rm)
 
         # Seasonal J-7 same-day peak prediction (168h prior)
@@ -172,14 +230,18 @@ def run_real_backtest(
                 "prior_floor_mw": round(prior_floor, 1),
                 "eff_threshold_mw": round(eff_threshold, 1),
                 "peak_ts_q90": peak_pt.target_timestamp,
+                "peak_ts_q90_cqr": peak_pt_cqr.target_timestamp,
                 "peak_ts_q50": peak_med_pt.target_timestamp,
                 "peak_q10_mw": round(peak_pt.q10, 1),
                 "peak_q50_mw": round(peak_pt.q50, 1),
                 "peak_q90_mw": round(peak_pt.q90, 1),
                 "peak_q95_mw": round(peak_pt.q95, 1),
+                "peak_q90_cqr_mw": round(peak_pt_cqr.q90, 1),
                 "peak_med_max_mw": round(peak_med_pt.q50, 1),
                 "p_exc_eff": round(p_exc_eff, 4),
+                "p_exc_cqr": round(p_exc_cqr, 4),
                 "p_exc_raw": round(p_exc_raw, 4),
+                "cqr_delta_80_mw": round(delta_80, 1),
                 "j7_peak_ts": j7_peak_ts,
                 "j7_peak_mw": round(j7_peak_mw, 1),
                 "realized_day_max_mw": round(max(realized_clean), 1) if realized_clean else None,
@@ -235,7 +297,38 @@ def run_real_backtest(
         "mean_timestral_latency_ms": round(total_infer_ms / max(1, len(origins)), 1),
     }
 
-    # 5. Evaluate 5 policies online (strictly sequential, strictly causal, equal monthly budget)
+    # 4b. Online CQR conformalized calibration metrics (Romano et al., NeurIPS 2019 — zero future leakage)
+    cqr_p10, cqr_p50, cqr_p90 = [], [], []
+    cqr_in_80, cqr_in_90, cqr_matched = 0, 0, 0
+    for fp in all_points_cqr:
+        act = actuals_by_ts.get(fp.target_timestamp)
+        if act is None:
+            continue
+        cqr_matched += 1
+        cqr_p10.append(pinball_loss(act, fp.q10, 0.10))
+        cqr_p50.append(pinball_loss(act, fp.q50, 0.50))
+        cqr_p90.append(pinball_loss(act, fp.q90, 0.90))
+        if fp.q10 <= act <= fp.q90:
+            cqr_in_80 += 1
+        if fp.q05 <= act <= fp.q95:
+            cqr_in_90 += 1
+
+    calibration_cqr = {
+        "method": "Online Split/Rolling CQR (Romano et al., NeurIPS 2019, 30d causal window)",
+        "matched_hours": cqr_matched,
+        "mae_q50_mw": calibration["mae_q50_mw"],
+        "pinball_q10": round(float(np.mean(cqr_p10)), 1),
+        "pinball_q50": round(float(np.mean(cqr_p50)), 1),
+        "pinball_q90": round(float(np.mean(cqr_p90)), 1),
+        "coverage_q10_q90": round(cqr_in_80 / max(1, cqr_matched), 4),
+        "coverage_q05_q95": round(cqr_in_90 / max(1, cqr_matched), 4),
+        "mean_delta_80_mw": round(float(np.mean(cqr_deltas_80)), 1),
+        "mean_delta_90_mw": round(float(np.mean(cqr_deltas_90)), 1),
+        "coverage_80_lift_pp": round((cqr_in_80 / max(1, cqr_matched) - calibration["coverage_q10_q90"]) * 100.0, 2),
+        "coverage_90_lift_pp": round((cqr_in_90 / max(1, cqr_matched) - calibration["coverage_q05_q95"]) * 100.0, 2),
+    }
+
+    # 5. Evaluate 6 policies online (strictly sequential, strictly causal, equal monthly budget)
     official_map: dict[tuple[int, int], dict[str, Any]] = {}
     for yr, mo, dt_ct, mw, src in OFFICIAL_ERCOT_4CP_2018_2021:
         if yr in years:
@@ -260,6 +353,7 @@ def run_real_backtest(
         "timestral_q50",
         "timestral_q90_raw_rm",
         "timestral_c_star_causal",
+        "timestral_21q_cqr_c_star",
     )
 
     by_month_origins: dict[tuple[int, int], list[dict[str, Any]]] = {}
@@ -315,6 +409,9 @@ def run_real_backtest(
                 elif pol == "timestral_c_star_causal" and rec["p_exc_eff"] >= c_star:
                     fire = True
                     center_ts = rec["peak_ts_q90"]
+                elif pol == "timestral_21q_cqr_c_star" and rec["p_exc_cqr"] >= c_star:
+                    fire = True
+                    center_ts = rec["peak_ts_q90_cqr"]
 
                 if fire:
                     windows_used += 1
@@ -383,6 +480,82 @@ def run_real_backtest(
                 "gross_saved_usd": round(gross_usd, 2),
                 "curtail_cost_usd": round(cost_usd, 2),
                 "net_value_usd": round(gross_usd - cost_usd, 2),
+                "avoided_peaker_tco2": cfg.avoided_peaker_tco2(cfg.flexible_mw, float(total_hours)),
+            }
+        )
+
+    # 5b. Compute sensitivity matrix across Tariff x Deferral Cost x 4CP/12CP x 2h/3h window
+    best_row = next(r for r in scoreboard if r["policy"] == "timestral_c_star_causal")
+    q50_row = next(r for r in scoreboard if r["policy"] == "timestral_q50")
+    sensitivity_matrix: list[dict[str, Any]] = []
+    for regime_name, peaks_yr in (("4CP (Current ERCOT)", 4), ("12CP (PUCT 58000)", 12)):
+        for tariff_v in (50_000.0, 70_000.0, 90_000.0):
+            for deferral_v in (150.0, 250.0, 500.0):
+                s_cfg = EconomicConfig(
+                    tariff_4cp_usd_per_mw_year=tariff_v,
+                    flexible_mw=cfg.flexible_mw,
+                    curtailment_cost_usd_per_mwh=deferral_v,
+                    peaks_per_year=peaks_yr,
+                )
+                c_net = (
+                    best_row["official_4cp_hits"] * s_cfg.peak_value_usd(cfg.flexible_mw)
+                    - s_cfg.curtailment_window_cost_usd(cfg.flexible_mw, float(best_row["total_curtailed_hours"]))
+                )
+                q50_net = (
+                    q50_row["official_4cp_hits"] * s_cfg.peak_value_usd(cfg.flexible_mw)
+                    - s_cfg.curtailment_window_cost_usd(cfg.flexible_mw, float(q50_row["total_curtailed_hours"]))
+                )
+                sensitivity_matrix.append(
+                    {
+                        "regime": regime_name,
+                        "peaks_per_year": peaks_yr,
+                        "tariff_usd_mw_yr": tariff_v,
+                        "deferral_usd_mwh": deferral_v,
+                        "c_star_2h": round(s_cfg.critical_probability_threshold(2.0), 4),
+                        "timestral_c_star_net_usd": round(c_net, 0),
+                        "timestral_q50_net_usd": round(q50_net, 0),
+                        "edge_over_q50_usd": round(c_net - q50_net, 0),
+                    }
+                )
+
+    # Also test 3h centered window on the exact same forecasts for transparent 2h vs 3h trade-off
+    window_sensitivity: list[dict[str, Any]] = []
+    for w_h in (2, 3):
+        w_max = monthly_hour_budget // w_h
+        w_hits = 0
+        w_hours = 0
+        for ym in sorted(official_map):
+            off = official_map[ym]
+            target_he = off["target_hour_ending"]
+            used_w = 0
+            curt: set[datetime] = set()
+            for rec in by_month_origins.get(ym, []):
+                if used_w >= w_max:
+                    break
+                if rec["p_exc_eff"] >= c_star:
+                    used_w += 1
+                    cts = rec["peak_ts_q90"]
+                    if w_h == 2:
+                        curt.add(cts)
+                        curt.add(cts - timedelta(hours=1))
+                    else:
+                        for dh in (-1, 0, 1):
+                            curt.add(cts + timedelta(hours=dh))
+            if target_he in curt:
+                w_hits += 1
+            w_hours += len(curt)
+        w_gross = w_hits * cfg.peak_value_usd(cfg.flexible_mw)
+        w_cost = cfg.curtailment_window_cost_usd(cfg.flexible_mw, float(w_hours))
+        window_sensitivity.append(
+            {
+                "window_hours": w_h,
+                "max_events_per_month": w_max,
+                "official_4cp_hits": w_hits,
+                "total_curtailed_hours": w_hours,
+                "gross_saved_usd": round(w_gross, 0),
+                "curtail_cost_usd": round(w_cost, 0),
+                "net_value_usd": round(w_gross - w_cost, 0),
+                "avoided_peaker_tco2": cfg.avoided_peaker_tco2(cfg.flexible_mw, float(w_hours)),
             }
         )
 
@@ -449,7 +622,10 @@ def run_real_backtest(
             "c_star_threshold": round(c_star, 4),
         },
         "calibration": calibration,
+        "calibration_cqr": calibration_cqr,
         "scoreboard": scoreboard,
+        "window_sensitivity": window_sensitivity,
+        "sensitivity_matrix": sensitivity_matrix,
         "slide13_real_examples": slide13_examples,
         "honest_misses": honest_misses,
         "monthly_breakdown": monthly_breakdown,
@@ -459,7 +635,9 @@ def run_real_backtest(
     OUTPUT_JSON.write_text(json.dumps(summary, indent=2), encoding="utf-8")
 
     print(f"\n=== REAL BACKTEST COMPLETE ({summary['total_runtime_s']}s) ===")
-    print(f"Calibration: {json.dumps(calibration, indent=2)}")
+    print(f"Raw Calibration: {json.dumps(calibration, indent=2)}")
+    print(f"Online CQR Calibration (Romano et al. 2019): {json.dumps(calibration_cqr, indent=2)}")
+    print(f"Window Sensitivity (2h vs 3h): {json.dumps(window_sensitivity, indent=2)}")
     print(
         f"\nPolicy Scoreboard (Equal Monthly Budget = {monthly_hour_budget}h/month, "
         f"{window_hours}h windows, {cfg.flexible_mw:.0f} MW flexible, "

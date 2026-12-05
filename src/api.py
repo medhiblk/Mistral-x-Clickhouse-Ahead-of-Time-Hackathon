@@ -35,6 +35,7 @@ from src.observability import RunTracer
 logger = logging.getLogger(__name__)
 ROOT = Path(__file__).resolve().parent.parent
 BACKTEST_JSON = ROOT / "data" / "backtest_results_2018_2020.json"
+OOD_2024_JSON = ROOT / "data" / "stress_test_2024_ood.json"
 # Authoritative in-memory ledger of executed runs so /api/hitl enforces real Critic verdicts
 _RUN_REGISTRY: dict[str, dict[str, Any]] = {}
 
@@ -169,12 +170,20 @@ def get_backtest_payload() -> dict[str, Any]:
                 "power_mw": j.power_mw,
                 "gpu_count": j.gpu_count,
                 "sla_tier": j.sla_tier,
+                "flex_tier": j.flex_tier,
                 "checkpoint_age_min": j.checkpoint_age_min,
                 "is_synthetic": j.is_synthetic,
             }
             for j in DEFAULT_SANDBOX_JOBS
         ],
     }
+
+
+def get_ood_2024_payload() -> dict[str, Any]:
+    """Return the strictly separated Summer 2024 Out-Of-Distribution zero-shot stress test JSON."""
+    if OOD_2024_JSON.exists():
+        return json.loads(OOD_2024_JSON.read_text(encoding="utf-8"))
+    return {"available": False, "note": "Run scripts/run_2024_ood_stress.py to generate."}
 
 
 def execute_run_payload(body: dict[str, Any]) -> dict[str, Any]:
@@ -186,6 +195,7 @@ def execute_run_payload(body: dict[str, Any]) -> dict[str, Any]:
     hours_used = float(body.get("monthly_hours_used", 4.0))
     dry_run = bool(body.get("dry_run", False))
     series_id = str(body.get("series_id", "ERCOT_SYSTEM"))
+    apply_cqr = bool(body.get("apply_cqr_conformal", False))
 
     cfg = EconomicConfig(
         tariff_4cp_usd_per_mw_year=float(body.get("tariff_4cp_usd_per_mw_year", 70_000.0)),
@@ -193,6 +203,7 @@ def execute_run_payload(body: dict[str, Any]) -> dict[str, Any]:
         curtailment_cost_usd_per_mwh=float(body.get("curtailment_cost_usd_per_mwh", 250.0)),
         monthly_curtailment_hour_budget=int(body.get("monthly_curtailment_hour_budget", 18)),
         peaks_per_year=int(body.get("peaks_per_year", 4)),
+        marginal_peaker_tco2_per_mwh=float(body.get("marginal_peaker_tco2_per_mwh", 0.48)),
     )
 
     store: ClickHouseERCOTClient | InMemoryERCOTStore = (
@@ -230,6 +241,7 @@ def execute_run_payload(body: dict[str, Any]) -> dict[str, Any]:
         use_live_sql_forecast=not dry_run,
         enable_remote_langfuse=not dry_run,
         human_decision="PENDING",
+        apply_cqr_conformal=apply_cqr,
     )
 
     response_payload: dict[str, Any] = {
@@ -263,6 +275,8 @@ def execute_run_payload(body: dict[str, Any]) -> dict[str, Any]:
         "human_decision": res.human_decision,
         "total_cost_usd": res.total_cost_usd,
         "elapsed_ms": res.elapsed_ms,
+        "avoided_peaker_tco2": res.avoided_peaker_tco2,
+        "cqr_applied": res.cqr_applied,
         "agent_turns": list(res.agent_turns),
         "zonal_stress": list(res.zonal_stress),
         "langfuse_scores": list(res.scores),
@@ -424,6 +438,8 @@ class ErcotApiHandler(BaseHTTPRequestHandler):
             self._send_json(HTTPStatus.OK, {"scenarios": SCENARIO_PRESETS})
         elif path == "/api/backtest":
             self._send_json(HTTPStatus.OK, get_backtest_payload())
+        elif path == "/api/ood2024":
+            self._send_json(HTTPStatus.OK, get_ood_2024_payload())
         else:
             self._send_json(HTTPStatus.NOT_FOUND, {"error": f"Unknown GET route: {path}"})
 

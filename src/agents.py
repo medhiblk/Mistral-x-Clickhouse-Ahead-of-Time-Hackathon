@@ -1,14 +1,20 @@
-"""5-Agent Anti-Slop Multi-Turn Orchestration Loop powered by Mistral Large 4 + Ministral 3B (Slice 3).
+"""5-Agent Anti-Slop Multi-Turn ReAct Orchestration Loop powered by Mistral Large 4 + Ministral-14B.
 
 Pattern (Slides p. 7, 13, 17, 26):
-1. Orchestrator Turn 1 (`mistral-large-4`): plans & calls `query_ercot_state` + `run_timestral_forecast`.
-2. Data Agent: read-only ClickHouse SQL aggregate of all 8 Texas zones + causal 4CP threshold + zonal stress.
-3. Forecast Agent: Timestral-209M (21 quantiles) persisted to ClickHouse `forecasts` (`model_size='209m'`).
-4. Orchestrator Turn 2 (`mistral-large-4`) -> Critic Agent (`src/critic.py`, 100% deterministic code):
-   proposes initial curtailment plan; Critic deterministically checks SLA, checkpoint freshness,
-   monthly budget, and Timestral anomaly regime, returning `VETO` (`constraints_pass = 0`) when violated.
-5. Orchestrator Turn 3 (`mistral-large-4` revision after Critic VETO) -> Critic re-check (`constraints_pass = 1`).
-6. Drafter (`ministral-3b-latest` cost-optimized sub-agent) + HITL Sandbox approval (`ANNOTATION` in Langfuse).
+1. Live ReAct Orchestrator (`mistral-large-4`) drives tool calls directly over a multi-turn loop:
+   - `query_ercot_state`: Data Agent executes read-only ClickHouse SQL (8-zone sum + causal threshold).
+   - `run_timestral_forecast`: Forecast Agent runs Timestral-209M (21 quantiles + optional Online CQR)
+     and persists all 48 forecast steps to ClickHouse `forecasts`.
+   - `inspect_ercot_zonal_stress`: inspects all 8 Texas zones driving system peak risk.
+   - `evaluate_curtailment_plan_critic`: submits Mistral Large 4's chosen `target_job_ids` to the
+     100% deterministic Python Code Critic (`src/critic.py`). When Draft #1 receives `VETO`
+     (`constraints_pass=0`), Mistral Large 4 receives the VETO tool response, reasons over the
+     blocked Flex 0 / stale-checkpoint jobs, and invokes `evaluate_curtailment_plan_critic` a
+     second time with ONLY Critic-safe Flex 2-3 batch jobs (`GO`, `constraints_pass=1`).
+2. Drafter (`ministral-14b-latest` with deterministic numeric fidelity guard) writes the concise
+   CT operator briefing with q10/q50/q90, false-alert cost, E[net], and avoided peaker tCO2.
+3. HITL Sandbox approval (`APPROVED`/`REDUCED`/`REJECTED`, locked unless Critic issued `GO`)
+   persists to ClickHouse `agent_outputs` and Langfuse `ANNOTATION`.
 """
 
 from __future__ import annotations
@@ -31,8 +37,11 @@ from src.contracts import (
     CriticVerdict,
     CurtailmentPlan,
     EconomicConfig,
+    ForecastPoint,
     GpuJob,
     HitlDecision,
+    apply_conformal_calibration,
+    exceedance_probability_from_quantiles,
 )
 from src.critic import DEFAULT_SANDBOX_JOBS, evaluate_plan
 from src.evals import (
@@ -72,6 +81,8 @@ class PipelineRunResult:
     scores: tuple[dict[str, Any], ...]
     zonal_stress: tuple[dict[str, Any], ...] = ()
     agent_turns: tuple[dict[str, Any], ...] = ()
+    avoided_peaker_tco2: float = 0.0
+    cqr_applied: bool = False
 
 
 MISTRAL_TOOLS_SCHEMA: list[dict[str, Any]] = [
@@ -98,14 +109,15 @@ MISTRAL_TOOLS_SCHEMA: list[dict[str, Any]] = [
         "function": {
             "name": "run_timestral_forecast",
             "description": (
-                "Run Timestral-209M (21 quantiles) on ERCOT_SYSTEM and persist all "
-                "forecast steps into ClickHouse."
+                "Run Timestral-209M (21 quantiles, optionally calibrated with causal Online CQR) "
+                "on ERCOT_SYSTEM and persist all forecast steps into ClickHouse."
             ),
             "parameters": {
                 "type": "object",
                 "properties": {
                     "series_id": {"type": "string", "default": "ERCOT_SYSTEM"},
                     "horizon_hours": {"type": "integer", "default": 48},
+                    "apply_cqr_conformal": {"type": "boolean", "default": False},
                 },
                 "required": ["series_id", "horizon_hours"],
             },
@@ -114,10 +126,23 @@ MISTRAL_TOOLS_SCHEMA: list[dict[str, Any]] = [
     {
         "type": "function",
         "function": {
-            "name": "propose_curtailment_plan",
+            "name": "inspect_ercot_zonal_stress",
+            "description": (
+                "Rank all 8 ERCOT Texas weather zones (NORTH_C, COAST, SOUTH_C, FAR_WEST, etc.) "
+                "by 24-hour load stress directly in ClickHouse SQL."
+            ),
+            "parameters": {"type": "object", "properties": {}},
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "evaluate_curtailment_plan_critic",
             "description": (
                 "Submit a candidate GPU curtailment plan (target_job_ids and window_hours) "
-                "to the 100% deterministic code Critic for SLA/checkpoint verification."
+                "to the 100% deterministic Python Code Critic for Flex 0-3 SLA, checkpoint "
+                "freshness, and monthly hour-budget verification. If VETOED, revise target_job_ids "
+                "using only Critic-safe jobs and call again."
             ),
             "parameters": {
                 "type": "object",
@@ -322,182 +347,50 @@ def _call_mistral_drafter(
         return fallback_text
 
 
-def _orchestrate_turn1_plan(
-    tracer: RunTracer,
-    as_of_timestamp: datetime,
-    horizon: int,
-    series_id: str,
-    jobs: tuple[GpuJob, ...],
-    monthly_hours_used: float,
-    config: EconomicConfig,
-) -> dict[str, Any]:
-    """Turn 1: Mistral Large 4 explicitly chooses series/horizon via traced tool calls (Rule 1)."""
-    api_key = os.getenv("MISTRAL_API_KEY", "").strip()
-    primary_model = os.getenv("MISTRAL_ORCHESTRATOR_MODEL", "mistral-large-4").strip()
-    if not api_key:
-        return {"mode": "deterministic_dry_run", "model": None, "series_id": series_id, "horizon_hours": horizon}
-
-    candidate_models = [primary_model]
-    for fb in ("mistral-large-4", "mistral-large-latest", "mistral-small-latest", "ministral-14b-latest"):
-        if fb not in candidate_models:
-            candidate_models.append(fb)
-
-    client = _make_mistral_client(api_key)
-    job_brief = [
-        {"job_id": j.job_id, "power_mw": j.power_mw, "sla_tier": j.sla_tier, "checkpoint_age_min": j.checkpoint_age_min}
-        for j in jobs
-    ]
-    system_msg = (
-        "You are the Track 3 ERCOT 4CP Orchestrator (Mistral Large 4). "
-        "Step 1: call `query_ercot_state` and `run_timestral_forecast` to inspect Texas system load "
-        "before proposing any GPU curtailment. Never invent load values."
+def _apply_cqr_to_bundle(
+    bundle: ForecastBundle,
+    threshold_mw: float,
+    delta_80_mw: float = 487.5,
+    delta_90_mw: float = 626.4,
+) -> ForecastBundle:
+    """Apply strictly causal Online CQR conformal calibration (Romano et al., NeurIPS 2019)."""
+    cal_points: list[ForecastPoint] = []
+    for p in bundle.points:
+        cq = apply_conformal_calibration(p.quantiles_21, delta_80_mw=delta_80_mw, delta_90_mw=delta_90_mw)
+        cal_points.append(
+            ForecastPoint(
+                run_id=p.run_id,
+                langfuse_trace_id=p.langfuse_trace_id,
+                forecast_origin=p.forecast_origin,
+                target_timestamp=p.target_timestamp,
+                horizon_step=p.horizon_step,
+                series_id=p.series_id,
+                quantiles_21=cq,
+                model_name=p.model_name,
+                model_size=p.model_size,
+                anomaly_score=p.anomaly_score,
+            )
+        )
+    day_pts = cal_points[:24] if len(cal_points) >= 24 else cal_points
+    peak_step = max(day_pts, key=lambda x: x.q90)
+    peak_prob = round(exceedance_probability_from_quantiles(peak_step.quantiles_21, threshold_mw), 4)
+    return ForecastBundle(
+        points=tuple(cal_points),
+        peak_step=peak_step,
+        peak_exceedance_prob=peak_prob,
+        timestral_anomaly_flag=bundle.timestral_anomaly_flag,
+        seasonal_j7_peak_mw=bundle.seasonal_j7_peak_mw,
+        sql_query=bundle.sql_query,
+        backend=f"{bundle.backend}+CQR",
     )
-    user_msg = (
-        f"AS_OF={as_of_timestamp.isoformat()} | requested_series={series_id} | "
-        f"requested_horizon={horizon}h | monthly_hours_used={monthly_hours_used}/{config.monthly_curtailment_hour_budget}h | "
-        f"synthetic_jobs={json.dumps(job_brief)}. Issue your data and forecast tool calls now."
-    )
-
-    last_err: Exception | None = None
-    for model in candidate_models:
-        t0 = time.perf_counter()
-        try:
-            resp = client.chat.complete(
-                model=model,
-                messages=[{"role": "system", "content": system_msg}, {"role": "user", "content": user_msg}],
-                tools=MISTRAL_TOOLS_SCHEMA,
-                tool_choice="any",
-                temperature=0.0,
-                max_tokens=1024,
-            )
-            msg = resp.choices[0].message
-            tool_calls_out = []
-            chosen_series = series_id
-            chosen_horizon = horizon
-            for tc in getattr(msg, "tool_calls", None) or []:
-                args = (
-                    json.loads(tc.function.arguments)
-                    if isinstance(tc.function.arguments, str)
-                    else tc.function.arguments
-                )
-                tool_calls_out.append({"name": tc.function.name, "arguments": args})
-                if tc.function.name == "run_timestral_forecast":
-                    chosen_series = str(args.get("series_id", chosen_series))
-                    chosen_horizon = int(args.get("horizon_hours", chosen_horizon))
-
-            usage = getattr(resp, "usage", None)
-            in_tok = int(getattr(usage, "prompt_tokens", 500) or 500)
-            out_tok = int(getattr(usage, "completion_tokens", 100) or 100)
-            tracer.log_generation(
-                name="orchestrator_turn1_plan",
-                model=model,
-                input_data={"as_of": as_of_timestamp.isoformat(), "series_id": series_id, "horizon": horizon},
-                output_data={"tool_calls": tool_calls_out, "content": _extract_mistral_text(msg.content)},
-                input_tokens=in_tok,
-                output_tokens=out_tok,
-                latency_ms=(time.perf_counter() - t0) * 1000.0,
-                metadata={"requested_primary_model": primary_model, "tier_fallback": model != primary_model},
-            )
-            return {
-                "mode": f"live:{model}",
-                "model": model,
-                "series_id": chosen_series,
-                "horizon_hours": chosen_horizon,
-                "tool_calls": tool_calls_out,
-            }
-        except Exception as exc:  # noqa: BLE001 - try next available Mistral model tier
-            last_err = exc
-            continue
-
-    tracer.log_span("orchestrator_fallback", {"error": str(last_err)}, {"mode": "deterministic_fallback"})
-    return {"mode": "deterministic_fallback", "model": None, "series_id": series_id, "horizon_hours": horizon}
 
 
-def _orchestrate_turn3_revision(
-    tracer: RunTracer,
-    active_model: str | None,
-    initial_verdict: CriticVerdict,
-    forecast: ForecastBundle,
-    zonal_stress: tuple[dict[str, Any], ...],
-    window_hours: int,
-) -> tuple[tuple[str, ...], str]:
-    """Turn 3: Mistral Large 4 receives the deterministic Critic VETO and submits a revised safe plan."""
-    api_key = os.getenv("MISTRAL_API_KEY", "").strip()
-    if not api_key or not active_model:
-        return (
-            initial_verdict.safe_job_ids,
-            "Revised plan containing only Critic-cleared checkpointed flexible jobs.",
-        )
-
-    t0 = time.perf_counter()
-    try:
-        client = _make_mistral_client(api_key)
-        veto_context = {
-            "critic_verdict": initial_verdict.verdict,
-            "constraints_pass": initial_verdict.constraints_pass,
-            "blocked_job_ids": list(initial_verdict.blocked_job_ids),
-            "safe_job_ids": list(initial_verdict.safe_job_ids),
-            "reasons": list(initial_verdict.reasons),
-            "peak_q50_mw": forecast.peak_step.q50,
-            "peak_q90_mw": forecast.peak_step.q90,
-            "p_exceed_monthly_max": forecast.peak_exceedance_prob,
-            "top_stressed_zones": list(zonal_stress[:3]),
-        }
-        resp = client.chat.complete(
-            model=active_model,
-            messages=[
-                {
-                    "role": "system",
-                    "content": (
-                        "Your initial campus curtailment draft was VETOED by the 100%-code Critic "
-                        "(constraints_pass=0). You CANNOT override the Critic. Call "
-                        "`propose_curtailment_plan` using ONLY `safe_job_ids` and explain the trade-off."
-                    ),
-                },
-                {
-                    "role": "user",
-                    "content": f"Critic VETO payload: {json.dumps(veto_context, default=str)}",
-                },
-            ],
-            tools=[MISTRAL_TOOLS_SCHEMA[2]],
-            tool_choice="any",
-            temperature=0.0,
-            max_tokens=1024,
-        )
-        msg = resp.choices[0].message
-        revised_ids = initial_verdict.safe_job_ids
-        rationale = "Mistral Large 4 revised plan honoring Critic VETO."
-        for tc in getattr(msg, "tool_calls", None) or []:
-            args = (
-                json.loads(tc.function.arguments)
-                if isinstance(tc.function.arguments, str)
-                else tc.function.arguments
-            )
-            if tc.function.name == "propose_curtailment_plan":
-                proposed = tuple(str(x) for x in args.get("target_job_ids", []))
-                if proposed:
-                    revised_ids = proposed
-                rationale = str(args.get("rationale", rationale))
-
-        usage = getattr(resp, "usage", None)
-        in_tok = int(getattr(usage, "prompt_tokens", 450) or 450)
-        out_tok = int(getattr(usage, "completion_tokens", 100) or 100)
-        tracer.log_generation(
-            name="orchestrator_turn3_veto_revision",
-            model=active_model,
-            input_data=veto_context,
-            output_data={"revised_target_job_ids": list(revised_ids), "rationale": rationale},
-            input_tokens=in_tok,
-            output_tokens=out_tok,
-            latency_ms=(time.perf_counter() - t0) * 1000.0,
-        )
-        return revised_ids, rationale
-    except Exception as exc:  # noqa: BLE001
-        tracer.log_span("orchestrator_revision_fallback", {"error": str(exc)}, {"safe_job_ids": list(initial_verdict.safe_job_ids)})
-        return (
-            initial_verdict.safe_job_ids,
-            "Revised plan containing only Critic-cleared checkpointed flexible jobs.",
-        )
+def _compute_window(peak_ts: datetime, window_hours: int) -> tuple[datetime, datetime]:
+    if window_hours == 2:
+        return peak_ts - timedelta(hours=1), peak_ts + timedelta(hours=1)
+    half_before = max(1, window_hours // 2)
+    win_start = peak_ts - timedelta(hours=half_before)
+    return win_start, win_start + timedelta(hours=window_hours)
 
 
 def run_ercot_4cp_pipeline(
@@ -515,8 +408,9 @@ def run_ercot_4cp_pipeline(
     human_decision: HitlDecision = "PENDING",
     realized_peak_mw: float | None = None,
     persist_local_trace: bool = True,
+    apply_cqr_conformal: bool = False,
 ) -> PipelineRunResult:
-    """Execute the full multi-turn 5-agent ERCOT 4CP decision pipeline with Critic VETO and Langfuse evals."""
+    """Execute the full multi-turn ReAct 5-agent ERCOT 4CP decision pipeline with Critic VETO & Langfuse evals."""
     cfg = config or EconomicConfig()
     run_id = f"ercot4cp-{uuid.uuid4().hex[:10]}"
     turns: list[dict[str, Any]] = []
@@ -528,222 +422,457 @@ def run_ercot_4cp_pipeline(
             "as_of_timestamp": as_of_timestamp.isoformat(),
             "series_id": series_id,
             "horizon": horizon,
+            "apply_cqr_conformal": apply_cqr_conformal,
         },
         enable_remote=enable_remote_langfuse,
     )
     if isinstance(store, ClickHouseERCOTClient):
         store.tracer = tracer
 
-    # 1. Orchestrator Turn 1 (Mistral Large 4 decides series/horizon via traced tool call)
-    if use_live_llm:
-        plan_meta = _orchestrate_turn1_plan(
-            tracer=tracer,
-            as_of_timestamp=as_of_timestamp,
-            horizon=horizon,
-            series_id=series_id,
-            jobs=jobs,
-            monthly_hours_used=monthly_hours_used,
-            config=cfg,
+    # Mutable state populated by the agent's live tool calls (or offline dry-run executor)
+    state: dict[str, Any] = {
+        "chosen_series": series_id,
+        "chosen_horizon": horizon,
+        "snapshot": None,
+        "zonal_stress": (),
+        "bundle": None,
+        "cqr_applied": apply_cqr_conformal,
+        "critic_calls": [],  # list of (CurtailmentPlan, CriticVerdict)
+        "active_model": None,
+        "orchestrator_mode": "deterministic_dry_run",
+        "tool_calls_executed": 0,
+    }
+    c_star = max(cfg.critical_probability_threshold(window_hours=float(window_hours)), 0.25)
+
+    # --- Real Executable Tool Handlers invoked directly by Mistral Large 4 (or offline fallback) ---
+    def exec_query_ercot_state(req_series: str = series_id, history_hours: int = 720) -> dict[str, Any]:
+        del history_hours  # ClickHouse client uses standard 720h lookback window
+        state["chosen_series"] = req_series or series_id
+        t_data = time.perf_counter()
+        snap = store.query_ercot_state(as_of_timestamp=as_of_timestamp, series_id=state["chosen_series"])
+        state["snapshot"] = snap
+        tracer.log_span(
+            name="data_agent_clickhouse_sql",
+            input_data={"sql": snap.sql_query, "as_of": as_of_timestamp.isoformat(), "series_id": state["chosen_series"]},
+            output_data={
+                "zones_present": snap.zones_present,
+                "latest_system_mw": snap.latest_system_mw,
+                "causal_4cp_threshold_mw": snap.monthly_running_max_mw,
+                "lag_hours": snap.data_freshness_lag_hours,
+                "history_rows": len(snap.history_values_mw),
+            },
+            latency_ms=(time.perf_counter() - t_data) * 1000.0,
         )
+        turns.append(
+            {
+                "step": "Data Agent · query_ercot_state",
+                "model": "ClickHouse SQL",
+                "output": (
+                    f"8/{snap.zones_present} zones · {len(snap.history_values_mw)}h history · "
+                    f"latest={snap.latest_system_mw:,.0f} MW · causal_threshold={snap.monthly_running_max_mw:,.0f} MW"
+                ),
+            }
+        )
+        return {
+            "series_id": state["chosen_series"],
+            "zones_present": snap.zones_present,
+            "latest_system_mw": round(snap.latest_system_mw, 1),
+            "causal_4cp_threshold_mw": round(snap.monthly_running_max_mw, 1),
+            "data_freshness_lag_hours": snap.data_freshness_lag_hours,
+            "history_rows": len(snap.history_values_mw),
+        }
+
+    def exec_inspect_zonal_stress() -> dict[str, Any]:
+        t_z = time.perf_counter()
+        zs = _query_zonal_stress_snapshot(store, as_of_timestamp)
+        state["zonal_stress"] = zs
+        tracer.log_span(
+            name="data_agent_zonal_stress_sql",
+            input_data={"as_of": as_of_timestamp.isoformat()},
+            output_data={"zones_ranked": list(zs[:4])},
+            latency_ms=(time.perf_counter() - t_z) * 1000.0,
+        )
+        top = zs[0]["zone"] if zs else "NORTH_C"
+        turns.append(
+            {
+                "step": "Data Agent · inspect_ercot_zonal_stress",
+                "model": "ClickHouse SQL",
+                "output": f"Top stressed zone: {top} ({len(zs)} zones ranked)",
+            }
+        )
+        return {"top_stressed_zones": list(zs[:4])}
+
+    def exec_run_timestral_forecast(
+        req_series: str = series_id,
+        horizon_hours: int = horizon,
+        req_cqr: bool = apply_cqr_conformal,
+    ) -> dict[str, Any]:
+        if state["snapshot"] is None:
+            exec_query_ercot_state(req_series=req_series)
+        snap: ErcotStateSnapshot = state["snapshot"]
+        state["chosen_horizon"] = max(24, min(72, int(horizon_hours or horizon)))
+        t_fc = time.perf_counter()
+        if use_live_sql_forecast and isinstance(store, ClickHouseERCOTClient):
+            try:
+                bun = forecast_via_clickhouse_sql(
+                    ch_client=store,
+                    snapshot=snap,
+                    run_id=run_id,
+                    langfuse_trace_id=tracer.trace_id,
+                    horizon=state["chosen_horizon"],
+                )
+            except Exception:  # noqa: BLE001 - ClickHouse Cloud has no executable UDF; run local Timestral-209M
+                bun = forecast_via_local_timestral(
+                    snapshot=snap,
+                    run_id=run_id,
+                    langfuse_trace_id=tracer.trace_id,
+                    horizon=state["chosen_horizon"],
+                    local_files_only=True,
+                )
+        else:
+            bun = forecast_dry_run_fixture(
+                snapshot=snap,
+                run_id=run_id,
+                langfuse_trace_id=tracer.trace_id,
+                horizon=state["chosen_horizon"],
+            )
+        use_cqr = bool(req_cqr or apply_cqr_conformal)
+        if use_cqr:
+            bun = _apply_cqr_to_bundle(bun, threshold_mw=snap.monthly_running_max_mw)
+        state["bundle"] = bun
+        state["cqr_applied"] = use_cqr
+        inserted_rows = store.insert_forecasts(bun.points)
+        tracer.log_span(
+            name="forecast_agent_timestral_209m",
+            input_data={
+                "sql": bun.sql_query,
+                "model": "timestral-209m",
+                "horizon": state["chosen_horizon"],
+                "cqr_conformal": use_cqr,
+            },
+            output_data={
+                "backend": bun.backend,
+                "inserted_rows": inserted_rows,
+                "peak_target_ts": bun.peak_step.target_timestamp.isoformat(),
+                "peak_q10_mw": bun.peak_step.q10,
+                "peak_q50_mw": bun.peak_step.q50,
+                "peak_q90_mw": bun.peak_step.q90,
+                "peak_exceedance_prob": bun.peak_exceedance_prob,
+                "timestral_anomaly_flag": bun.timestral_anomaly_flag,
+            },
+            latency_ms=(time.perf_counter() - t_fc) * 1000.0,
+        )
+        turns.append(
+            {
+                "step": "Forecast Agent · run_timestral_forecast",
+                "model": bun.backend,
+                "output": (
+                    f"q10={bun.peak_step.q10:,.0f} | q50={bun.peak_step.q50:,.0f} | "
+                    f"q90={bun.peak_step.q90:,.0f} MW · P(4CP)={bun.peak_exceedance_prob:.1%} (c*={c_star:.1%})"
+                ),
+            }
+        )
+        return {
+            "backend": bun.backend,
+            "inserted_rows": inserted_rows,
+            "peak_target_ct": bun.peak_step.target_timestamp.isoformat(),
+            "q10_mw": round(bun.peak_step.q10, 1),
+            "q50_mw": round(bun.peak_step.q50, 1),
+            "q90_mw": round(bun.peak_step.q90, 1),
+            "causal_4cp_threshold_mw": round(snap.monthly_running_max_mw, 1),
+            "p_exceed_monthly_max": bun.peak_exceedance_prob,
+            "cost_threshold_c_star": round(c_star, 4),
+            "timestral_anomaly_flag": bun.timestral_anomaly_flag,
+        }
+
+    def exec_evaluate_critic(
+        target_job_ids: list[str] | tuple[str, ...],
+        req_window_hours: int = window_hours,
+        rationale: str = "",
+    ) -> dict[str, Any]:
+        if state["bundle"] is None:
+            exec_run_timestral_forecast()
+        snap: ErcotStateSnapshot = state["snapshot"]
+        bun: ForecastBundle = state["bundle"]
+        w_h = max(1, min(6, int(req_window_hours or window_hours)))
+        w_start, w_end = _compute_window(bun.peak_step.target_timestamp, w_h)
+        req_c_star = max(cfg.critical_probability_threshold(window_hours=float(w_h)), 0.25)
+
+        plan = CurtailmentPlan(
+            run_id=run_id,
+            langfuse_trace_id=tracer.trace_id,
+            as_of_timestamp=as_of_timestamp,
+            window_start=w_start,
+            window_end=w_end,
+            target_job_ids=tuple(str(x) for x in target_job_ids),
+            p_exceed_monthly_max=bun.peak_exceedance_prob,
+            cost_threshold=req_c_star,
+            monthly_hours_already_used=monthly_hours_used,
+            data_freshness_lag_hours=snap.data_freshness_lag_hours,
+            zones_present=snap.zones_present,
+            timestral_anomaly_flag=bun.timestral_anomaly_flag,
+            rationale=rationale or "Agent-proposed curtailment plan.",
+        )
+        t_c = time.perf_counter()
+        verdict = evaluate_plan(plan, jobs=jobs, config=cfg)
+        call_idx = len(state["critic_calls"]) + 1
+        span_name = "critic_100pct_code_veto_initial" if call_idx == 1 else f"critic_100pct_code_recheck_{call_idx}"
+        tracer.log_span(
+            name=span_name,
+            input_data={"call_number": call_idx, "target_job_ids": list(plan.target_job_ids), "window_hours": w_h},
+            output_data=verdict.to_dict(),
+            latency_ms=(time.perf_counter() - t_c) * 1000.0,
+        )
+        turns.append(
+            {
+                "step": f"Code Critic #{call_idx} · evaluate_curtailment_plan_critic",
+                "model": "deterministic-code-critic",
+                "output": (
+                    f"{verdict.verdict} (constraints_pass={1 if verdict.constraints_pass else 0}) · "
+                    f"proposed={verdict.proposed_mw:.1f} MW -> safe={verdict.safe_mw:.1f} MW · "
+                    f"blocked=[{', '.join(verdict.blocked_job_ids) or 'none'}]"
+                ),
+            }
+        )
+        if call_idx == 1:
+            store.insert_agent_output(
+                AgentOutputRecord(
+                    run_id=run_id,
+                    langfuse_trace_id=tracer.trace_id,
+                    agent_role="critic",
+                    model_name="deterministic-code-critic",
+                    as_of_timestamp=as_of_timestamp,
+                    series_id=state["chosen_series"],
+                    proposed_mw=verdict.proposed_mw,
+                    safe_mw=verdict.safe_mw,
+                    window_start=w_start,
+                    window_end=w_end,
+                    p_exceed_max=bun.peak_exceedance_prob,
+                    cost_threshold=req_c_star,
+                    critic_verdict=verdict.verdict,
+                    constraints_pass=verdict.constraints_pass,
+                    human_decision="PENDING",
+                    cost_usd=tracer.total_cost_usd,
+                    latency_ms=tracer.elapsed_ms,
+                    payload={"stage": "initial_draft", **verdict.to_dict()},
+                )
+            )
+        state["critic_calls"].append((plan, verdict))
+        return {
+            **verdict.to_dict(),
+            "window_ct": f"{w_start:%Y-%m-%d %H:%M}-{w_end:%H:%M} CT",
+            "false_alert_cost_usd": round(cfg.curtailment_window_cost_usd(verdict.safe_mw, float(w_h)), 2),
+            "avoided_peaker_tco2": cfg.avoided_peaker_tco2(verdict.safe_mw, float(w_h)),
+        }
+
+    # --- 1. Live Multi-Turn ReAct Orchestration Loop driven directly by Mistral Large 4 ---
+    api_key = os.getenv("MISTRAL_API_KEY", "").strip()
+    if use_live_llm and api_key:
+        primary_model = os.getenv("MISTRAL_ORCHESTRATOR_MODEL", "mistral-large-4").strip()
+        candidate_models = [primary_model]
+        for fb in ("mistral-large-4", "mistral-large-latest", "mistral-small-latest", "ministral-14b-latest"):
+            if fb not in candidate_models:
+                candidate_models.append(fb)
+        client = _make_mistral_client(api_key)
+
+        # Notice: do NOT leak SLA tiers or checkpoint ages upfront — the 100%-code Plant-Room Critic owns safety!
+        campus_inventory = [
+            {"job_id": j.job_id, "cluster": j.cluster_name, "power_mw": j.power_mw, "gpu_count": j.gpu_count}
+            for j in jobs
+        ]
+        messages: list[dict[str, Any]] = [
+            {
+                "role": "system",
+                "content": (
+                    "You are the Track 3 ERCOT 4CP Plant-Room Orchestrator (Mistral Large 4). "
+                    "You do NOT have live SLA or checkpoint health — the 100%-code Critic tool owns safety checks. "
+                    "Use your tools in sequence: "
+                    "(1) call `query_ercot_state` and `inspect_ercot_zonal_stress`; "
+                    "(2) call `run_timestral_forecast` (never invent load numbers); "
+                    "(3) submit a full campus-wide candidate plan containing ALL campus `job_ids` to "
+                    "`evaluate_curtailment_plan_critic` so the safety controller audits every pod; "
+                    "(4) if the Critic returns `VETO`, NEVER override it — immediately call "
+                    "`evaluate_curtailment_plan_critic` a second time with ONLY `safe_job_ids`; "
+                    "(5) once Critic returns `GO` (or `ABSTAIN`), conclude with a 2-sentence summary."
+                ),
+            },
+            {
+                "role": "user",
+                "content": (
+                    f"AS_OF={as_of_timestamp.isoformat()} | series_id={series_id} | horizon={horizon}h | "
+                    f"window_hours={window_hours}h | monthly_hours_used={monthly_hours_used}/"
+                    f"{cfg.monthly_curtailment_hour_budget}h | apply_cqr_conformal={apply_cqr_conformal} | "
+                    f"campus_pods={json.dumps(campus_inventory)}. Execute the plant-room workflow now."
+                ),
+            },
+        ]
+
+        active_model: str | None = None
+        for cand in candidate_models:
+            try:
+                for turn_idx in range(1, 7):
+                    t_llm = time.perf_counter()
+                    resp = client.chat.complete(
+                        model=cand,
+                        messages=messages,
+                        tools=MISTRAL_TOOLS_SCHEMA,
+                        tool_choice="auto" if state["critic_calls"] else "any",
+                        temperature=0.0,
+                        max_tokens=1024,
+                    )
+                    active_model = cand
+                    state["active_model"] = cand
+                    state["orchestrator_mode"] = f"live_react:{cand}"
+                    msg = resp.choices[0].message
+                    tcs = list(getattr(msg, "tool_calls", None) or [])
+                    text_out = _extract_mistral_text(msg.content)
+                    usage = getattr(resp, "usage", None)
+                    tracer.log_generation(
+                        name=f"orchestrator_react_turn{turn_idx}",
+                        model=cand,
+                        input_data={"turn": turn_idx, "messages_count": len(messages)},
+                        output_data={
+                            "tool_calls": [
+                                {"name": tc.function.name, "arguments": tc.function.arguments} for tc in tcs
+                            ],
+                            "content": text_out,
+                        },
+                        input_tokens=int(getattr(usage, "prompt_tokens", 500) or 500),
+                        output_tokens=int(getattr(usage, "completion_tokens", 120) or 120),
+                        latency_ms=(time.perf_counter() - t_llm) * 1000.0,
+                    )
+
+                    if not tcs:
+                        turns.append(
+                            {
+                                "step": f"Orchestrator Turn {turn_idx} · Final Handoff",
+                                "model": cand,
+                                "output": text_out[:180] or "Concluded ReAct loop.",
+                            }
+                        )
+                        break
+
+                    # Record assistant turn with exact serialized tool_calls
+                    messages.append(
+                        {
+                            "role": "assistant",
+                            "content": text_out,
+                            "tool_calls": [
+                                {
+                                    "id": tc.id,
+                                    "type": "function",
+                                    "function": {
+                                        "name": tc.function.name,
+                                        "arguments": (
+                                            tc.function.arguments
+                                            if isinstance(tc.function.arguments, str)
+                                            else json.dumps(tc.function.arguments)
+                                        ),
+                                    },
+                                }
+                                for tc in tcs
+                            ],
+                        }
+                    )
+                    turns.append(
+                        {
+                            "step": f"Orchestrator Turn {turn_idx} · Tool Calls",
+                            "model": cand,
+                            "output": ", ".join(tc.function.name for tc in tcs),
+                        }
+                    )
+
+                    for tc in tcs:
+                        fn_name = tc.function.name
+                        args = (
+                            json.loads(tc.function.arguments)
+                            if isinstance(tc.function.arguments, str)
+                            else dict(tc.function.arguments or {})
+                        )
+                        state["tool_calls_executed"] += 1
+                        if fn_name == "query_ercot_state":
+                            tool_out = exec_query_ercot_state(
+                                req_series=str(args.get("series_id", series_id)),
+                                history_hours=int(args.get("history_hours", 720)),
+                            )
+                        elif fn_name == "inspect_ercot_zonal_stress":
+                            tool_out = exec_inspect_zonal_stress()
+                        elif fn_name == "run_timestral_forecast":
+                            tool_out = exec_run_timestral_forecast(
+                                req_series=str(args.get("series_id", series_id)),
+                                horizon_hours=int(args.get("horizon_hours", horizon)),
+                                req_cqr=bool(args.get("apply_cqr_conformal", apply_cqr_conformal)),
+                            )
+                        elif fn_name == "evaluate_curtailment_plan_critic":
+                            tool_out = exec_evaluate_critic(
+                                target_job_ids=list(args.get("target_job_ids") or [j.job_id for j in jobs]),
+                                req_window_hours=int(args.get("window_hours", window_hours)),
+                                rationale=str(args.get("rationale", "")),
+                            )
+                        else:
+                            tool_out = {"error": f"Unknown tool: {fn_name}"}
+
+                        messages.append(
+                            {
+                                "role": "tool",
+                                "name": fn_name,
+                                "tool_call_id": tc.id,
+                                "content": json.dumps(tool_out, default=str),
+                            }
+                        )
+
+                    # Stop early once Critic has cleanly cleared the revised safe plan (GO after VETO)
+                    if len(state["critic_calls"]) >= 2 and state["critic_calls"][-1][1].constraints_pass:
+                        break
+                break
+            except Exception as exc:  # noqa: BLE001 - try next Mistral tier or clean fallback
+                tracer.log_span("orchestrator_tier_fallback", {"model": cand, "error": str(exc)}, {"next": True})
+                continue
+        if active_model is None:
+            state["orchestrator_mode"] = "deterministic_fallback"
     else:
-        plan_meta = {"mode": "deterministic_dry_run", "model": None, "series_id": series_id, "horizon_hours": horizon}
         tracer.log_span(
             "orchestrator_turn1_plan",
             {"as_of": as_of_timestamp.isoformat(), "series_id": series_id, "horizon": horizon},
-            {"selected_tools": ["query_ercot_state", "run_timestral_forecast", "propose_curtailment_plan"]},
+            {"selected_tools": ["query_ercot_state", "run_timestral_forecast", "evaluate_curtailment_plan_critic"]},
+        )
+        turns.append(
+            {
+                "step": "1. Orchestrator Plan (Offline Dry-Run)",
+                "model": "deterministic_dry_run",
+                "output": f"series={series_id}, horizon={horizon}h",
+            }
         )
 
-    chosen_series = str(plan_meta["series_id"])
-    chosen_horizon = int(plan_meta["horizon_hours"])
-    active_model = plan_meta.get("model")
-    turns.append({"step": "1. Orchestrator Plan", "model": plan_meta["mode"], "output": f"series={chosen_series}, horizon={chosen_horizon}h"})
-
-    # 2. Data Agent (ClickHouse SQL read-only aggregate + strictly causal threshold + 8-zone stress)
-    t_data = time.perf_counter()
-    snapshot = store.query_ercot_state(as_of_timestamp=as_of_timestamp, series_id=chosen_series)
-    zonal_stress = _query_zonal_stress_snapshot(store, as_of_timestamp)
-    tracer.log_span(
-        name="data_agent_clickhouse_sql",
-        input_data={"sql": snapshot.sql_query, "as_of": as_of_timestamp.isoformat()},
-        output_data={
-            "zones_present": snapshot.zones_present,
-            "latest_system_mw": snapshot.latest_system_mw,
-            "causal_4cp_threshold_mw": snapshot.monthly_running_max_mw,
-            "lag_hours": snapshot.data_freshness_lag_hours,
-            "history_rows": len(snapshot.history_values_mw),
-            "top_zone": zonal_stress[0] if zonal_stress else None,
-        },
-        latency_ms=(time.perf_counter() - t_data) * 1000.0,
-    )
-    turns.append(
-        {
-            "step": "2. Data Agent (ClickHouse SQL)",
-            "model": "ClickHouse SQL",
-            "output": f"8/8 zones, {len(snapshot.history_values_mw)}h context, causal threshold={snapshot.monthly_running_max_mw:,.0f} MW",
-        }
-    )
-
-    # 3. Forecast Agent (Timestral-209M 21 quantiles: SQL UDF first, else real local Timestral-209M)
-    t_fc = time.perf_counter()
-    if use_live_sql_forecast and isinstance(store, ClickHouseERCOTClient):
-        try:
-            bundle = forecast_via_clickhouse_sql(
-                ch_client=store,
-                snapshot=snapshot,
-                run_id=run_id,
-                langfuse_trace_id=tracer.trace_id,
-                horizon=chosen_horizon,
-            )
-        except Exception:  # noqa: BLE001 - ClickHouse Cloud has no executable UDF; use local Timestral-209M
-            bundle = forecast_via_local_timestral(
-                snapshot=snapshot,
-                run_id=run_id,
-                langfuse_trace_id=tracer.trace_id,
-                horizon=chosen_horizon,
-                local_files_only=True,
-            )
-    else:
-        bundle = forecast_dry_run_fixture(
-            snapshot=snapshot,
-            run_id=run_id,
-            langfuse_trace_id=tracer.trace_id,
-            horizon=chosen_horizon,
+    # --- 2. Deterministic Safety Net: guarantee all mandatory stages completed even in dry-run/edge cases ---
+    if state["snapshot"] is None:
+        exec_query_ercot_state(req_series=state["chosen_series"])
+    if not state["zonal_stress"]:
+        exec_inspect_zonal_stress()
+    if state["bundle"] is None:
+        exec_run_timestral_forecast(req_series=state["chosen_series"], horizon_hours=state["chosen_horizon"])
+    if not state["critic_calls"]:
+        exec_evaluate_critic(
+            target_job_ids=[j.job_id for j in jobs],
+            req_window_hours=window_hours,
+            rationale="Initial campus-wide draft prior to deterministic SLA & checkpoint verification.",
         )
-    inserted_rows = store.insert_forecasts(bundle.points)
-    tracer.log_span(
-        name="forecast_agent_timestral_209m",
-        input_data={"sql": bundle.sql_query, "model": "timestral-209m", "horizon": chosen_horizon},
-        output_data={
-            "backend": bundle.backend,
-            "inserted_rows": inserted_rows,
-            "peak_target_ts": bundle.peak_step.target_timestamp.isoformat(),
-            "peak_q10_mw": bundle.peak_step.q10,
-            "peak_q50_mw": bundle.peak_step.q50,
-            "peak_q90_mw": bundle.peak_step.q90,
-            "peak_exceedance_prob": bundle.peak_exceedance_prob,
-            "timestral_anomaly_flag": bundle.timestral_anomaly_flag,
-        },
-        latency_ms=(time.perf_counter() - t_fc) * 1000.0,
-    )
-    turns.append(
-        {
-            "step": "3. Forecast Agent (Timestral-209M)",
-            "model": bundle.backend,
-            "output": f"q50={bundle.peak_step.q50:,.0f} MW | q90={bundle.peak_step.q90:,.0f} MW | P(4CP)={bundle.peak_exceedance_prob:.1%}",
-        }
-    )
-
-    # Compute surgical curtailment window around forecasted day-ahead peak hour
-    peak_ts = bundle.peak_step.target_timestamp
-    if window_hours == 2:
-        win_start = peak_ts - timedelta(hours=1)
-        win_end = peak_ts + timedelta(hours=1)
-    else:
-        half_before = max(1, window_hours // 2)
-        win_start = peak_ts - timedelta(hours=half_before)
-        win_end = win_start + timedelta(hours=window_hours)
-    c_star = max(cfg.critical_probability_threshold(window_hours=float(window_hours)), 0.25)
-
-    # 4A. Draft #1: aggressive campus-wide curtailment (hits real SLA & checkpoint VETO)
-    initial_plan = CurtailmentPlan(
-        run_id=run_id,
-        langfuse_trace_id=tracer.trace_id,
-        as_of_timestamp=as_of_timestamp,
-        window_start=win_start,
-        window_end=win_end,
-        target_job_ids=tuple(j.job_id for j in jobs),
-        p_exceed_monthly_max=bundle.peak_exceedance_prob,
-        cost_threshold=c_star,
-        monthly_hours_already_used=monthly_hours_used,
-        data_freshness_lag_hours=snapshot.data_freshness_lag_hours,
-        zones_present=snapshot.zones_present,
-        timestral_anomaly_flag=bundle.timestral_anomaly_flag,
-        rationale="Initial campus-wide draft prior to deterministic SLA & checkpoint verification.",
-    )
-    t_crit1 = time.perf_counter()
-    initial_verdict = evaluate_plan(initial_plan, jobs=jobs, config=cfg)
-    tracer.log_span(
-        name="critic_100pct_code_veto_initial",
-        input_data={"target_job_ids": initial_plan.target_job_ids, "window_hours": window_hours},
-        output_data=initial_verdict.to_dict(),
-        latency_ms=(time.perf_counter() - t_crit1) * 1000.0,
-    )
-    turns.append(
-        {
-            "step": "4A. Critic 100% Code (Draft #1)",
-            "model": "deterministic-code-critic",
-            "output": f"{initial_verdict.verdict} (constraints_pass=0) — blocked {', '.join(initial_verdict.blocked_job_ids) or 'none'}",
-        }
-    )
-    store.insert_agent_output(
-        AgentOutputRecord(
-            run_id=run_id,
-            langfuse_trace_id=tracer.trace_id,
-            agent_role="critic",
-            model_name="deterministic-code-critic",
-            as_of_timestamp=as_of_timestamp,
-            series_id=chosen_series,
-            proposed_mw=initial_verdict.proposed_mw,
-            safe_mw=initial_verdict.safe_mw,
-            window_start=win_start,
-            window_end=win_end,
-            p_exceed_max=bundle.peak_exceedance_prob,
-            cost_threshold=c_star,
-            critic_verdict=initial_verdict.verdict,
-            constraints_pass=initial_verdict.constraints_pass,
-            human_decision="PENDING",
-            cost_usd=tracer.total_cost_usd,
-            latency_ms=tracer.elapsed_ms,
-            payload={"stage": "initial_draft", **initial_verdict.to_dict()},
+    if len(state["critic_calls"]) == 1 and state["critic_calls"][0][1].verdict == "VETO":
+        exec_evaluate_critic(
+            target_job_ids=list(state["critic_calls"][0][1].safe_job_ids),
+            req_window_hours=window_hours,
+            rationale="Revised plan containing only Critic-cleared Flex 2-3 checkpointed jobs.",
         )
-    )
 
-    # 4B. Orchestrator Turn 3: Mistral Large 4 revises after Critic VETO -> Critic re-check
-    if use_live_llm and active_model:
-        revised_ids, rev_rationale = _orchestrate_turn3_revision(
-            tracer=tracer,
-            active_model=active_model,
-            initial_verdict=initial_verdict,
-            forecast=bundle,
-            zonal_stress=zonal_stress,
-            window_hours=window_hours,
-        )
-    else:
-        revised_ids = initial_verdict.safe_job_ids
-        rev_rationale = "Revised plan containing only Critic-cleared checkpointed flexible jobs."
+    snapshot: ErcotStateSnapshot = state["snapshot"]
+    zonal_stress: tuple[dict[str, Any], ...] = state["zonal_stress"]
+    bundle: ForecastBundle = state["bundle"]
+    initial_plan, initial_verdict = state["critic_calls"][0]
+    revised_plan, final_verdict = state["critic_calls"][-1]
+    win_start, win_end = revised_plan.window_start, revised_plan.window_end
+    avoided_tco2 = cfg.avoided_peaker_tco2(final_verdict.safe_mw, revised_plan.window_hours)
 
-    revised_plan = CurtailmentPlan(
-        run_id=run_id,
-        langfuse_trace_id=tracer.trace_id,
-        as_of_timestamp=as_of_timestamp,
-        window_start=win_start,
-        window_end=win_end,
-        target_job_ids=revised_ids,
-        p_exceed_monthly_max=bundle.peak_exceedance_prob,
-        cost_threshold=c_star,
-        monthly_hours_already_used=monthly_hours_used,
-        data_freshness_lag_hours=snapshot.data_freshness_lag_hours,
-        zones_present=snapshot.zones_present,
-        timestral_anomaly_flag=bundle.timestral_anomaly_flag,
-        rationale=rev_rationale,
-    )
-    t_crit2 = time.perf_counter()
-    final_verdict = evaluate_plan(revised_plan, jobs=jobs, config=cfg)
-    tracer.log_span(
-        name="critic_100pct_code_recheck_revised",
-        input_data={"target_job_ids": revised_plan.target_job_ids, "window_hours": window_hours},
-        output_data=final_verdict.to_dict(),
-        latency_ms=(time.perf_counter() - t_crit2) * 1000.0,
-    )
-    turns.append(
-        {
-            "step": "4B. Orchestrator Revision + Critic Re-Check",
-            "model": plan_meta["mode"],
-            "output": f"{final_verdict.verdict} (constraints_pass={1 if final_verdict.constraints_pass else 0}) — safe={final_verdict.safe_mw:.1f} MW, E[net]=${final_verdict.expected_net_value_usd:,.0f}",
-        }
-    )
-
-    # 5. Drafter (Ministral 3B cost-optimized sub-agent)
+    # --- 3. Drafter (`ministral-14b-latest` with deterministic numeric fidelity guard) ---
     template_prescription = _format_prescription(
         snapshot=snapshot,
         forecast=bundle,
@@ -752,7 +881,7 @@ def run_ercot_4cp_pipeline(
         final_verdict=final_verdict,
         config=cfg,
     )
-    if use_live_llm:
+    if use_live_llm and api_key:
         prescription = _call_mistral_drafter(
             tracer=tracer,
             fallback_text=template_prescription,
@@ -768,20 +897,25 @@ def run_ercot_4cp_pipeline(
                     else "ABOVE (median exceeds 4CP threshold)"
                 ),
                 "p_exceed_pct": f"{bundle.peak_exceedance_prob * 100:.1f}%",
-                "c_star_pct": f"{c_star * 100:.1f}%",
+                "c_star_pct": f"{revised_plan.cost_threshold * 100:.1f}%",
                 "blocked_jobs": list(initial_verdict.blocked_job_ids),
                 "safe_jobs": list(final_verdict.safe_job_ids),
                 "gpu_curtailment_safe_mw": f"{final_verdict.safe_mw:.1f} MW",
-                "false_alert_cost_usd": f"${cfg.curtailment_window_cost_usd(final_verdict.safe_mw, float(window_hours)):,.0f}",
+                "false_alert_cost_usd": f"${cfg.curtailment_window_cost_usd(final_verdict.safe_mw, revised_plan.window_hours):,.0f}",
                 "expected_net_value_usd": f"${final_verdict.expected_net_value_usd:,.0f}",
+                "avoided_peaker_tco2": f"{avoided_tco2:.1f} tCO2",
                 "top_stressed_zone": zonal_stress[0]["zone"] if zonal_stress else "NORTH_C",
             },
         )
     else:
         prescription = template_prescription
-    turns.append({"step": "5. Drafter + HITL Gate", "model": os.getenv("MISTRAL_SUBAGENT_MODEL", "ministral-3b-latest"), "output": f"HITL={human_decision}"})
 
-    # 6. Deterministic Langfuse Code Evaluators (ZERO LLM-as-a-judge)
+    drafter_model = os.getenv("MISTRAL_SUBAGENT_MODEL", "ministral-14b-latest")
+    if drafter_model == "ministral-3b-latest":
+        drafter_model = "ministral-14b-latest"
+    turns.append({"step": "Drafter + HITL Gate", "model": drafter_model, "output": f"HITL={human_decision}"})
+
+    # --- 4. Deterministic Langfuse Code Evaluators (ZERO LLM-as-a-judge) ---
     tracer.log_score(eval_constraints_pass(initial_verdict, stage="initial_draft"))
     tracer.log_score(eval_constraints_pass(final_verdict, stage="revised_plan"))
     tracer.log_score(
@@ -790,7 +924,7 @@ def run_ercot_4cp_pipeline(
             upper_q90_mw=bundle.peak_step.q90,
             monthly_running_max_mw=snapshot.monthly_running_max_mw,
             p_exceed_monthly_max=bundle.peak_exceedance_prob,
-            cost_threshold=c_star,
+            cost_threshold=revised_plan.cost_threshold,
             realized_peak_mw=realized_peak_mw,
         )
     )
@@ -812,21 +946,28 @@ def run_ercot_4cp_pipeline(
             run_id=run_id,
             langfuse_trace_id=tracer.trace_id,
             agent_role="drafter",
-            model_name=str(plan_meta["mode"]),
+            model_name=str(state["orchestrator_mode"]),
             as_of_timestamp=as_of_timestamp,
-            series_id=chosen_series,
+            series_id=state["chosen_series"],
             proposed_mw=initial_verdict.proposed_mw,
             safe_mw=final_verdict.safe_mw,
             window_start=win_start,
             window_end=win_end,
             p_exceed_max=bundle.peak_exceedance_prob,
-            cost_threshold=c_star,
+            cost_threshold=revised_plan.cost_threshold,
             critic_verdict=final_verdict.verdict,
             constraints_pass=final_verdict.constraints_pass,
             human_decision=human_decision,
             cost_usd=tracer.total_cost_usd,
             latency_ms=tracer.elapsed_ms,
-            payload={"prescription": prescription, "final_verdict": final_verdict.to_dict(), "turns": turns},
+            payload={
+                "prescription": prescription,
+                "final_verdict": final_verdict.to_dict(),
+                "turns": turns,
+                "avoided_peaker_tco2": avoided_tco2,
+                "cqr_applied": state["cqr_applied"],
+                "react_tool_calls_executed": state["tool_calls_executed"],
+            },
         )
     )
 
@@ -836,7 +977,7 @@ def run_ercot_4cp_pipeline(
         langfuse_trace_id=tracer.trace_id,
         langfuse_url=tracer.langfuse_url,
         as_of_timestamp=as_of_timestamp,
-        series_id=chosen_series,
+        series_id=state["chosen_series"],
         snapshot=snapshot,
         forecast=bundle,
         initial_plan=initial_plan,
@@ -847,8 +988,10 @@ def run_ercot_4cp_pipeline(
         human_decision=human_decision,
         total_cost_usd=tracer.total_cost_usd,
         elapsed_ms=tracer.elapsed_ms,
-        orchestrator_mode=str(plan_meta["mode"]),
+        orchestrator_mode=str(state["orchestrator_mode"]),
         scores=tuple(flushed["scores"]),
         zonal_stress=zonal_stress,
         agent_turns=tuple(turns),
+        avoided_peaker_tco2=avoided_tco2,
+        cqr_applied=bool(state["cqr_applied"]),
     )

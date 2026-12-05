@@ -87,19 +87,24 @@ def main() -> int:
 
     dataset = lf.get_dataset(DATASET_NAME)
 
-    # 2. Run 4 deterministic Experiments side-by-side on the exact Langfuse dataset
+    # 2. Run 5 deterministic Experiments side-by-side on the exact Langfuse dataset
     policies = [
-        ("seasonal_j7", "ercot-4cp-seasonal-j7", "Baseline 1: Seasonal J-7 lag (no ML)"),
-        ("naive_fixed_16_19", "ercot-4cp-naive-fixed-16-19", "Baseline 2: Fixed 16:00-19:00 CT schedule"),
+        ("seasonal_j7", "ercot-4cp-seasonal-j7", "Baseline 1: Seasonal J-7 lag (0/12 hits, -$420k)"),
+        ("naive_fixed_16_19", "ercot-4cp-naive-fixed-16-19", "Baseline 2: Fixed 16:00-19:00 CT schedule (3/12 hits, -$20k)"),
         (
             "timestral_q50",
             "ercot-4cp-timestral-q50-median",
-            "Timestral-209M point median (q50) — misses 4 official 4CP peaks caught by 21q tail",
+            "Timestral-209M point median (q50, peak_ts_q50) — 5/12 hits, +$2.90M net",
         ),
         (
             "timestral_c_star_causal",
             "ercot-4cp-timestral-21q-c-star",
-            "Timestral-209M 21q CDF P(load > causal_floor) > c* — 8/12 hits, +$4.14M net",
+            "Timestral-209M raw 21q CDF P(load > causal_floor) > c* — 8/12 hits, +$4.14M net",
+        ),
+        (
+            "timestral_21q_cqr_c_star",
+            "ercot-4cp-timestral-21q-cqr-conformal",
+            "Timestral-209M + Causal Online CQR (Romano et al. 2019, +4.66pp cov lift) — 9/12 hits, +$4.68M net",
         ),
     ]
 

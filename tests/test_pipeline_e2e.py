@@ -11,10 +11,20 @@ from contextlib import redirect_stdout
 from datetime import datetime, timedelta
 
 from src.agents import run_ercot_4cp_pipeline
-from src.api import execute_run_payload, get_backtest_payload, record_hitl_payload
+from src.api import (
+    execute_run_payload,
+    get_backtest_payload,
+    get_ood_2024_payload,
+    record_hitl_payload,
+)
 from src.backtest import compare_policies_equal_budget
 from src.clickhouse_client import InMemoryERCOTStore, load_official_4cp_peaks
-from src.contracts import TIMESTRAL_QUANTILE_LEVELS, EconomicConfig, ForecastPoint
+from src.contracts import (
+    TIMESTRAL_QUANTILE_LEVELS,
+    EconomicConfig,
+    ForecastPoint,
+    apply_conformal_calibration,
+)
 from src.forecast import _extract_21_quantiles_from_udf_step
 from src.run_holdout import main as run_holdout_main
 
@@ -187,6 +197,31 @@ class TestEndToEndPipeline(unittest.TestCase):
         self.assertGreater(
             cfg_12cp.critical_probability_threshold(2.0), cfg_4cp.critical_probability_threshold(2.0)
         )
+        # Verify CO2 marginal gas-peaker avoidance math
+        self.assertAlmostEqual(cfg_4cp.avoided_peaker_tco2(25.0, 2.0), 24.0)
+
+    def test_online_cqr_conformal_calibration_preserves_q50_and_monotonicity(self) -> None:
+        raw_q21 = tuple(60_000.0 + i * 500.0 for i in range(len(TIMESTRAL_QUANTILE_LEVELS)))
+        cal_q21 = apply_conformal_calibration(raw_q21, delta_80_mw=500.0, delta_90_mw=650.0)
+        self.assertEqual(len(cal_q21), 21)
+        # Median q50 (index 10) is strictly preserved
+        self.assertAlmostEqual(cal_q21[10], raw_q21[10])
+        # Outer quantiles widen symmetrically by delta_80 (q10 idx 2, q90 idx 18) and delta_90 (q05 idx 1, q95 idx 19)
+        self.assertAlmostEqual(cal_q21[2], raw_q21[2] - 500.0)
+        self.assertAlmostEqual(cal_q21[18], raw_q21[18] + 500.0)
+        self.assertAlmostEqual(cal_q21[1], raw_q21[1] - 650.0)
+        self.assertAlmostEqual(cal_q21[19], raw_q21[19] + 650.0)
+        # Monotonic non-decreasing guaranteed
+        self.assertTrue(all(cal_q21[i] <= cal_q21[i + 1] for i in range(len(cal_q21) - 1)))
+
+        # Verify API exposes 2024 OOD stress test & CQR dry-run cleanly
+        ood = get_ood_2024_payload()
+        self.assertIn("calibration_cqr", ood)
+        cqr_run = execute_run_payload(
+            {"as_of": "2020-08-12T06:00:00", "horizon": 24, "apply_cqr_conformal": True, "dry_run": True}
+        )
+        self.assertTrue(cqr_run["cqr_applied"])
+        self.assertGreater(cqr_run["avoided_peaker_tco2"], 0.0)
 
 
 if __name__ == "__main__":

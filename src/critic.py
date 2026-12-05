@@ -17,7 +17,7 @@ from src.contracts import (
     GpuJob,
 )
 
-# Explicitly labeled synthetic GPU workload table for live sandbox VETO demos.
+# Explicitly labeled synthetic GPU workload table (Emerald AI x Oracle Flex 0-3 tiers).
 DEFAULT_SANDBOX_JOBS: tuple[GpuJob, ...] = (
     GpuJob(
         job_id="train-llm-v4-batch",
@@ -27,6 +27,7 @@ DEFAULT_SANDBOX_JOBS: tuple[GpuJob, ...] = (
         sla_tier="batch_checkpointed",
         checkpoint_age_min=8.0,
         max_checkpoint_age_min=20.0,
+        flex_tier=3,
         is_synthetic=True,
     ),
     GpuJob(
@@ -37,6 +38,7 @@ DEFAULT_SANDBOX_JOBS: tuple[GpuJob, ...] = (
         sla_tier="flexible_training",
         checkpoint_age_min=12.0,
         max_checkpoint_age_min=20.0,
+        flex_tier=2,
         is_synthetic=True,
     ),
     GpuJob(
@@ -47,6 +49,7 @@ DEFAULT_SANDBOX_JOBS: tuple[GpuJob, ...] = (
         sla_tier="strict_realtime",
         checkpoint_age_min=None,
         max_checkpoint_age_min=0.0,
+        flex_tier=0,
         is_synthetic=True,
     ),
     GpuJob(
@@ -57,6 +60,7 @@ DEFAULT_SANDBOX_JOBS: tuple[GpuJob, ...] = (
         sla_tier="flexible_training",
         checkpoint_age_min=47.0,
         max_checkpoint_age_min=20.0,
+        flex_tier=1,
         is_synthetic=True,
     ),
 )

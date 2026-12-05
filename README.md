@@ -5,16 +5,17 @@
 
 ---
 
-## Live Verified Proof Links (Judge-Clickable)
+## Live Verified Proof Links (Judge-Clickable · Unauthenticated `HTTP 200` Verified)
 
-- **Live Public Agent Trace (`2020-06-08` Slide-13 Hero · `mistral-large-4` + `ministral-14b-latest` + `Timestral-209M` + Critic `VETO -> GO` + HITL `APPROVED` · `$0.00345/run`):**  
-  https://cloud.langfuse.com/project/cmxacpdoh00g0ad0eba49uq2s/traces/1509b9d4e6bc10a629200e78f3da6134
-- **Live Langfuse Cloud Dataset (`ercot-4cp-2018-2020-official-peaks`, 12 official peaks) + 4 Side-by-Side Experiments (100% deterministic code evaluators, zero LLM-as-a-judge):**
-  - `ercot-4cp-timestral-21q-c-star` (**8/12 hits · +$4,140,000 net**): https://cloud.langfuse.com/project/cmxacpdoh00g0ad0eba49uq2s/experiments/results?baseline=e669a415c2856372
-  - `ercot-4cp-timestral-q50-median` (5/12 hits · +$2,900,000 net · exposes 4 Slide-13 blind misses): https://cloud.langfuse.com/project/cmxacpdoh00g0ad0eba49uq2s/experiments/results?baseline=7be6c21961e155c9
+- **Live Public ReAct Agent Trace (`2020-06-08` Slide-13 Hero · 4-turn `live_react:mistral-large-4` executing 5 autonomous tool calls + `ministral-14b-latest` numeric guard + `Timestral-209M` + Critic `VETO -> GO` + HITL `APPROVED` · `$0.00566/run` · `24.0 tCO₂` peaker avoided):**  
+  https://cloud.langfuse.com/project/cmxacpdoh00g0ad0eba49uq2s/traces/403b37de2487cfc0036ad0b0371980de
+- **Live Langfuse Cloud Dataset (`ercot-4cp-2018-2020-official-peaks`, 12 official peaks) + 5 Side-by-Side Experiments (100% deterministic code evaluators, zero LLM-as-a-judge):**
+  - `ercot-4cp-timestral-21q-cqr-conformal` (**🏆 9/12 hits · +$4,680,000 net · Online CQR Romano et al. 2019**): https://cloud.langfuse.com/project/cmxacpdoh00g0ad0eba49uq2s/experiments/results?baseline=034861a27c1be54a
+  - `ercot-4cp-timestral-21q-c-star` (**8/12 hits · +$4,140,000 net · Raw Timestral 21q CDF**): https://cloud.langfuse.com/project/cmxacpdoh00g0ad0eba49uq2s/experiments/results?baseline=e669a415c2856372
+  - `ercot-4cp-timestral-q50-median` (5/12 hits · +$2,900,000 net · `peak_ts_q50` fixed): https://cloud.langfuse.com/project/cmxacpdoh00g0ad0eba49uq2s/experiments/results?baseline=7be6c21961e155c9
   - `ercot-4cp-naive-fixed-16-19` (3/12 hits · −$20,000 net): https://cloud.langfuse.com/project/cmxacpdoh00g0ad0eba49uq2s/experiments/results?baseline=b89574e3b642ca88
   - `ercot-4cp-seasonal-j7` (0/12 hits · −$420,000 net): https://cloud.langfuse.com/project/cmxacpdoh00g0ad0eba49uq2s/experiments/results?baseline=53883e6409af9aa2
-- **Live ClickHouse Cloud Scale (`c67b6warts.europe-west4.gcp.clickhouse.cloud:443`):** `1,238,832` real ERCOT rows (8 Texas zones) · `154,854` complete 8-zone system hours · `26,976` real Timestral-209M forecast rows (`566,496` quantile values across all **9 series**) · `20` official 4CP peaks (2018–2021 + verified 2024 PUCT Docket 55999) · 4 live SQL views (`v_ercot_backtest_calibration_sql`, `v_ercot_policy_scoreboard_sql`, `v_ercot_zonal_stress_sql`, `v_ercot_4cp_alignment_audit_sql`).
+- **Live ClickHouse Cloud Scale (`c67b6warts.europe-west4.gcp.clickhouse.cloud:443`):** **`1,310,435`** total real ERCOT rows (`1,238,832` in `ercot` 2004–2021 + `71,603` publication-time rows in `ercot_observation_revisions` including full 2024 EIA-930 ingested server-side via `url()`) · `154,854` complete 8-zone hours · **`31,680+`** real Timestral-209M forecast rows (**`665,000+` quantile values** across **10 series**) · `20` verified official 4CP peaks (2018–2021 + 2024 PUCT Docket 55999) · 5 live SQL views (`ercot_hourly_as_of`, `v_ercot_backtest_calibration_sql`, `v_ercot_policy_scoreboard_sql`, `v_ercot_zonal_stress_sql`, `v_ercot_4cp_alignment_audit_sql`).
 
 ---
 
@@ -48,20 +49,30 @@ Operator Trigger / Holdout Cutoff (AS_OF)
 
 ---
 
-## Measured Held-Out Results (Real Timestral-209M × ClickHouse Cloud, 2018–2020)
+## Measured Held-Out Results (Real Timestral-209M + Causal Online CQR × ClickHouse Cloud)
 
 > **Zero fake numbers · Zero future leakage · 2021 completely untouched for hidden holdout.**  
-> **366 rolling daily origins** (`06:00 CT`, Jun–Sep 2018–2020) · **17,616** matched forecast hours in `v_ercot_backtest_calibration_sql` · **54.9 ms** mean CPU latency per 48h × 21q forecast · **MAE (`q50`): `2,200 MW`** · **Pinball Loss:** `q10 = 641.7`, `q50 = 1,100.1`, `q90 = 421.5` · **Empirical Coverage:** `74.3%` (`q10–q90` vs `80%` nominal) and `85.5%` (`q05–q95` vs `90%` nominal).
+> **366 rolling daily origins** (`06:00 CT`, Jun–Sep 2018–2020 · `17,568` matched hours · `57.4 ms` mean CPU latency · **MAE `q50 = 2,204 MW`**).  
+> **Causal Online Conformalized Quantile Regression (CQR, Romano et al. NeurIPS 2019 — 30-day rolling past residuals only):** lifts empirical `q10–q90` coverage from **`74.28% → 78.94%` (+4.66 pp)** and `q05–q95` from **`85.43% → 88.28%` (+2.85 pp)** with **zero change to `q50` MAE** — catching the `2019-09-06` peak (`9/12` hits, **`+$4,680,000` net**, **`+$1,780,000`** ahead of median `q50`)!
 
-### Equal Monthly Budget Policy Scoreboard (18h/month cap · 2h surgical windows · editable economic hypotheses above)
+### Equal Monthly Budget Policy Scoreboard (18h/month cap · 2h surgical windows · editable economic & CO₂ hypotheses)
 
-| Policy | Official 4CP Hits (2018–2020) | Curtailed Hours | Gross 4CP Saved | Curtailment Cost | **3-Summer Net Value** |
-|---|---:|---:|---:|---:|---:|
-| `timestral_c_star_causal` *(21q CDF + causal prior-year SQL floor)* | **8 / 12 (66.7%)** | **146 h** | **$5,600,000** | **$1,460,000** | **+$4,140,000** |
-| `timestral_q50` *(median only — Slide-13 blind spot)* | 5 / 12 (41.7%) | 60 h | $3,500,000 | $600,000 | +$2,900,000 |
-| `timestral_q90_raw_rm` *(naive q90 > raw running max)* | 6 / 12 (50.0%) | 214 h | $4,200,000 | $2,140,000 | +$2,060,000 |
-| `naive_fixed_16_19` *(fixed 16:00–19:00 CT)* | 3 / 12 (25.0%) | 212 h | $2,100,000 | $2,120,000 | −$20,000 |
-| `seasonal_j7` *(same hour 7 days earlier)* | 0 / 12 (0.0%) | 42 h | $0 | $420,000 | −$420,000 |
+| Policy | Official 4CP Hits (2018–2020) | Curtailed Hours | Gross 4CP Saved | Curtailment Cost | **3-Summer Net Value** | Marginal Peaker CO₂ Avoided* |
+|---|---:|---:|---:|---:|---:|---:|
+| **`timestral_21q_cqr_c_star`** *(Online CQR 21q CDF + causal SQL floor)* | **9 / 12 (75.0%)** | **162 h** | **$6,300,000** | **$1,620,000** | **+$4,680,000** | **3,110 tCO₂** |
+| `timestral_c_star_causal` *(Raw Timestral 21q CDF + causal SQL floor)* | **8 / 12 (66.7%)** | **146 h** | **$5,600,000** | **$1,460,000** | **+$4,140,000** | **2,803 tCO₂** |
+| `timestral_q50` *(median only, `peak_ts_q50` — Slide-13 blind spot)* | 5 / 12 (41.7%) | 60 h | $3,500,000 | $600,000 | +$2,900,000 | 1,152 tCO₂ |
+| `timestral_q90_raw_rm` *(naive q90 > raw running max)* | 6 / 12 (50.0%) | 214 h | $4,200,000 | $2,140,000 | +$2,060,000 | 4,109 tCO₂ |
+| `naive_fixed_16_19` *(fixed 16:00–19:00 CT)* | 3 / 12 (25.0%) | 212 h | $2,100,000 | $2,120,000 | −$20,000 | 4,070 tCO₂ |
+| `seasonal_j7` *(same hour 7 days earlier)* | 0 / 12 (0.0%) | 42 h | $0 | $420,000 | −$420,000 | 806 tCO₂ |
+
+*\*Window sensitivity (equal 18h/mo cap): 2h surgical windows (`8/12, +$4.14M`) beat 3h windows (`7/12, +$3.04M`). CO₂ uses editable EPA eGRID ERCT summer gas-peaker hypothesis (`0.48 tCO₂/MWh`).*
+
+### Strictly Separated Summer 2024 Out-Of-Distribution Zero-Shot Stress Test (`85.6 GW` Modern Texas Grid)
+
+Queried strictly via ClickHouse publication-time view `ercot_hourly_as_of` over **`70,259` official 2024 EIA-930 rows** (`EIA-930-ARCHIVE-2024`, never touching `ercot` or `2021` · `98` summer origins · `4,704` forecasts stored in `forecasts` under `ERCOT_SYSTEM_2024_OOD` · max load **`85,559 MW`**, `+11 GW` above 2020):
+- **Zero-Shot Online CQR Calibration (`4,470` matched hours):** **`80.20%` (`q10–q90` vs `80%` nominal)** and **`90.04%` (`q05–q95` vs `90%` nominal)**!
+- **PUCT Docket 55999 Peak Audits:** Both the legendary **Sunday `2024-06-30` 4CP trap (`79,750 MW`, 33rd in real-time load)** (`q90_cqr = 80,154 MW`) and the **record `2024-08-20` peak (`85,358 MW`)** (`q90_cqr = 86,582 MW`) fall cleanly inside Timestral-209M's upper quantile envelope.
 
 ### Verified Slide-13 Wins & Honest Limitations (Evidence Beats Polish)
 

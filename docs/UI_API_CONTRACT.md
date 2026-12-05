@@ -16,9 +16,10 @@ All endpoints return JSON with `Access-Control-Allow-Origin: *`.
 |---|---|---|
 | `GET` | `/api/health` | Liveness check (`{"status": "ok", "track": "Track 3 - ERCOT 4CP"}`) |
 | `GET` | `/api/scenarios` | Verified scenario presets (4 real Slide-13 wins, Sep 1 2020 14:30 CT, 2019-07-30 honest miss, untouched 2021 holdout) |
-| `GET` | `/api/backtest` | Full measured 2018–2020 backtest + live ClickHouse Cloud SQL views (`v_ercot_backtest_calibration_sql`, `v_ercot_policy_scoreboard_sql`, `v_ercot_zonal_stress_sql`, `v_ercot_4cp_alignment_audit_sql`) + official 4CP table + synthetic sandbox GPU jobs |
-| `POST` | `/api/run` | Triggers the live **5-agent `mistral-large-4` + `ministral-14b-latest` + `Timestral-209M` + 100%-code Critic VETO + Langfuse public trace** pipeline on any `as_of` |
-| `POST` | `/api/hitl` | Records human `APPROVED \| REDUCED \| REJECTED` sandbox action into ClickHouse `agent_outputs` AND pushes a live Langfuse `ANNOTATION` score |
+| `GET` | `/api/backtest` | Full measured 2018–2020 backtest (Raw + Online CQR conformal calibration + 2h/3h & 4CP/12CP sensitivity matrix + CO₂) + live ClickHouse Cloud SQL views + official 4CP table + Emerald AI Flex 0–3 sandbox GPU jobs |
+| `GET` | `/api/ood2024` | Strictly separated Summer 2024 Out-Of-Distribution zero-shot stress test (`EIA-930-ARCHIVE-2024` via ClickHouse `ercot_hourly_as_of`, 85.6 GW max load, 80.2%/90.0% CQR calibration, PUCT Docket 55999 peaks) |
+| `POST` | `/api/run` | Triggers the live **multi-turn ReAct `mistral-large-4` + `ministral-14b-latest` + `Timestral-209M` (+ optional causal CQR) + 100%-code Critic VETO + Langfuse public trace** pipeline on any `as_of` |
+| `POST` | `/api/hitl` | Records human `APPROVED \| REDUCED \| REJECTED` sandbox action into ClickHouse `agent_outputs` AND pushes a live Langfuse `ANNOTATION` score (**strictly rejects `APPROVED`/`REDUCED` with `409 Conflict` unless Critic issued `GO`**) |
 
 ---
 
@@ -35,6 +36,7 @@ All endpoints return JSON with `Access-Control-Allow-Origin: *`.
   "curtailment_cost_usd_per_mwh": 250,
   "monthly_curtailment_hour_budget": 18,
   "peaks_per_year": 4,
+  "apply_cqr_conformal": true,
   "dry_run": false
 }
 ```

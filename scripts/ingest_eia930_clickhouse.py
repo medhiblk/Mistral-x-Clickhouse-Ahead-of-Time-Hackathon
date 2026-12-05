@@ -137,13 +137,104 @@ def ingest_eia930_window(
     return total
 
 
+BULK_2024_URLS: tuple[str, ...] = (
+    "https://www.eia.gov/electricity/gridmonitor/sixMonthFiles/EIA930_SUBREGION_2024_Jan_Jun.csv",
+    "https://www.eia.gov/electricity/gridmonitor/sixMonthFiles/EIA930_SUBREGION_2024_Jul_Dec.csv",
+)
+
+
+def ingest_bulk_2024_server_side(source_tag: str = "EIA-930-ARCHIVE-2024") -> int:
+    """Ingest full 2024 8-zone ERCOT EIA-930 bulk CSVs into ClickHouse Cloud (server-side or stream)."""
+    _ch_request(
+        f"ALTER TABLE ercot_observation_revisions DELETE WHERE source = '{source_tag}' "
+        "SETTINGS mutations_sync=1"
+    )
+    for url in BULK_2024_URLS:
+        try:
+            sql = f"""
+            INSERT INTO ercot_observation_revisions
+                (source, zone, interval_end_utc, published_at_utc, average_mw)
+            SELECT
+                '{source_tag}' AS source,
+                `Sub-Region` AS zone,
+                toStartOfHour(parseDateTime64BestEffortOrNull(`UTC Time at End of Hour`, 3, 'UTC')) AS interval_end_utc,
+                addHours(toStartOfHour(parseDateTime64BestEffortOrNull(`UTC Time at End of Hour`, 3, 'UTC')), 1) AS published_at_utc,
+                toFloat64OrNull(replaceAll(toString(`Demand (MW)`), ',', '')) AS average_mw
+            FROM url('{url}', 'CSVWithNames',
+                     '`Balancing Authority` String, `Data Date` String, `Hour Number` String, `Sub-Region` String, `Demand (MW)` String, `Local Time at End of Hour` String, `UTC Time at End of Hour` String',
+                     headers('User-Agent' = 'Mozilla/5.0'))
+            WHERE `Balancing Authority` = 'ERCO'
+              AND `Sub-Region` IN ('COAS','EAST','FWES','NCEN','NRTH','SCEN','SOUT','WEST')
+              AND interval_end_utc IS NOT NULL
+              AND average_mw IS NOT NULL
+              AND isFinite(average_mw)
+              AND average_mw >= 0
+            SETTINGS max_http_get_redirects = 5
+            """
+            _ch_request(sql)
+            print(f"  Server-side ClickHouse url() ingested: {url.rsplit('/', 1)[-1]}")
+        except Exception as exc:  # noqa: BLE001 - fallback to Python stream filter if EIA blocks cloud IP
+            print(f"  Server-side url() skipped ({exc}); streaming ERCO rows from {url.rsplit('/', 1)[-1]}...")
+            req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
+            batch: list[str] = []
+            with urllib.request.urlopen(req, timeout=60) as resp:
+                lines = (raw.decode("utf-8", errors="ignore") for raw in resp)
+                for row in csv.DictReader(lines):
+                    if row.get("Balancing Authority") != "ERCO":
+                        continue
+                    zone = (row.get("Sub-Region") or "").strip()
+                    if zone not in VALID_ZONES:
+                        continue
+                    val_str = (row.get("Demand (MW)") or "").replace(",", "").strip()
+                    utc_str = (row.get("UTC Time at End of Hour") or "").strip()
+                    if not val_str or not utc_str:
+                        continue
+                    try:
+                        val = float(val_str)
+                        ts = datetime.strptime(utc_str, "%m/%d/%Y %I:%M:%S %p").replace(
+                            tzinfo=timezone.utc, minute=0, second=0, microsecond=0
+                        )
+                    except ValueError:
+                        continue
+                    if val < 0:
+                        continue
+                    pub = ts + timedelta(hours=1)
+                    batch.append(
+                        json.dumps(
+                            {
+                                "source": source_tag,
+                                "zone": zone,
+                                "interval_end_utc": ts.strftime("%Y-%m-%d %H:%M:%S.000"),
+                                "published_at_utc": pub.strftime("%Y-%m-%d %H:%M:%S.000"),
+                                "average_mw": val,
+                            }
+                        )
+                    )
+                    if len(batch) >= 10_000:
+                        _ch_request("INSERT INTO ercot_observation_revisions FORMAT JSONEachRow", "\n".join(batch))
+                        batch.clear()
+            if batch:
+                _ch_request("INSERT INTO ercot_observation_revisions FORMAT JSONEachRow", "\n".join(batch))
+    cnt = int(
+        _ch_request(
+            f"SELECT count() FROM ercot_observation_revisions WHERE source = '{source_tag}'"
+        ).strip()
+    )
+    return cnt
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="Ingest ERCOT 8-zone EIA-930 data into ClickHouse.")
     parser.add_argument("--load-sample", action="store_true", help="Load data/sample_ercot.csv")
     parser.add_argument(
         "--load-summer-2024",
         action="store_true",
-        help="Fetch and load Summer 2024 (Jun-Sep) 8-zone EIA-930 archive",
+        help="Fetch and load Summer 2024 (Jun-Sep) 8-zone EIA-930 via API",
+    )
+    parser.add_argument(
+        "--load-bulk-2024",
+        action="store_true",
+        help="Server-side ClickHouse url() ingest of official EIA-930 2024 six-month CSVs (no API key)",
     )
     parser.add_argument("--api-key", default=os.environ.get("EIA_API_KEY", "DEMO_KEY"))
     args = parser.parse_args()
@@ -152,6 +243,9 @@ def main() -> None:
     if args.load_sample:
         n = ingest_sample_csv()
         print(f"Loaded sample_ercot.csv -> {n} rows")
+    if args.load_bulk_2024:
+        n = ingest_bulk_2024_server_side()
+        print(f"Loaded full 2024 EIA-930 bulk CSVs server-side -> {n:,} rows")
     if args.load_summer_2024:
         _ch_request(
             "ALTER TABLE ercot_observation_revisions DELETE WHERE source = 'EIA-930-ARCHIVE-2024' "

@@ -61,6 +61,8 @@ class EconomicConfig:
     curtailment_cost_usd_per_mwh: float = 250.0
     monthly_curtailment_hour_budget: int = 18
     peaks_per_year: int = 4
+    # Editable EPA eGRID ERCT summer marginal gas-peaker emission factor hypothesis (tCO2/MWh)
+    marginal_peaker_tco2_per_mwh: float = 0.48
 
     @property
     def exposure_per_peak_usd(self) -> float:
@@ -85,6 +87,52 @@ class EconomicConfig:
             return 1.0
         per_mw_window_cost = max(0.0, window_hours) * self.curtailment_cost_usd_per_mwh
         return min(1.0, max(0.0, per_mw_window_cost / per_mw_peak_value))
+
+    def avoided_peaker_tco2(self, mw: float, hours: float) -> float:
+        """Estimated marginal gas-peaker CO2 avoided (metric tons) by shedding `mw` for `hours`."""
+        return round(max(0.0, mw) * max(0.0, hours) * max(0.0, self.marginal_peaker_tco2_per_mwh), 2)
+
+
+def apply_conformal_calibration(
+    quantiles_21: list[float] | tuple[float, ...],
+    delta_80_mw: float,
+    delta_90_mw: float | None = None,
+    levels: tuple[float, ...] = TIMESTRAL_QUANTILE_LEVELS,
+) -> tuple[float, ...]:
+    """Strictly causal Online Conformalized Quantile Regression (CQR, Romano et al. NeurIPS 2019).
+
+    Given non-conformity quantile margins computed strictly on past realized residuals (t' <= as_of):
+      E_t = max(q_lo(t) - y_t, y_t - q_hi(t))
+    adjusts the 21-quantile envelope while preserving q50 and enforcing monotonicity.
+    """
+    if len(quantiles_21) != len(levels):
+        raise ValueError(f"Expected {len(levels)} quantiles, got {len(quantiles_21)}")
+    d80 = float(delta_80_mw)
+    d90 = float(delta_90_mw if delta_90_mw is not None else d80 * 1.25)
+
+    adjusted: list[float] = []
+    for q_val, p in zip(quantiles_21, levels, strict=True):
+        dist = p - 0.50
+        if abs(dist) < 1e-9:
+            shift = 0.0
+        elif abs(dist) <= 0.40 + 1e-9:
+            # Smoothly scales from 0 at q50 to +/-d80 at q10/q90
+            shift = d80 * (dist / 0.40)
+        elif abs(dist) <= 0.45 + 1e-9:
+            # Interpolate smoothly from d80 at q10/q90 to d90 at q05/q95
+            frac = (abs(dist) - 0.40) / 0.05
+            mag = d80 + frac * (d90 - d80)
+            shift = mag if dist > 0 else -mag
+        else:
+            # Outer tail q01/q99
+            mag = max(d90 * 1.15, d80 * 1.35)
+            shift = mag if dist > 0 else -mag
+        adjusted.append(max(0.0, float(q_val) + shift))
+
+    # Guarantee monotonic non-decreasing quantiles after conformal shift
+    for i in range(1, len(adjusted)):
+        adjusted[i] = max(adjusted[i], adjusted[i - 1])
+    return tuple(adjusted)
 
 
 def exceedance_probability_from_quantiles(
@@ -204,7 +252,7 @@ class ForecastPoint:
 
 @dataclass(frozen=True)
 class GpuJob:
-    """Explicitly synthetic GPU workload metadata used by the deterministic Critic."""
+    """Explicitly synthetic GPU workload metadata (Emerald AI Flex 0-3 tiers, arXiv:2507.00909v1)."""
 
     job_id: str
     cluster_name: str
@@ -213,6 +261,7 @@ class GpuJob:
     sla_tier: SlaTier
     checkpoint_age_min: float | None
     max_checkpoint_age_min: float = 20.0
+    flex_tier: int = 2  # 0=never shed, 1=10% cap, 2=25-50% cap, 3=pauseable checkpointed batch
     is_synthetic: bool = True
 
 
