@@ -87,8 +87,8 @@ Queried strictly via ClickHouse publication-time view `ercot_hourly_as_of` over 
   4. **15-min PUCT Settlement vs Hourly Load (`v_ercot_4cp_alignment_audit_sql`)**: 11/12 months match `EXACT_DAY`; in **`2018-09`**, Sep 19's 15-min settlement spike (`64,693 MW`, excluding WSL/DC ties) beat Sep 18's hourly max (`64,606 MW`).
   5. **Feb 2021 Winter Storm Uri**: realized load was artificially censored by forced ERCOT load shedding.
 
-### Dataset Choice & Source Audit
-[Person 2 data handoff](DATA_DICTIONARY.md) · [Verified 4CP & PUCT Research](docs/RESEARCH_4CP.md) · [UI ↔ Backend JSON API Contract](docs/UI_API_CONTRACT.md) · [Real eight-zone ERCOT sample](data/sample_ercot.csv) · [Comparatif des cinq sources](docs/ERCOT_DATASET_CHALLENGE.md)
+### Dataset Choice, Independent Evaluation & Source Audit
+[Full S2 Forecasting & CRPS/Reliability Report (`FORECASTING_REPORT.md`)](FORECASTING_REPORT.md) · [Equal-Spend Curve & Fan Charts](outputs/forecasting/figures/equal_spend_curve.png) · [Reliability Diagram](outputs/forecasting/figures/reliability.png) · [Person 2 data handoff](DATA_DICTIONARY.md) · [Verified 4CP & PUCT Research](docs/RESEARCH_4CP.md) · [UI ↔ Backend JSON API Contract](docs/UI_API_CONTRACT.md) · [Real eight-zone ERCOT sample](data/sample_ercot.csv) · [Comparatif des cinq sources](docs/ERCOT_DATASET_CHALLENGE.md)
 
 ---
 
