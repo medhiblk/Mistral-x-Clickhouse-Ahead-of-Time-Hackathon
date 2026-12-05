@@ -208,7 +208,7 @@
     \node[veto,right=0.45cm of fc] (critic) {\textbf{\textcolor{MistralCrimson}{4. Code Critic}}\\3 Verdicts (Python)\\{\tiny VETO/GO/ABSTAIN + cap}};
 
     \node[hitl,below=0.82cm of critic] (hitl) {\textbf{\textcolor{SafeEmerald}{5. Drafter + HITL}}\\Ministral-14B + SRE L2\\{\tiny 409 Lock + Red Button}};
-    \node[store,below=0.82cm of data,xshift=0.3cm] (ch) {\textbf{ClickHouse Cloud (:443)} \;\textbullet\; \texttt{1.31M} ERCOT \textbar\; \texttt{49.7k} 21q \textbar\; 7 SQL views + \texttt{ASOF JOIN} NASA};
+    \node[store,below=0.82cm of data,xshift=0.3cm] (ch) {\textbf{ClickHouse Cloud (:443)} \;\textbullet\; \texttt{1.31M} ERCOT \textbar\; \texttt{68.4k} 21q (1.43M q) \textbar\; 7 views + \texttt{url()} UDF};
     \node[store,fill=white,draw=MistralVermilion,below=0.25cm of ch] (lf) {\textbf{Langfuse Cloud} \;\textbullet\; 4-Turn ReAct Trace (\$0.0057) \textbar\; 3 Code Evals \textbar\; 8 Experiments};
 
     \draw[arr] (orch) -- (data);
@@ -240,8 +240,8 @@
 \begin{frame}[fragile]{ClickHouse at Scale \& Real Timestral-209M Execution}
   \begin{center}
     \kpicard{2.85cm}{ERCOT History}{1,310,435 rows}\hspace{4pt}
-    \kpicard{2.95cm}{Forecasts Stored}{49,728+ rows}\hspace{4pt}
-    \kpicard{2.95cm}{Quantiles Stored}{1.04M+ vals}\hspace{4pt}
+    \kpicard{2.95cm}{Forecasts Stored}{68,448+ rows}\hspace{4pt}
+    \kpicard{2.95cm}{Quantiles Stored}{1.43M+ vals}\hspace{4pt}
     \kpicard{2.85cm}{Timestral CPU}{53.3 ms / 48h}
   \end{center}
   \vspace{0.02cm}
@@ -249,10 +249,10 @@
     \begin{column}{0.52\textwidth}
       \textbf{\textcolor{Obsidian}{Strictly Causal SQL Heavy Lifting (HTTPS :443)}}
       \begin{itemize}\setlength\itemsep{1.5pt}
-        \item \scriptsize All \textbf{11 series} persisted + \textbf{joint 8-zone} \texttt{(1,8,336)} in \textbf{131.9 ms} CPU (summing zonal \texttt{q90} inflates width \textbf{+18.4\%} $\rightarrow$ 4CP stays univariate).
+        \item \scriptsize All \textbf{12 series} persisted (incl. \texttt{2880H} in SQL) + \textbf{joint 8-zone} \texttt{(1,8,336)} in \textbf{131.9 ms} (+18.4\% zonal width $\rightarrow$ 4CP stays univariate).
         \item \scriptsize \texttt{1.24M} rows in \texttt{ercot} + \texttt{71.6k} 2024 OOD + \texttt{9,720} NASA POWER rows (\texttt{ASOF LEFT JOIN} in SQL).
         \item \scriptsize Every row stores \texttt{run\_id}, \texttt{langfuse\_trace\_id}, \texttt{model\_size='209m'}, and full \texttt{quantiles\_21}.
-        \item \scriptsize \textbf{Honest provenance:} ClickHouse serves SQL history \& stores outputs; backtest ran \texttt{local\_timestral\_209m} (53.3 ms CPU); UDF \texttt{aiForecast} wired \& rejects 9q.
+        \item \scriptsize \textbf{Honest provenance:} ClickHouse serves SQL history \& stores outputs; backtest ran \texttt{local\_timestral\_209m} (53.3 ms); \texttt{/api/timestral-udf} bridges \texttt{url()} NDJSON.
       \end{itemize}
     \end{column}
     \begin{column}{0.45\textwidth}
@@ -445,7 +445,7 @@
     \node[beatbox] (s1) {\textbf{\textcolor{MistralVermilion}{01 · Trigger}}\\0:00--0:20\\Operator asks about budget at \texttt{AS\_OF}.};
     \node[beatbox,right=0.22cm of s1] (s2) {\textbf{\textcolor{MistralVermilion}{02 · Plan}}\\0:20--0:40\\Mistral Large 4 invokes Data + Forecast tools.};
     \node[beatbox,right=0.22cm of s2] (s3) {\textbf{\textcolor{MistralVermilion}{03 · SQL+2880h}}\\0:40--1:20\\ClickHouse SQL + 2880h 10/12 (+\$5.50M) + 8-zone UI.};
-    \node[beatbox,right=0.22cm of s3] (s4) {\textbf{\textcolor{MistralVermilion}{04 · VETO+HITL}}\\1:20--2:20\\Flex 0 VETO (\texttt{=0}) $\rightarrow$ Safe 25 MW (\texttt{=1}) $\rightarrow$ Optimistral UI.};
+    \node[beatbox,right=0.22cm of s3] (s4) {\textbf{\textcolor{MistralVermilion}{04 · VETO+HITL}}\\1:20--2:20\\Flex 0 VETO (\texttt{=0}) $\rightarrow$ Safe 25 MW (\texttt{=1}) $\rightarrow$ \texttt{demo.html} HITL.};
     \node[beatbox,right=0.22cm of s4] (s5) {\textbf{\textcolor{MistralVermilion}{05 · Langfuse}}\\2:20--3:00\\4-turn ReAct trace (\$0.0057), 8 Experiments \& misses.};
     \draw[arr] (s1) -- (s2);
     \draw[arr] (s2) -- (s3);

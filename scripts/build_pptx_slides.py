@@ -418,7 +418,7 @@ def build() -> Path:
         3.75,
         8.55,
         0.45,
-        "CLICKHOUSE CLOUD (:443)   •   1.31M ERCOT  |  49.7k forecasts (1.04M q)  |  7 SQL views  |  ASOF JOIN NASA",
+        "CLICKHOUSE CLOUD (:443)   •   1.31M ERCOT  |  68.4k forecasts (1.43M q)  |  7 SQL views  |  url() UDF",
         size=11,
         bold=True,
         color=C_OBSIDIAN,
@@ -457,8 +457,8 @@ def build() -> Path:
 
     kpis = [
         ("ERCOT HISTORY", "1,310,435 rows"),
-        ("FORECASTS STORED", "49,728+ rows"),
-        ("QUANTILES STORED", "1.04M+ vals"),
+        ("FORECASTS STORED", "68,448+ rows"),
+        ("QUANTILES STORED", "1.43M+ vals"),
         ("TIMESTRAL CPU", "53.3 ms / 48h"),
     ]
     for idx, (klabel, kval) in enumerate(kpis):
@@ -476,10 +476,10 @@ def build() -> Path:
         5.95,
         3.85,
         [
-            ("11 series + joint 8-zone (131.9 ms):", "Joint (1,8,336) 8-zone stress pass; summing zonal q90 inflates width +18.4% → 4CP stays strictly univariate."),
+            ("12 series + joint 8-zone (131.9 ms):", "Incl. ERCOT_SYSTEM_2880H in SQL + joint (1,8,336) 8-zone stress (+18.4% zonal width → 4CP stays univariate)."),
             ("Zero future leakage:", "ercot_system_hourly sums complete 8-zone hours; ercot_hourly_as_of enforces strict 1h publication lag."),
             ("NASA POWER ASOF LEFT JOIN:", "9,720 real hourly satellite rows (DFW, Houston, Austin) joined natively in ClickHouse SQL."),
-            ("Honest provenance & zero TimesFM leak:", "ClickHouse supplies history & persists 21q results; published backtest ran local_timestral_209m (53.3 ms CPU); SQL UDF aiForecast wired & rejects 9q TimesFM."),
+            ("Honest provenance & url() UDF bridge:", "ClickHouse supplies history & stores 1.43M quantiles; backtest ran local_timestral_209m (53.3 ms); /api/timestral-udf serves ClickHouse url() NDJSON."),
             ("7 live SQL views + 2024 OOD:", "Includes v_ercot_cqr_vs_raw_sql, v_ercot_2024_ood_sql & 71,603 EIA-930 rows via url() (2021 untouched)."),
         ],
         size=11.5,
@@ -796,7 +796,7 @@ def build() -> Path:
         ("01 · TRIGGER", "0:00 – 0:20", "Operator asks about remaining monthly curtailment budget at AS_OF."),
         ("02 · PLAN", "0:20 – 0:40", "Mistral Large 4 plans & invokes Data + Forecast tool calls."),
         ("03 · SQL + 2880H", "0:40 – 1:20", "ClickHouse SQL + 2880h 10/12 (+$5.50M) + 8-zone Texas stress UI."),
-        ("04 · VETO + HITL", "1:20 – 2:20", "Flex 0 VETO (=0) → Safe 25 MW (=1) → Optimistral Web UI + Red Button."),
+        ("04 · VETO + HITL", "1:20 – 2:20", "Flex 0 VETO (=0) → Safe 25 MW (=1) → demo.html Cockpit + Red Button."),
         ("05 · LANGFUSE", "2:20 – 3:00", "4-turn ReAct trace ($0.00573), 8 Experiments & honest misses."),
     ]
     for i, (btitle, btime, bdesc) in enumerate(beats):
