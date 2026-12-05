@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Orbital Sentinel</title>
+<link rel="stylesheet" href="/style.css">
+<script type="module" src="/app.js"></script>
+</head>
+<body>
+<header class="top"><a href="/" class="brand"><span class="logo">◈</span> ORBITAL <b>SENTINEL</b></a><span class="mode"><i></i> HISTORICAL REPLAY</span><span class="zone">UTC</span></header>
+<main>
+<section class="intro"><div><p class="eyebrow">MISSION CONTROL / FEBRUARY 2022</p><h1>Starlink storm replay</h1><p>Explore geomagnetic activity around the February 2022 launch.</p></div><button id="play" class="primary" type="button">▶ Play replay</button></section>
+<section class="stats" aria-label="Replay metrics">
+<div class="card stat"><span>OBSERVED KP</span><strong id="kp">—</strong><small>Latest usable GFZ bin</small></div>
+<div class="card stat"><span>3H FORECAST</span><strong id="forecast">—</strong><small>Persistence baseline</small></div>
+<div class="card stat"><span>STORM THRESHOLD</span><strong>5.0 <em>Kp</em></strong><small>NOAA G1 threshold</small></div>
+<div class="card stat"><span>BACKTEST MAE</span><strong id="mae">—</strong><small>3-hour predictions through cursor</small></div>
+</section>
+<section class="grid">
+<article class="card panel">
+<div class="panel-top"><div><p class="eyebrow">SPACE WEATHER</p><h2>Geomagnetic activity</h2></div><span class="tag">KP INDEX</span></div>
+<canvas id="chart" role="img" aria-label="Observed Kp and next-step persistence forecast"></canvas>
+<div class="legend"><span><i></i> GFZ observation</span><span><i></i> Persistence</span><span><i></i> G1 threshold</span></div>
+</article>
+<article class="card panel earth-panel">
+<div class="panel-top"><div><p class="eyebrow">ORBITAL CONTEXT</p><h2>Deployment scenario</h2></div><span class="tag">ILLUSTRATIVE</span></div>
+<div class="globe"><div class="orbit"></div><img src="/earth.webp" alt="NASA Apollo 17 photograph of Earth"></div>
+<label for="altitude">Scenario altitude <output id="altitude-value">210 km</output></label>
+<input id="altitude" type="range" min="200" max="550" step="10" value="210">
+<p class="hint">Altitude adjusts the scenario guidance. The diagram shows an illustrative orbit.</p>
+</article>
+</section>
+<section class="card panel replay">
+<div class="panel-top"><div><p class="eyebrow">REPLAY CONTROLS</p><h2>Investigation timeline</h2></div><output id="clock"></output></div>
+<label class="sr-only" for="slider">Replay time</label><input id="slider" type="range" min="8" value="54">
+<div class="timeline"><button type="button" data-jump="0">Jan 29 <small>Begin replay</small></button><button type="button" data-jump="1">Feb 3 <small>Launch day</small></button><button type="button" data-jump="2">Feb 4 <small>Disturbance</small></button><button type="button" data-jump="3">Feb 8 <small>Incident report</small></button></div>
+</section>
+<section class="grid bottom">
+<article class="card panel"><p class="eyebrow">DECISION SUPPORT</p><h2 id="recommendation">Scenario guidance</h2><p id="rationale"></p><div class="actions"><button id="approve" class="primary" type="button">Approve simulation</button><button id="dismiss" class="secondary" type="button">Dismiss</button></div><p id="decision" class="hint" role="status">Awaiting human decision.</p></article>
+<article class="card panel"><p class="eyebrow">EVIDENCE</p><h2>Replay inputs</h2><p id="incident"></p><p class="hint">GFZ definitive Kp is retrospective. Replay assumes availability at the end of each 3-hour bin. Actual publication latency is unknown.</p><div class="sources"><a href="https://kp.gfz.de/en/data" target="_blank" rel="noopener">GFZ data ↗</a><a href="https://www.spaceweather.gov/noaa-scales-explanation" target="_blank" rel="noopener">NOAA scale ↗</a></div></article>
+</section>
+<footer>ORBITAL SENTINEL <span>Research prototype · Simulated decisions</span></footer>
+</main>
+</body>
+</html>
