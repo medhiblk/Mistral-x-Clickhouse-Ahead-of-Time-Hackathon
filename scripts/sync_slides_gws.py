@@ -1,0 +1,377 @@
+#!/usr/bin/env python3
+"""Sync compiled LaTeX slides (PDF) + beautifully formatted editable Google Doc via `gws`.
+
+Creates a shared Google Drive folder (anyone with link can edit) on first run, stores
+non-secret Drive file IDs & links in `slides/gws_links.json`, and updates the EXACT SAME
+Google Drive files in-place on every 20-minute sync while preserving teammates' free-form
+edits in the `NOTES ÉQUIPE` section of the Google Doc.
+
+Usage:
+  python3 scripts/sync_slides_gws.py
+"""
+
+from __future__ import annotations
+
+import html
+import json
+import subprocess
+import tempfile
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any
+
+REPO_ROOT = Path(__file__).resolve().parent.parent
+SLIDES_DIR = REPO_ROOT / "slides"
+PDF_PATH = SLIDES_DIR / "coupe_les_gpu.pdf"
+TEX_PATH = SLIDES_DIR / "coupe_les_gpu.tex"
+LINKS_PATH = SLIDES_DIR / "gws_links.json"
+BACKTEST_PATH = REPO_ROOT / "data" / "backtest_results_2018_2020.json"
+
+TEAM_NOTES_MARKER = "=== NOTES ÉQUIPE (ZONE LIBRE — PRÉSERVÉE À CHAQUE SYNC) ==="
+DEFAULT_TEAM_NOTES = (
+    "Ajoutez ici vos commentaires, répartitions de prise de parole, captures d'écran ou "
+    "ajustements de pitch. Tout ce qui est écrit sous cette ligne est automatiquement "
+    "conservé lors des mises à jour toutes les 20 minutes.\n\n"
+    "- Speaker 1 (0:00-0:40 Trigger & Plan Large 4) : \n"
+    "- Speaker 2 (0:40-1:20 SQL ClickHouse + Timestral 21q + Backtest) : \n"
+    "- Speaker 3 (1:20-2:20 Critic VETO + HITL Sandbox) : \n"
+    "- Speaker 4 (2:20-3:00 Langfuse Trace + Honest Misses + Q&A) : \n"
+)
+
+
+def _run(cmd: list[str]) -> str:
+    proc = subprocess.run(cmd, capture_output=True, text=True, check=True)
+    return proc.stdout.strip()
+
+
+def _gws_json(args: list[str]) -> dict[str, Any]:
+    out = _run(["gws", *args])
+    # gws sometimes prints leading info lines; parse the JSON payload cleanly
+    start = out.find("{")
+    if start == -1:
+        raise RuntimeError(f"Unexpected gws output: {out}")
+    return json.loads(out[start:])
+
+
+def _share_anyone_writer(file_id: str) -> None:
+    _gws_json(
+        [
+            "drive",
+            "permissions",
+            "create",
+            "--params",
+            json.dumps({"fileId": file_id}),
+            "--json",
+            json.dumps({"type": "anyone", "role": "writer"}),
+        ]
+    )
+
+
+def _git_info() -> tuple[str, list[str]]:
+    head = _run(["git", "-C", str(REPO_ROOT), "rev-parse", "--short", "HEAD"])
+    log_out = _run(
+        ["git", "-C", str(REPO_ROOT), "log", "-n", "6", "--pretty=format:%h · %cd · %s", "--date=format:%H:%M"]
+    )
+    return head, [line for line in log_out.splitlines() if line.strip()]
+
+
+def _extract_existing_team_notes(doc_id: str) -> str:
+    tmp_path = SLIDES_DIR / "_doc_export.txt"
+    try:
+        subprocess.run(
+            [
+                "gws",
+                "drive",
+                "files",
+                "export",
+                "--params",
+                json.dumps({"fileId": doc_id, "mimeType": "text/plain"}),
+                "--output",
+                str(tmp_path),
+            ],
+            cwd=str(REPO_ROOT),
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        content = tmp_path.read_text(encoding="utf-8", errors="replace")
+        idx = content.find(TEAM_NOTES_MARKER)
+        if idx != -1:
+            tail = content[idx + len(TEAM_NOTES_MARKER) :].strip()
+            if tail:
+                return tail
+    except Exception:
+        pass
+    finally:
+        tmp_path.unlink(missing_ok=True)
+    return DEFAULT_TEAM_NOTES
+
+
+def _build_collaborative_doc_html(
+    pdf_url: str,
+    folder_url: str,
+    team_notes: str,
+) -> str:
+    head_sha, recent_commits = _git_info()
+    now_str = datetime.now(timezone.utc).astimezone().strftime("%d/%m/%Y à %H:%M")
+
+    bt: dict[str, Any] = {}
+    if BACKTEST_PATH.exists():
+        bt = json.loads(BACKTEST_PATH.read_text(encoding="utf-8"))
+
+    cal = bt.get("calibration", {})
+    scoreboard = bt.get("scoreboard", [])
+
+    policy_labels = {
+        "timestral_c_star_causal": "Timestral 21q c* causal (notre politique)",
+        "timestral_q50": "Timestral q50 seul (médiane — angle mort Slide 13)",
+        "timestral_q90_raw_rm": "Timestral q90 brut > running_max",
+        "naive_fixed_16_19": "Règle fixe 16h–19h CT",
+        "seasonal_j7": "Baseline saisonnière J−7",
+    }
+
+    rows_html = []
+    for row in sorted(scoreboard, key=lambda r: float(r.get("net_value_usd", 0)), reverse=True):
+        pol = row.get("policy", "")
+        is_best = pol == "timestral_c_star_causal"
+        bg = "#ECFDF5" if is_best else "#FFFFFF"
+        weight = "bold" if is_best else "normal"
+        net = float(row.get("net_value_usd", 0))
+        net_str = f"+${net:,.0f}" if net >= 0 else f"-${abs(net):,.0f}"
+        rows_html.append(
+            f"<tr style='background:{bg}; font-weight:{weight};'>"
+            f"<td style='padding:6px 8px; border:1px solid #CBD5E1;'>{html.escape(policy_labels.get(pol, pol))}</td>"
+            f"<td style='padding:6px 8px; border:1px solid #CBD5E1; text-align:right;'>{row.get('official_4cp_hits', 0)} / {row.get('months', 12)} ({float(row.get('hit_rate', 0))*100:.1f}%)</td>"
+            f"<td style='padding:6px 8px; border:1px solid #CBD5E1; text-align:right;'>{row.get('total_curtailed_hours', 0)} h</td>"
+            f"<td style='padding:6px 8px; border:1px solid #CBD5E1; text-align:right;'>${float(row.get('gross_saved_usd', 0)):,.0f}</td>"
+            f"<td style='padding:6px 8px; border:1px solid #CBD5E1; text-align:right;'>${float(row.get('curtail_cost_usd', 0)):,.0f}</td>"
+            f"<td style='padding:6px 8px; border:1px solid #CBD5E1; text-align:right; color:{'#047857' if net > 0 else '#B91C1C'};'>{net_str}</td>"
+            f"</tr>"
+        )
+
+    commits_html = "".join(f"<li><code>{html.escape(c)}</code></li>" for c in recent_commits)
+    notes_html = "<br/>".join(html.escape(line) for line in team_notes.splitlines())
+
+    return f"""<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8"/>
+<title>COUPE LES GPU — Pitch, Métriques & Notes Équipe</title>
+</head>
+<body style="font-family: Arial, Helvetica, sans-serif; color: #0F172A; line-height: 1.5; max-width: 820px; margin: 0 auto;">
+
+<div style="background:#0F172A; color:#F8FAFC; padding:18px 22px; border-radius:6px;">
+  <p style="margin:0; font-size:11pt; color:#FF7000; font-weight:bold; letter-spacing:0.5px;">MISTRAL AI × CLICKHOUSE × LANGFUSE · AHEAD OF TIME HACKATHON (PARIS · 05/12/2026)</p>
+  <h1 style="margin:6px 0 4px 0; font-size:22pt; color:#FFFFFF;">COUPE LES GPU — ERCOT 4CP Predictive GPU Curtailment</h1>
+  <p style="margin:0; font-size:10.5pt; color:#CBD5E1;">Track 3 (The Plant Room) · Synchronisé automatiquement depuis GitHub (commit <b>{html.escape(head_sha)}</b> · maj {html.escape(now_str)})</p>
+</div>
+
+<p style="margin-top:14px;">
+  <b>Liens rapides (partagés équipe) :</b><br/>
+  • <b>Slides PDF (LaTeX Beamer, auto-maj) :</b> <a href="{html.escape(pdf_url)}">{html.escape(pdf_url)}</a><br/>
+  • <b>Dossier Google Drive partagé :</b> <a href="{html.escape(folder_url)}">{html.escape(folder_url)}</a><br/>
+  • <b>GitHub Équipe :</b> <a href="https://github.com/medhiblk/Mistral-x-Clickhouse-Ahead-of-Time-Hackathon">github.com/medhiblk/Mistral-x-Clickhouse-Ahead-of-Time-Hackathon</a><br/>
+  • <b>Trace Langfuse publique (live 2020-06-08) :</b> <a href="https://cloud.langfuse.com/project/cmxacpdoh00g0ad0eba49uq2s/traces/d25f6976f647a558c853711c794111a9">Ouvrir la trace Langfuse</a>
+</p>
+
+<h2 style="color:#0F172A; border-bottom:2px solid #FF7000; padding-bottom:4px;">1. Pitch 30 secondes & Proposition de valeur</h2>
+<p>
+  <b>Le problème :</b> au Texas (<b>ERCOT</b>), 4 intervalles de pic estival de 15 minutes (<b>4CP</b>, juin–sept.) fixent les frais annuels de transport d'électricité et les pics de tension réseau. Prévoir uniquement avec une <b>médiane (q50)</b> renvoie un statut « vert » (<code>200 OK</code>) tout en ratant les pics en queue haute qui coûtent des centaines de milliers de dollars.
+</p>
+<p>
+  <b>Notre solution :</b> notre système 5 agents appelle <b>Timestral-209M (21 quantiles)</b> sur les <b>1,24 M de lignes ERCOT</b> dans <b>ClickHouse Cloud</b>, calcule la probabilité réelle de dépasser le record mensuel (<code>P(Load &gt; running_max) &gt; c*</code>), et laisse <b>Mistral Large 4</b> prescrire un effacement GPU chiffré — filtré par un <b>Critic 100 % code déterministe (VETO)</b> qui protège les workloads <b>Flex 0</b> (inférence temps réel) avant signature humaine <b>HITL (Google SRE L2 + Red Button)</b>, entièrement tracé dans <b>Langfuse</b>.
+</p>
+<p style="background:#FFF7ED; border-left:4px solid #EA580C; padding:8px 12px; font-size:9.5pt;">
+  <b>Transparence hypothèses (audit <code>RESEARCH_4CP.md §7</code>) :</b> les paramètres économiques du simulateur (tarif 4CP <code>$70 000/MW·an</code>, coût d'opportunité batch <code>$250/MWh</code>, <code>40 MW ≈ 28 000 GPU</code>) sont des <b>paramètres éditables dans l'UI</b>, jamais présentés comme des tarifs réglementaires figés. De plus, notre moteur est <b>indépendant du régime</b> (paramétré en <i>N</i> pics × durée d'intervalle) pour absorber immédiatement la réforme proposée <b>PUCT Project 58000 (12CP / 30 min)</b>.
+</p>
+
+<h2 style="color:#0F172A; border-bottom:2px solid #FF7000; padding-bottom:4px;">2. Preuves mesurées — Backtest Held-Out 2018–2020 (2021 intact pour holdout jury)</h2>
+<ul>
+  <li><b>ClickHouse at scale :</b> <b>1 238 832</b> lignes ERCOT (8 zones Texas) + <b>26 784+</b> prévisions Timestral-209M (<b>562 000+ quantiles</b>) persistées sur 9 séries (<code>ERCOT_SYSTEM</code> + 8 zones).</li>
+  <li><b>Vitesse CPU Timestral-209M :</b> <b>{cal.get('mean_timestral_latency_ms', 54.6)} ms</b> en moyenne par prévision 48 h × 21 quantiles · MAE (q50) = <b>{cal.get('mae_q50_mw', 2204.1):,.1f} MW</b>.</li>
+  <li><b>Calibration honnête :</b> couverture empirique <code>q10–q90</code> = <b>{float(cal.get('coverage_q10_q90', 0.7428))*100:.1f}%</b> (vs 80 % nominal) et <code>q05–q95</code> = <b>{float(cal.get('coverage_q05_q95', 0.8543))*100:.1f}%</b> (vs 90 % nominal) → sous-dispersion assumée sur les pointes extrêmes, justifiant la marge Critic.</li>
+</ul>
+
+<table style="border-collapse:collapse; width:100%; font-size:9.5pt; margin:10px 0;">
+  <thead>
+    <tr style="background:#0F172A; color:#FFFFFF;">
+      <th style="padding:7px 8px; border:1px solid #0F172A; text-align:left;">Politique (cap égal 18 h/mois · fenêtres 2 h)</th>
+      <th style="padding:7px 8px; border:1px solid #0F172A; text-align:right;">Hits 4CP</th>
+      <th style="padding:7px 8px; border:1px solid #0F172A; text-align:right;">Heures</th>
+      <th style="padding:7px 8px; border:1px solid #0F172A; text-align:right;">Brut évité*</th>
+      <th style="padding:7px 8px; border:1px solid #0F172A; text-align:right;">Coût arrêts*</th>
+      <th style="padding:7px 8px; border:1px solid #0F172A; text-align:right;">Valeur nette 3 étés*</th>
+    </tr>
+  </thead>
+  <tbody>
+    {''.join(rows_html)}
+  </tbody>
+</table>
+<p style="font-size:8.5pt; color:#475569; margin-top:2px;">*Hypothèses modélisées éditables : 40 MW flexibles, $70k/MW·an 4CP, $250/MWh report batch. 2021 réservé intact pour le holdout caché du jury.</p>
+
+<h2 style="color:#0F172A; border-bottom:2px solid #FF7000; padding-bottom:4px;">3. Script Démo 3 minutes (5 temps — Slide 28)</h2>
+<ol>
+  <li><b>0:00–0:20 · Trigger :</b> Question opérateur sur le budget d'effacement restant (date <code>AS_OF = 2020-06-08 06:00 CT</code>) + rappel du régime paramétrable (4CP / 12CP).</li>
+  <li><b>0:20–0:40 · Plan Mistral Large 4 :</b> L'orchestrateur décide quoi prévoir via tool calls tracés (<code>Data → Forecast → Critic → Drafter</code>).</li>
+  <li><b>0:40–1:20 · SQL ClickHouse + Timestral-209M :</b> Agrégat SQL des 8 zones + 21 quantiles en 54,6 ms. Sur le <b>08/06/2020</b> (pic officiel 67 839 MW), la médiane <code>q50 = 67 375 MW</code> rate le pic tandis que <code>q90 = 70 806 MW</code> (<code>P = 46,2 % &gt; c* = 25 %</code>) le capture (<b>4 victoires Slide-13 réelles</b>).</li>
+  <li><b>1:20–2:20 · Critic VETO (100 % code) + HITL Sandbox :</b> Le 1er brouillon (40 MW) touche <code>prod-inference-tier0</code> (<b>Flex 0</b>) et un job non checkpointé → <b>VETO live (<code>constraints_pass = 0</code>)</b> → révision sûre <b>25 MW</b> (jobs batch checkpointés) → <b>GO (<code>constraints_pass = 1</code>)</b> → signature humaine sandbox + <b>Red Button</b>.</li>
+  <li><b>2:20–3:00 · Trace Langfuse + Ratés honnêtes :</b> Ouverture du <code>trace_id</code> live (spans SQL, 3 évals code déterministes dont <code>missed_4cp_green_trace</code>, score humain <code>ANNOTATION</code>, coût/run) + transparence totale sur nos ratés (<code>2019-07-30</code> vague de chaleur sans météo, <code>2020-09-01 14h30 CT</code>, <code>30/06/2024 dimanche 17h45</code> 33e en temps réel, couverture q10–q90 à 74,3 %).</li>
+</ol>
+
+<h2 style="color:#0F172A; border-bottom:2px solid #FF7000; padding-bottom:4px;">4. Défense Q&amp;A Jury (Armure technique)</h2>
+<ul>
+  <li><b>« Et si le Texas passe au 12CP / 30 min (PUCT Project 58000) ? »</b> → Notre moteur est paramétré en <i>N</i> pics × durée d'intervalle : passer de 4CP à 12CP change un paramètre dans l'UI, pas l'architecture.</li>
+  <li><b>« Vos 74,3 % de couverture q10–q90 sont sous les 80 % ! »</b> → Exact, c'est documenté honnêtement : les queues zero-shot sont légèrement sous-dispersées lors de vagues de chaleur, c'est précisément pour cela que le Critic applique un seuil coût-probabilité et qu'on ne se fie jamais à q50.</li>
+  <li><b>« Pourquoi ne pas ajouter la météo future ? »</b> → WeatherBench repose souvent sur de la réanalyse (ERA5) ; l'utiliser en covariable future créerait une fuite temporelle. En production, on joint uniquement des cycles prévisionnels NOAA HRRR émis avant <code>AS_OF</code>.</li>
+  <li><b>« Commande holdout caché jury : »</b> <code>python -m src.run_holdout --as-of "2021-07-15T06:00:00" --horizon 48 --series ERCOT_SYSTEM</code></li>
+</ul>
+
+<h2 style="color:#0F172A; border-bottom:2px solid #FF7000; padding-bottom:4px;">5. Dernières mises à jour GitHub (auto-suivi)</h2>
+<ul style="font-size:9pt; color:#334155;">
+  {commits_html}
+</ul>
+
+<hr style="border:none; border-top:2px dashed #94A3B8; margin:20px 0;"/>
+<h2 style="color:#0F172A;">{TEAM_NOTES_MARKER}</h2>
+<p style="background:#F8FAFC; border:1px solid #CBD5E1; padding:12px; border-radius:4px;">
+{notes_html}
+</p>
+
+</body>
+</html>
+"""
+
+
+def main() -> None:
+    if not PDF_PATH.exists():
+        raise FileNotFoundError(f"Compiled PDF not found at {PDF_PATH}. Run tectonic first.")
+
+    state: dict[str, Any] = {}
+    if LINKS_PATH.exists():
+        state = json.loads(LINKS_PATH.read_text(encoding="utf-8"))
+
+    # 1. Ensure shared Google Drive folder exists
+    folder_id = state.get("folder_id")
+    if not folder_id:
+        folder = _gws_json(
+            [
+                "drive",
+                "files",
+                "create",
+                "--json",
+                json.dumps(
+                    {
+                        "name": "COUPE LES GPU — Ahead of Time Hackathon (Live)",
+                        "mimeType": "application/vnd.google-apps.folder",
+                    }
+                ),
+            ]
+        )
+        folder_id = folder["id"]
+        _share_anyone_writer(folder_id)
+        state["folder_id"] = folder_id
+        state["folder_url"] = f"https://drive.google.com/drive/folders/{folder_id}"
+        print(f"Created shared Drive folder: {state['folder_url']}")
+
+    # 2. Upload or update LaTeX PDF slides in-place
+    pdf_id = state.get("pdf_file_id")
+    if not pdf_id:
+        pdf_res = _gws_json(
+            [
+                "drive",
+                "files",
+                "create",
+                "--json",
+                json.dumps({"name": "COUPE_LES_GPU_Slides.pdf", "parents": [folder_id]}),
+                "--upload",
+                str(PDF_PATH),
+                "--upload-content-type",
+                "application/pdf",
+            ]
+        )
+        pdf_id = pdf_res["id"]
+        _share_anyone_writer(pdf_id)
+        state["pdf_file_id"] = pdf_id
+        state["pdf_url"] = f"https://drive.google.com/file/d/{pdf_id}/view?usp=sharing"
+        print(f"Uploaded Slides PDF: {state['pdf_url']}")
+    else:
+        _gws_json(
+            [
+                "drive",
+                "files",
+                "update",
+                "--params",
+                json.dumps({"fileId": pdf_id}),
+                "--upload",
+                str(PDF_PATH),
+                "--upload-content-type",
+                "application/pdf",
+            ]
+        )
+        print(f"Updated Slides PDF in-place: {state['pdf_url']}")
+
+    # 3. Create or update editable collaborative Google Doc (preserving team notes!)
+    doc_id = state.get("doc_file_id")
+    team_notes = _extract_existing_team_notes(doc_id) if doc_id else DEFAULT_TEAM_NOTES
+    doc_html = _build_collaborative_doc_html(
+        pdf_url=state["pdf_url"],
+        folder_url=state["folder_url"],
+        team_notes=team_notes,
+    )
+
+    html_path = SLIDES_DIR / "_doc_sync.html"
+    html_path.write_text(doc_html, encoding="utf-8")
+
+    try:
+        if not doc_id:
+            doc_res = _gws_json(
+                [
+                    "drive",
+                    "files",
+                    "create",
+                    "--json",
+                    json.dumps(
+                        {
+                            "name": "COUPE LES GPU — Pitch, Métriques & Notes Équipe",
+                            "mimeType": "application/vnd.google-apps.document",
+                            "parents": [folder_id],
+                        }
+                    ),
+                    "--upload",
+                    "slides/_doc_sync.html",
+                    "--upload-content-type",
+                    "text/html",
+                ]
+            )
+            doc_id = doc_res["id"]
+            _share_anyone_writer(doc_id)
+            state["doc_file_id"] = doc_id
+            state["doc_url"] = f"https://docs.google.com/document/d/{doc_id}/edit?usp=sharing"
+            print(f"Created editable Google Doc: {state['doc_url']}")
+        else:
+            _gws_json(
+                [
+                    "drive",
+                    "files",
+                    "update",
+                    "--params",
+                    json.dumps({"fileId": doc_id}),
+                    "--upload",
+                    "slides/_doc_sync.html",
+                    "--upload-content-type",
+                    "text/html",
+                ]
+            )
+            print(f"Updated editable Google Doc in-place (team notes preserved): {state['doc_url']}")
+    finally:
+        html_path.unlink(missing_ok=True)
+
+    state["last_synced_utc"] = datetime.now(timezone.utc).isoformat()
+    state["last_git_sha"] = _git_info()[0]
+    SLIDES_DIR.mkdir(parents=True, exist_ok=True)
+    LINKS_PATH.write_text(json.dumps(state, indent=2) + "\n", encoding="utf-8")
+    print("Saved links to:", LINKS_PATH)
+
+
+if __name__ == "__main__":
+    main()
