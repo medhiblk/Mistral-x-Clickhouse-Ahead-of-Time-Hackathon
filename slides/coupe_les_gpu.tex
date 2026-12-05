@@ -208,7 +208,7 @@
     \node[veto,right=0.45cm of fc] (critic) {\textbf{\textcolor{MistralCrimson}{4. Code Critic}}\\100\% Python Rules\\{\tiny Flex 0 SLA, ckpt $\le$20m, cap}};
 
     \node[hitl,below=0.82cm of critic] (hitl) {\textbf{\textcolor{SafeEmerald}{5. Drafter + HITL}}\\Ministral-14B + SRE L2\\{\tiny Numeric guard + Red Button}};
-    \node[store,below=0.82cm of data,xshift=0.3cm] (ch) {\textbf{ClickHouse Cloud (:443)} \;\textbullet\; \texttt{1.31M} ERCOT rows \textbar\; \texttt{49.3k} forecasts (1.04M q) \textbar\; 5 views};
+    \node[store,below=0.82cm of data,xshift=0.3cm] (ch) {\textbf{ClickHouse Cloud (:443)} \;\textbullet\; \texttt{1.31M} ERCOT \textbar\; \texttt{49.3k} 21q \textbar\; 7 SQL views + \texttt{ASOF JOIN} NASA};
     \node[store,fill=white,draw=MistralVermilion,below=0.25cm of ch] (lf) {\textbf{Langfuse Cloud} \;\textbullet\; 4-Turn ReAct Trace (\$0.0057) \textbar\; 3 Code Evals \textbar\; 5 Experiments};
 
     \draw[arr] (orch) -- (data);
@@ -249,8 +249,8 @@
     \begin{column}{0.52\textwidth}
       \textbf{\textcolor{Obsidian}{Strictly Causal SQL Heavy Lifting (HTTPS :443)}}
       \begin{itemize}\setlength\itemsep{1.5pt}
-        \item \scriptsize All \textbf{11 series} persisted (\texttt{SYSTEM}, \texttt{CQR}, \texttt{2024\_OOD}, + 8 Texas zones).
-        \item \scriptsize \texttt{1.24M} rows in \texttt{ercot} (2004--2021) + \texttt{71.6k} 2024 rows in \texttt{ercot\_observation\_revisions} via \texttt{url()}.
+        \item \scriptsize All \textbf{11 series} persisted + \textbf{joint multivariate 8-zone} \texttt{(1,8,336)} in \textbf{131.9 ms} CPU (4CP decision stays univariate).
+        \item \scriptsize \texttt{1.24M} rows in \texttt{ercot} + \texttt{71.6k} 2024 OOD + \texttt{9,720} NASA POWER rows (\texttt{ASOF LEFT JOIN} in SQL).
         \item \scriptsize Every row stores \texttt{run\_id}, \texttt{langfuse\_trace\_id}, \texttt{model\_size='209m'}, and full \texttt{quantiles\_21}.
         \item \scriptsize \textbf{Honest provenance:} ClickHouse serves SQL history \& stores outputs; backtest ran \texttt{local\_timestral\_209m} (53.3 ms CPU); UDF \texttt{aiForecast} wired \& rejects 9q.
       \end{itemize}
@@ -268,8 +268,8 @@
           \;\;) AS causal\_running\_max\\
           FROM ercot WHERE timestamp <= \{as\_of:DateTime\}\\
           GROUP BY timestamp HAVING count() = 8;\\[2pt]
-          \textcolor{MistralOrange}{-- + 5 live SQL views \& 20 official 4CP peaks}\\
-          \textcolor{MistralOrange}{-- (2018-2021 + verified 2024 PUCT 55999)}
+          \textcolor{MistralOrange}{-- + 7 live SQL views (incl. CQR \& 2024 OOD)}\\
+          \textcolor{MistralOrange}{-- + ASOF LEFT JOIN NASA POWER \& 20 4CP peaks}
         };
       \end{tikzpicture}
     \end{column}
@@ -327,7 +327,7 @@
       \vspace{0.15cm}
       \begin{itemize}\setlength\itemsep{2pt}
         \item \scriptsize\textbf{Online CQR (Romano et al. 2019, 30d causal):} lifts \texttt{q10--q90} coverage \textbf{74.3\% $\rightarrow$ 78.9\%} (+4.66 pp), catches \texttt{2019-09-06}, adds \textbf{+\$1.78M} vs \texttt{q50} (\textbf{3,110 tCO$_2$} peaker avoided*).
-        \item \scriptsize\textbf{Independent S2 audit (\texttt{FORECASTING\_REPORT.md}):} \textbf{+46\% MAE skill} vs J$-$7, CRPS \textbf{1,594 MW}; 2h CQR (\textbf{9/12, +\$4.68M}) beats 3h (6/12, +\$2.31M).
+        \item \scriptsize\textbf{Pre-registered S2 study (2015--18 $\rightarrow$ 19--20):} 2880h + recal. cuts CRPS \textbf{$-$5.2\%} (1,516 MW), lifts PM cov. \textbf{70.9\% $\rightarrow$ 79.7\%}, only +net policy at \$1.5k/MWh.
         \item \scriptsize\textcolor{SteelMuted}{*Editable hypotheses: 40 MW flex, \$70k/MW\textperiodcentered yr, \$250/MWh, 0.48 tCO$_2$/MWh. 2021 untouched.}
       \end{itemize}
     \end{column}
@@ -416,9 +416,9 @@
     \begin{column}{0.51\textwidth}
       \textbf{\textcolor{MistralCrimson}{Measured Calibration \& Real Misses}}
       \begin{itemize}\setlength\itemsep{2.5pt}
-        \item \scriptsize \textbf{Calibration fix (Online CQR):} Raw \texttt{q10--q90} = \textbf{74.3\%} (70.0\% 15--19h) $\rightarrow$ causal 30d Online CQR lifts to \textbf{78.9\%} (+4.66 pp), \texttt{q05--q95}: \textbf{85.4\% $\rightarrow$ 88.3\%}; MAE = \textbf{2,204 MW}.
-        \item \scriptsize \textbf{2024 OOD Stress Test (85.6 GW, strict 1h pub lag):} Zero-shot CQR hits \textbf{80.29\%} (\texttt{q10--q90}) and \textbf{90.09\%} (\texttt{q05--q95}) over 4,480 hrs; \textbf{3/3 (100\%)} audited PUCT 55999 peaks inside \texttt{q10--q90}.
-        \item \scriptsize \textbf{Honest OOD dispatch failure:} \textbf{0/3} load-only 2024 peak alerts crossed $c^*=25\%$ ($P=8.2\%/13.0\%/1.0\%$) $\rightarrow$ proves \textbf{NOAA HRRR NWP weather} is \#1 next step (plus \texttt{2019-07-30}, \texttt{2020-09-01 14:30 CT}, Uri).
+        \item \scriptsize \textbf{Calibration fix (Online CQR):} Raw \texttt{q10--q90} = \textbf{74.3\%} $\rightarrow$ causal 30d Online CQR lifts to \textbf{78.9\%} (+4.66 pp), \texttt{q05--q95}: \textbf{85.4\% $\rightarrow$ 88.3\%}; MAE = \textbf{2,204 MW}.
+        \item \scriptsize \textbf{2024 OOD (85.6 GW, 1h lag):} Zero-shot CQR hits \textbf{80.29\%} / \textbf{90.09\%} (4,480 hrs), \textbf{3/3} PUCT 55999 peaks in \texttt{q10--q90}, but \textbf{0/3} load-only alerts crossed $c^*=25\%$ ($P \le 13\%$).
+        \item \scriptsize \textbf{NASA POWER \texttt{ASOF JOIN} Weather Proof (9.7k rows, 20 origins):} \texttt{past\_nasa\_causal} cuts 48h MAE \textbf{$-$23.4\%} (Sep 1 \textbf{$-$34\%}); noisy HRRR proxy \textbf{$-$31.3\%} (Sep 1 \textbf{$-$54\%})!
       \end{itemize}
     \end{column}
     \begin{column}{0.46\textwidth}

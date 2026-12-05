@@ -418,7 +418,7 @@ def build() -> Path:
         3.75,
         8.55,
         0.45,
-        "CLICKHOUSE CLOUD (:443)   •   1.31M ERCOT rows  |  49,344+ forecasts (1.04M quantiles)  |  5 SQL views  |  11 series",
+        "CLICKHOUSE CLOUD (:443)   •   1.31M ERCOT  |  49.3k forecasts (1.04M q)  |  7 SQL views  |  ASOF JOIN NASA",
         size=11,
         bold=True,
         color=C_OBSIDIAN,
@@ -476,11 +476,11 @@ def build() -> Path:
         5.95,
         3.85,
         [
-            ("All 11 series persisted:", "ERCOT_SYSTEM, ERCOT_SYSTEM_CQR, ERCOT_SYSTEM_2024_OOD + all 8 Texas weather zones."),
+            ("11 series + joint 8-zone (131.9 ms):", "ERCOT_SYSTEM, CQR, 2024_OOD + joint multivariate (1,8,336) 8-zone stress pass (4CP stays univariate)."),
             ("Zero future leakage:", "ercot_system_hourly sums complete 8-zone hours; ercot_hourly_as_of enforces strict 1h publication lag."),
-            ("Full lineage:", "Every forecast row stores run_id, langfuse_trace_id, model_size='209m', forecast_origin, and quantiles_21."),
-            ("Honest provenance & zero TimesFM leak:", "ClickHouse supplies history & persists 21q results; published backtest ran local_timestral_209m (53.3 ms CPU inference); SQL UDF aiForecast wired & rejects 9q TimesFM."),
-            ("2024 OOD archive:", "71,603 publication-time rows in ercot_observation_revisions ingested via url() (never touching 2021 holdout)."),
+            ("NASA POWER ASOF LEFT JOIN:", "9,720 real hourly satellite rows (DFW, Houston, Austin) joined natively in ClickHouse SQL."),
+            ("Honest provenance & zero TimesFM leak:", "ClickHouse supplies history & persists 21q results; published backtest ran local_timestral_209m (53.3 ms CPU); SQL UDF aiForecast wired & rejects 9q TimesFM."),
+            ("7 live SQL views + 2024 OOD:", "Includes v_ercot_cqr_vs_raw_sql, v_ercot_2024_ood_sql & 71,603 EIA-930 rows via url() (2021 untouched)."),
         ],
         size=11.5,
         space_after=8,
@@ -502,8 +502,8 @@ def build() -> Path:
         "WHERE timestamp <= {as_of:DateTime}\n"
         "GROUP BY timestamp\n"
         "HAVING count() = 8;\n\n"
-        "-- + 5 live SQL views & 20 official 4CP peaks\n"
-        "--   (2018-2021 + verified 2024 PUCT 55999)"
+        "-- + 7 live SQL views (incl. CQR & 2024 OOD)\n"
+        "-- + ASOF LEFT JOIN NASA POWER & 20 4CP peaks"
     )
     _add_text(s4, 6.98, 2.95, 5.58, 3.65, sql_snippet, size=10.5, color=C_CREAM, font=FONT_MONO)
 
@@ -597,7 +597,7 @@ def build() -> Path:
         2.45,
         [
             ("Online CQR (Romano et al. 2019):", "Causal 30d conformal lift (74.3% → 78.9% q10–q90) catches 2019-09-06 → 9/12 (+$1.78M vs q50, 3,110 tCO₂ avoided*)."),
-            ("Independent S2 audit (FORECASTING_REPORT.md):", "+46% MAE skill vs J-7, CRPS = 1,594 MW; 2h CQR (9/12, +$4.68M) beats 3h (6/12, +$2.31M)."),
+            ("Pre-registered S2 study (2015–18 → 19–20):", "2880h + recal. cuts CRPS −5.2% (1,516 MW), lifts PM cov. 70.9% → 79.7%, only positive policy at $1,500/MWh."),
             ("*Editable hypotheses:", "40 MW flex, $70k/MW·yr, $250/MWh, 0.48 tCO₂/MWh (EPA eGRID ERCT). 2021 untouched for jury holdout."),
         ],
         size=10.3,
@@ -747,10 +747,10 @@ def build() -> Path:
         6.25,
         5.25,
         [
-            ("Calibration fix (Online CQR):", f"Raw q10–q90 = {float(cal.get('coverage_q10_q90', 0.7428))*100:.1f}% (70.0% 15–19h) → causal 30d Online CQR lifts to 78.9% (+4.66 pp), q05–q95: 85.4% → 88.3%; MAE = {cal.get('mae_q50_mw', 2204.1):,.0f} MW."),
-            ("2024 OOD Stress Test (85.6 GW, strict 1h pub lag):", "70,259 EIA-930 rows via ercot_hourly_as_of (4,480 hrs): zero-shot CQR hits 80.29% (q10–q90) & 90.09% (q05–q95); 3/3 (100%) audited PUCT 55999 peaks inside q10–q90."),
-            ("Honest 2024 OOD dispatch failure:", "0/3 load-only CQR alerts crossed c*=25% (P = 8.2% Jun 30, 13.0% Aug 20, 1.0% Sep 20) — proves NOAA HRRR NWP weather is #1 next step."),
-            ("2019-07-30 & timing traps:", "Heatwave without NWP (P = 1.0%); 2020-09-01 at 14:30 CT; verified 2024-06-30 Sunday 17:45 CT was 33rd in real-time load."),
+            ("Calibration fix (Online CQR):", f"Raw q10–q90 = {float(cal.get('coverage_q10_q90', 0.7428))*100:.1f}% → causal 30d Online CQR lifts to 78.9% (+4.66 pp), q05–q95: 85.4% → 88.3%; MAE = {cal.get('mae_q50_mw', 2204.1):,.0f} MW."),
+            ("2024 OOD (85.6 GW, strict 1h pub lag):", "Zero-shot CQR hits 80.29% / 90.09% (4,480 hrs) & 3/3 PUCT 55999 peaks inside q10–q90 — yet 0/3 load-only alerts crossed c*=25% (P ≤ 13%)."),
+            ("NASA POWER ASOF JOIN Weather Proof:", "9,720 satellite rows (20 Summer 2020 origins): 100%-causal past_nasa cuts 48h MAE −23.4% (Sep 1 −34%); noisy HRRR proxy −31.3% (Sep 1 −54%)!"),
+            ("Timing & event traps:", "2019-07-30 heatwave (P=1.0%); 2020-09-01 14:30 CT; 2024-06-30 Sunday 17:45 CT (33rd real-time)."),
             ("Data caveats:", "Hourly vs 15-min settlement (9/12 top hour); Feb 2021 Uri censorship; ERA5 reanalysis excluded from future covariates."),
         ],
         size=11.2,

@@ -20,7 +20,7 @@ from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
-from urllib.parse import urlparse
+from urllib.parse import unquote, urlparse
 
 from src.agents import run_ercot_4cp_pipeline
 from src.clickhouse_client import (
@@ -38,6 +38,17 @@ BACKTEST_JSON = ROOT / "data" / "backtest_results_2018_2020.json"
 OOD_2024_JSON = ROOT / "data" / "stress_test_2024_ood.json"
 WEATHER_ABLATION_JSON = ROOT / "data" / "weather_ablation_2020.json"
 TIMESTRAL_ABLATION_JSON = ROOT / "data" / "timestral_superpowers_ablation.json"
+# Static Optimistral Web UI (served read-only; strict path-traversal guard in `_send_static`)
+FRONTEND_DIR = ROOT / "frontend"
+FIGURES_DIR = ROOT / "outputs" / "forecasting" / "figures"
+STATIC_CONTENT_TYPES: dict[str, str] = {
+    ".html": "text/html; charset=utf-8",
+    ".css": "text/css; charset=utf-8",
+    ".js": "application/javascript; charset=utf-8",
+    ".png": "image/png",
+    ".svg": "image/svg+xml",
+    ".json": "application/json; charset=utf-8",
+}
 # Authoritative in-memory ledger of executed runs so /api/hitl enforces real Critic verdicts
 _RUN_REGISTRY: dict[str, dict[str, Any]] = {}
 
@@ -607,12 +618,36 @@ class ErcotApiHandler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(encoded)
 
+    def _send_static(self, base_dir: Path, rel_name: str) -> None:
+        """Serve one file from `base_dir`, rejecting any path that resolves outside it."""
+        base = base_dir.resolve()
+        rel = unquote(rel_name).lstrip("/")
+        target = (base / rel).resolve() if rel else base
+        content_type = STATIC_CONTENT_TYPES.get(target.suffix.lower())
+        if not target.is_relative_to(base) or not target.is_file() or content_type is None:
+            self._send_json(HTTPStatus.NOT_FOUND, {"error": f"Static file not found: {rel_name}"})
+            return
+        data = target.read_bytes()
+        self.send_response(HTTPStatus.OK)
+        self.send_header("Content-Type", content_type)
+        self.send_header("Content-Length", str(len(data)))
+        self.send_header("Cache-Control", "no-cache")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.end_headers()
+        self.wfile.write(data)
+
     def do_OPTIONS(self) -> None:
         self._send_json(HTTPStatus.NO_CONTENT, {})
 
     def do_GET(self) -> None:
         path = urlparse(self.path).path
-        if path == "/api/health":
+        if path in ("/", "/index.html"):
+            self._send_static(FRONTEND_DIR, "index.html")
+        elif path.startswith("/static/"):
+            self._send_static(FRONTEND_DIR, path[len("/static/") :])
+        elif path.startswith("/figures/"):
+            self._send_static(FIGURES_DIR, path[len("/figures/") :])
+        elif path == "/api/health":
             self._send_json(HTTPStatus.OK, {"status": "ok", "track": "Track 3 - ERCOT 4CP"})
         elif path == "/api/scenarios":
             self._send_json(HTTPStatus.OK, {"scenarios": SCENARIO_PRESETS})
