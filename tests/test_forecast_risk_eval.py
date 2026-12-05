@@ -146,3 +146,44 @@ class TestEvaluationHelpers(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestImprovementHelpers(unittest.TestCase):
+    def test_level_shifts_recalibrate_a_biased_forecast(self) -> None:
+        from src.forecast_eval import apply_level_shifts, fit_level_shifts
+
+        rng = np.random.default_rng(0)
+        n = 4000
+        actual = rng.normal(0.0, 1.0, size=(n, 1))
+        # Forecast quantiles of N(-0.5, 0.5): biased low and too narrow
+        from statistics import NormalDist
+
+        nd = NormalDist(-0.5, 0.5)
+        q = np.tile(np.array([nd.inv_cdf(t) for t in LEVELS]), (n, 1, 1))
+        groups = np.zeros((n, 1), dtype=np.int64)
+        sh = fit_level_shifts(q, actual, groups, n_groups=1)
+        qc = apply_level_shifts(q, groups, sh)
+        for k in (2, 10, 18):  # q10, q50, q90
+            self.assertAlmostEqual(float(np.mean(actual[:, 0] <= qc[:, 0, k])), LEVELS[k], delta=0.02)
+        self.assertTrue(np.all(np.diff(qc, axis=-1) >= 0))
+
+    def test_expanding_recalibration_uses_only_prior_years(self) -> None:
+        from src.forecast_eval import expanding_year_recalibration
+
+        origins = [pd.Timestamp(2016, 7, d, 6) for d in range(1, 30)] + [
+            pd.Timestamp(2017, 7, d, 6) for d in range(1, 30)
+        ]
+        q = np.tile(np.array(LINEAR_Q), (len(origins), 2, 1))
+        actual = np.full((len(origins), 2), 65_000.0)
+        actual[29:] = 1e9  # 2017 actuals must never influence the 2017 calibration
+        out, used = expanding_year_recalibration(q, actual, origins, first_fit_year=2016)
+        self.assertTrue(np.allclose(out[:29], q[:29]))  # 2016: no prior summer -> unchanged
+        self.assertIn(2017, used)
+        self.assertLess(float(out[29:].max()), 1e6)
+
+    def test_brier_score(self) -> None:
+        from src.forecast_eval import brier_and_logloss
+
+        r = brier_and_logloss(np.array([1.0, 0.0, 0.5]), np.array([1.0, 0.0, 1.0]))
+        self.assertAlmostEqual(r["brier"], round(((1e-4) ** 2 * 2 + 0.25) / 3, 5), places=4)
+        self.assertEqual(r["n"], 3)
