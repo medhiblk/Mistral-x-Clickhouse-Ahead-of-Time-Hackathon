@@ -268,7 +268,7 @@ def build() -> Path:
         (0.72, 4.82, 2.35, C_ORANGE, "TIMESTRAL-209M (21Q)"),
         (3.20, 4.82, 2.05, C_GOLD, "MISTRAL LARGE 4"),
         (0.72, 5.32, 3.05, C_YELLOW, "CLICKHOUSE CLOUD (1.31M ROWS)"),
-        (3.90, 5.32, 2.35, C_CRIMSON, "LANGFUSE 5 EXPERIMENTS"),
+        (3.90, 5.32, 2.35, C_CRIMSON, "LANGFUSE 8 EXPERIMENTS"),
     ]
     for px, py, pw, pcol, plabel in pills:
         _add_rect(s1, px, py, pw, 0.38, fill=C_CHARCOAL, border=pcol, border_pt=1.4)
@@ -280,7 +280,7 @@ def build() -> Path:
         6.55,
         7.5,
         0.35,
-        "TRACK 3: THE PLANT ROOM  |  AHEAD OF TIME HACKATHON  |  PARIS, DEC 5, 2026",
+        "TRACK 3: THE PLANT ROOM  |  MEDHI · SPACESPECTRE · JOHN · DUFLOSTH  |  PARIS, DEC 5, 2026",
         size=9.5,
         color=C_CREAM_BORDER,
     )
@@ -366,7 +366,7 @@ def build() -> Path:
         (0.55, 1.45, 2.80, C_OBSIDIAN, C_ORANGE, C_YELLOW, C_WHITE, "1. ORCHESTRATOR", "Mistral Large 4\n4-turn ReAct + 5 tools\nPlans & revises"),
         (3.65, 1.45, 2.75, C_WHITE, C_OBSIDIAN, C_OBSIDIAN, C_STEEL, "2. DATA AGENT", "ClickHouse SQL\n8-zone sum & causal\nrunning_max"),
         (6.70, 1.45, 2.75, C_WHITE, C_OBSIDIAN, C_OBSIDIAN, C_STEEL, "3. FORECAST AGENT", "Timestral-209M\n21 quantiles + causal\nOnline CQR"),
-        (9.75, 1.45, 3.00, C_VETO_BG, C_CRIMSON, C_CRIMSON, C_OBSIDIAN, "4. CODE CRITIC", "100% Python Rules\nFlex 0 SLA, ckpt ≤20m,\n18h monthly cap"),
+        (9.75, 1.45, 3.00, C_VETO_BG, C_CRIMSON, C_CRIMSON, C_OBSIDIAN, "4. CODE CRITIC", "3 Verdicts (Python)\nVETO / GO / ABSTAIN\nFlex 0 SLA + dup/cap"),
     ]
     for ax, ay, aw, afill, abdr, atcol, abcol, atitle, abody in agents:
         _add_brutalist_card(s3, ax, ay, aw, 1.65, fill=afill, border=abdr, border_pt=1.5)
@@ -418,7 +418,7 @@ def build() -> Path:
         3.75,
         8.55,
         0.45,
-        "CLICKHOUSE CLOUD (:443)   •   1.31M ERCOT  |  49.3k forecasts (1.04M q)  |  7 SQL views  |  ASOF JOIN NASA",
+        "CLICKHOUSE CLOUD (:443)   •   1.31M ERCOT  |  49.7k forecasts (1.04M q)  |  7 SQL views  |  ASOF JOIN NASA",
         size=11,
         bold=True,
         color=C_OBSIDIAN,
@@ -431,7 +431,7 @@ def build() -> Path:
         4.78,
         8.55,
         0.45,
-        "LANGFUSE CLOUD (OTel v4/v5)   •   4-Turn ReAct Trace ($0.00566)  |  3 Code Evals  |  5 Dataset Experiments  |  HITL",
+        "LANGFUSE CLOUD (OTel v4/v5)   •   4-Turn ReAct Trace ($0.00573)  |  3 Code Evals  |  8 Dataset Experiments  |  HITL",
         size=11,
         bold=True,
         color=C_VERMILION,
@@ -457,8 +457,8 @@ def build() -> Path:
 
     kpis = [
         ("ERCOT HISTORY", "1,310,435 rows"),
-        ("FORECASTS STORED", "49,344+ rows"),
-        ("QUANTILES STORED", "1,036,000+ vals"),
+        ("FORECASTS STORED", "49,728+ rows"),
+        ("QUANTILES STORED", "1.04M+ vals"),
         ("TIMESTRAL CPU", "53.3 ms / 48h"),
     ]
     for idx, (klabel, kval) in enumerate(kpis):
@@ -476,7 +476,7 @@ def build() -> Path:
         5.95,
         3.85,
         [
-            ("11 series + joint 8-zone (131.9 ms):", "ERCOT_SYSTEM, CQR, 2024_OOD + joint multivariate (1,8,336) 8-zone stress pass (4CP stays univariate)."),
+            ("11 series + joint 8-zone (131.9 ms):", "Joint (1,8,336) 8-zone stress pass; summing zonal q90 inflates width +18.4% → 4CP stays strictly univariate."),
             ("Zero future leakage:", "ercot_system_hourly sums complete 8-zone hours; ercot_hourly_as_of enforces strict 1h publication lag."),
             ("NASA POWER ASOF LEFT JOIN:", "9,720 real hourly satellite rows (DFW, Houston, Austin) joined natively in ClickHouse SQL."),
             ("Honest provenance & zero TimesFM leak:", "ClickHouse supplies history & persists 21q results; published backtest ran local_timestral_209m (53.3 ms CPU); SQL UDF aiForecast wired & rejects 9q TimesFM."),
@@ -519,13 +519,13 @@ def build() -> Path:
     _add_text(s5, 0.75, 1.54, 5.45, 0.28, "Equal 18h/month cap · 366 daily origins · 17,568 matched hours", size=9.5, color=C_STEEL)
 
     zero_x = 2.65
-    scale = 0.64  # inches per $1M
+    scale = 0.56  # inches per $1M
     _add_rect(s5, zero_x, 1.92, 0.02, 4.48, fill=C_OBSIDIAN)
     bars = [
-        ("Online CQR 21q c*", 4.68, C_SAFE_EMERALD, "+$4.68M"),
-        ("Timestral 21q c*", 4.14, C_SAFE_EMERALD, "+$4.14M"),
+        ("Timestral 2880h c*", 5.50, C_SAFE_EMERALD, "+$5.50M"),
+        ("Online CQR 720h c*", 4.68, C_SAFE_EMERALD, "+$4.68M"),
+        ("Raw 720h 21q c*", 4.14, C_SAFE_EMERALD, "+$4.14M"),
         ("Timestral q50", 2.90, C_ORANGE, "+$2.90M"),
-        ("Timestral q90 raw", 2.06, C_GOLD, "+$2.06M"),
         ("Fixed 16–19h", -0.02, C_CRIMSON, "-$0.02M"),
         ("Seasonal J−7", -0.42, C_CRIMSON, "-$0.42M"),
     ]
@@ -547,10 +547,10 @@ def build() -> Path:
 
     headers = ["Policy (18h/mo cap)", "Hits", "Hours", "Cost*", "Net*"]
     rows_data = [
-        ["Online CQR 21q c*", "9 / 12", "162 h", "$1.62M", "+$4.68M"],
-        ["Raw Timestral 21q c*", "8 / 12", "146 h", "$1.46M", "+$4.14M"],
+        ["Timestral 2880h c*", "10 / 12", "150 h", "$1.50M", "+$5.50M"],
+        ["Online CQR 720h c*", "9 / 12", "162 h", "$1.62M", "+$4.68M"],
+        ["Raw 720h 21q c*", "8 / 12", "146 h", "$1.46M", "+$4.14M"],
         ["Timestral q50 only", "5 / 12", "60 h", "$0.60M", "+$2.90M"],
-        ["Timestral q90 raw", "6 / 12", "214 h", "$2.14M", "+$2.06M"],
         ["Fixed 16:00–19:00", "3 / 12", "212 h", "$2.12M", "-$0.02M"],
         ["Seasonal J−7", "0 / 12", "42 h", "$0.42M", "-$0.42M"],
     ]
@@ -596,7 +596,7 @@ def build() -> Path:
         6.10,
         2.45,
         [
-            ("Online CQR (Romano et al. 2019):", "Causal 30d conformal lift (74.3% → 78.9% q10–q90) catches 2019-09-06 → 9/12 (+$1.78M vs q50, 3,110 tCO₂ avoided*)."),
+            ("4-Arm Native Ablation (70k hrs, zero ext. data):", "4-month 2,880h context hits 10/12 (+$5.50M, MAE 2,103 MW); 720h calendar known_cov hits 9/12 (+$4.82M)."),
             ("Pre-registered S2 study (2015–18 → 19–20):", "2880h + recal. cuts CRPS −5.2% (1,516 MW), lifts PM cov. 70.9% → 79.7%, only positive policy at $1,500/MWh."),
             ("*Editable hypotheses:", "40 MW flex, $70k/MW·yr, $250/MWh, 0.48 tCO₂/MWh (EPA eGRID ERCT). 2021 untouched for jury holdout."),
         ],
@@ -694,8 +694,8 @@ def build() -> Path:
         [
             ("Cross-linked trace:", "langfuse_trace_id persisted inside ClickHouse forecasts and agent_outputs rows."),
             ("Full span tree:", "4-turn ReAct Mistral Large 4 (5 tools) → ClickHouse SQL → Timestral-209M 21q → Code Critic VETO → Revision → Ministral-14B numeric guard → HITL."),
-            ("Exact cost & latency per run:", "Live 4-turn ReAct trace $0.00566/run (Timestral-209M local CPU = $0.00)."),
-            ("5 Langfuse Dataset Experiments:", "All 5 policies (incl. Online CQR 9/12) logged side-by-side for instant jury audit."),
+            ("Exact cost & latency per run:", "Live 4-turn ReAct trace $0.00573/run (Timestral-209M local CPU = $0.00)."),
+            ("8 Langfuse Dataset Experiments:", "All 8 policies (incl. 2,880h 10/12 +$5.50M) scored by independent Hour-Ending code evaluators."),
             ("Human ANNOTATION score:", "Pushed live to Langfuse when the operator clicks Approve / Reduce / Reject."),
         ],
         size=12,
@@ -727,7 +727,7 @@ def build() -> Path:
         5.55,
         5.10,
         1.10,
-        "Live 4-Turn ReAct Trace ($0.00566):\ncloud.langfuse.com/.../traces/403b37de2487cfc0036ad0b0371980de\n\n5-Policy Experiments (CQR 9/12):\ncloud.langfuse.com/.../experiments/results?baseline=034861a27c1be54a",
+        "Live 4-Turn ReAct Trace ($0.00573):\ncloud.langfuse.com/.../traces/0d7c855443a7c961b10b0cacf20b793b\n\n8-Policy Experiments (2880h 10/12):\ncloud.langfuse.com/.../experiments/results?baseline=b419b8561df750b5",
         size=9.2,
         color=C_CREAM,
         font=FONT_MONO,
@@ -795,9 +795,9 @@ def build() -> Path:
     beats = [
         ("01 · TRIGGER", "0:00 – 0:20", "Operator asks about remaining monthly curtailment budget at AS_OF."),
         ("02 · PLAN", "0:20 – 0:40", "Mistral Large 4 plans & invokes Data + Forecast tool calls."),
-        ("03 · SQL + CQR", "0:40 – 1:20", "ClickHouse 8-zone SQL + Timestral CQR 9/12 (+$4.68M) + 2024 OOD."),
-        ("04 · VETO + HITL", "1:20 – 2:20", "Flex 0 VETO (=0) → Safe 25 MW (=1) → Roll Out after HITL."),
-        ("05 · LANGFUSE", "2:20 – 3:00", "4-turn ReAct trace ($0.00566), 5 Experiments & honest misses."),
+        ("03 · SQL + 2880H", "0:40 – 1:20", "ClickHouse SQL + 2880h 10/12 (+$5.50M) + 8-zone Texas stress UI."),
+        ("04 · VETO + HITL", "1:20 – 2:20", "Flex 0 VETO (=0) → Safe 25 MW (=1) → Optimistral Web UI + Red Button."),
+        ("05 · LANGFUSE", "2:20 – 3:00", "4-turn ReAct trace ($0.00573), 8 Experiments & honest misses."),
     ]
     for i, (btitle, btime, bdesc) in enumerate(beats):
         bx = 0.55 + i * 2.50

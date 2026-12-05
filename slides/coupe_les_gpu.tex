@@ -141,9 +141,9 @@
       \node[fill=Charcoal,draw=MistralOrange,line width=0.8pt,text=white,inner xsep=6pt,inner ysep=3.5pt,font=\tiny\bfseries] (b1) {TIMESTRAL-209M (21Q)};
       \node[fill=Charcoal,draw=MistralGold,line width=0.8pt,text=white,inner xsep=6pt,inner ysep=3.5pt,font=\tiny\bfseries,right=4pt of b1] (b2) {MISTRAL LARGE 4};
       \node[fill=Charcoal,draw=MistralYellow,line width=0.8pt,text=white,inner xsep=6pt,inner ysep=3.5pt,font=\tiny\bfseries,below=4pt of b1.south west,anchor=north west] (b3) {CLICKHOUSE CLOUD (1.31M ROWS)};
-      \node[fill=Charcoal,draw=MistralCrimson,line width=0.8pt,text=white,inner xsep=6pt,inner ysep=3.5pt,font=\tiny\bfseries,right=4pt of b3] (b4) {LANGFUSE 5 EXPERIMENTS};
+      \node[fill=Charcoal,draw=MistralCrimson,line width=0.8pt,text=white,inner xsep=6pt,inner ysep=3.5pt,font=\tiny\bfseries,right=4pt of b3] (b4) {LANGFUSE 8 EXPERIMENTS};
     \end{tikzpicture}\\[0.65cm]
-    {\tiny\textcolor{CreamBorder}{TRACK 3: THE PLANT ROOM \;\textbar\; AHEAD OF TIME HACKATHON \;\textbar\; PARIS, DEC 5, 2026}}
+    {\tiny\textcolor{CreamBorder}{TRACK 3: THE PLANT ROOM \;\textbar\; MEDHI · SPACESPECTRE · JOHN · DUFLOSTH \;\textbar\; PARIS, DEC 5, 2026}}
   \end{minipage}
 \end{frame}
 }
@@ -205,11 +205,11 @@
     \node[orch] (orch) {\textbf{\textcolor{MistralYellow}{1. Orchestrator}}\\Mistral Large 4\\{\tiny 4-turn ReAct + 5 tools}};
     \node[box,right=0.45cm of orch] (data) {\textbf{2. Data Agent}\\ClickHouse SQL\\{\tiny 8-zone sum \& causal max}};
     \node[box,right=0.45cm of data] (fc) {\textbf{3. Forecast Agent}\\Timestral-209M\\{\tiny 21q + Online CQR}};
-    \node[veto,right=0.45cm of fc] (critic) {\textbf{\textcolor{MistralCrimson}{4. Code Critic}}\\100\% Python Rules\\{\tiny Flex 0 SLA, ckpt $\le$20m, cap}};
+    \node[veto,right=0.45cm of fc] (critic) {\textbf{\textcolor{MistralCrimson}{4. Code Critic}}\\3 Verdicts (Python)\\{\tiny VETO/GO/ABSTAIN + cap}};
 
-    \node[hitl,below=0.82cm of critic] (hitl) {\textbf{\textcolor{SafeEmerald}{5. Drafter + HITL}}\\Ministral-14B + SRE L2\\{\tiny Numeric guard + Red Button}};
-    \node[store,below=0.82cm of data,xshift=0.3cm] (ch) {\textbf{ClickHouse Cloud (:443)} \;\textbullet\; \texttt{1.31M} ERCOT \textbar\; \texttt{49.3k} 21q \textbar\; 7 SQL views + \texttt{ASOF JOIN} NASA};
-    \node[store,fill=white,draw=MistralVermilion,below=0.25cm of ch] (lf) {\textbf{Langfuse Cloud} \;\textbullet\; 4-Turn ReAct Trace (\$0.0057) \textbar\; 3 Code Evals \textbar\; 5 Experiments};
+    \node[hitl,below=0.82cm of critic] (hitl) {\textbf{\textcolor{SafeEmerald}{5. Drafter + HITL}}\\Ministral-14B + SRE L2\\{\tiny 409 Lock + Red Button}};
+    \node[store,below=0.82cm of data,xshift=0.3cm] (ch) {\textbf{ClickHouse Cloud (:443)} \;\textbullet\; \texttt{1.31M} ERCOT \textbar\; \texttt{49.7k} 21q \textbar\; 7 SQL views + \texttt{ASOF JOIN} NASA};
+    \node[store,fill=white,draw=MistralVermilion,below=0.25cm of ch] (lf) {\textbf{Langfuse Cloud} \;\textbullet\; 4-Turn ReAct Trace (\$0.0057) \textbar\; 3 Code Evals \textbar\; 8 Experiments};
 
     \draw[arr] (orch) -- (data);
     \draw[arr] (data) -- (fc);
@@ -240,8 +240,8 @@
 \begin{frame}[fragile]{ClickHouse at Scale \& Real Timestral-209M Execution}
   \begin{center}
     \kpicard{2.85cm}{ERCOT History}{1,310,435 rows}\hspace{4pt}
-    \kpicard{2.95cm}{Forecasts Stored}{49,344+ rows}\hspace{4pt}
-    \kpicard{2.95cm}{Quantiles Stored}{1,036,000+ vals}\hspace{4pt}
+    \kpicard{2.95cm}{Forecasts Stored}{49,728+ rows}\hspace{4pt}
+    \kpicard{2.95cm}{Quantiles Stored}{1.04M+ vals}\hspace{4pt}
     \kpicard{2.85cm}{Timestral CPU}{53.3 ms / 48h}
   \end{center}
   \vspace{0.02cm}
@@ -249,7 +249,7 @@
     \begin{column}{0.52\textwidth}
       \textbf{\textcolor{Obsidian}{Strictly Causal SQL Heavy Lifting (HTTPS :443)}}
       \begin{itemize}\setlength\itemsep{1.5pt}
-        \item \scriptsize All \textbf{11 series} persisted + \textbf{joint multivariate 8-zone} \texttt{(1,8,336)} in \textbf{131.9 ms} CPU (4CP decision stays univariate).
+        \item \scriptsize All \textbf{11 series} persisted + \textbf{joint 8-zone} \texttt{(1,8,336)} in \textbf{131.9 ms} CPU (summing zonal \texttt{q90} inflates width \textbf{+18.4\%} $\rightarrow$ 4CP stays univariate).
         \item \scriptsize \texttt{1.24M} rows in \texttt{ercot} + \texttt{71.6k} 2024 OOD + \texttt{9,720} NASA POWER rows (\texttt{ASOF LEFT JOIN} in SQL).
         \item \scriptsize Every row stores \texttt{run\_id}, \texttt{langfuse\_trace\_id}, \texttt{model\_size='209m'}, and full \texttt{quantiles\_21}.
         \item \scriptsize \textbf{Honest provenance:} ClickHouse serves SQL history \& stores outputs; backtest ran \texttt{local\_timestral\_209m} (53.3 ms CPU); UDF \texttt{aiForecast} wired \& rejects 9q.
@@ -288,11 +288,11 @@
           width=5.95cm, height=4.7cm,
           bar width=10pt,
           xlabel={\scriptsize Modeled 3-Summer Net Value (M\$ USD)*},
-          symbolic y coords={J-7 Naive,Fixed 16-19h,Timestral q90,Timestral q50,Timestral c*,Online CQR c*},
+          symbolic y coords={J-7 Naive,Fixed 16-19h,Timestral q50,720h Raw c*,720h CQR c*,2880h Ctx c*},
           ytick=data,
           yticklabel style={font=\scriptsize},
           xticklabel style={font=\scriptsize},
-          xmin=-0.8, xmax=5.6,
+          xmin=-0.8, xmax=6.5,
           nodes near coords,
           nodes near coords style={font=\scriptsize\bfseries},
           every node near coord/.append style={xshift=2pt},
@@ -302,8 +302,8 @@
           grid style={dashed,CreamBorder},
           enlarge y limits=0.14
         ]
-          \addplot[fill=SafeEmerald,draw=Obsidian,line width=0.6pt] coordinates {(4.68,Online CQR c*) (4.14,Timestral c*)};
-          \addplot[fill=MistralOrange,draw=Obsidian,line width=0.6pt] coordinates {(2.90,Timestral q50) (2.06,Timestral q90)};
+          \addplot[fill=SafeEmerald,draw=Obsidian,line width=0.6pt] coordinates {(5.50,2880h Ctx c*) (4.68,720h CQR c*) (4.14,720h Raw c*)};
+          \addplot[fill=MistralOrange,draw=Obsidian,line width=0.6pt] coordinates {(2.90,Timestral q50)};
           \addplot[fill=MistralCrimson,draw=Obsidian,line width=0.6pt] coordinates {(-0.02,Fixed 16-19h) (-0.42,J-7 Naive)};
         \end{axis}
       \end{tikzpicture}
@@ -315,10 +315,10 @@
         \toprule
         \textbf{Policy (18h/mo cap)} & \textbf{Hits} & \textbf{Hrs} & \textbf{Cost*} & \textbf{Net*}\\
         \midrule
-        \rowcolor{SafeBg}\textbf{Online CQR 21q $c^*$} & \textbf{9/12} & \textbf{162h} & \$1.62M & \textbf{+\$4.68M}\\
-        Timestral 21q $c^*$ & 8/12 & 146h & \$1.46M & +\$4.14M\\
+        \rowcolor{SafeBg}\textbf{Timestral 2880h $c^*$} & \textbf{10/12} & \textbf{150h} & \$1.50M & \textbf{+\$5.50M}\\
+        Online CQR 720h $c^*$ & 9/12 & 162h & \$1.62M & +\$4.68M\\
+        Raw Timestral 720h $c^*$ & 8/12 & 146h & \$1.46M & +\$4.14M\\
         Timestral \texttt{q50} only & 5/12 & 60h & \$0.60M & +\$2.90M\\
-        Timestral \texttt{q90} raw & 6/12 & 214h & \$2.14M & +\$2.06M\\
         Fixed 16:00--19:00 & 3/12 & 212h & \$2.12M & $-$\$0.02M\\
         Seasonal J$-$7 & 0/12 & 42h & \$0.42M & $-$\$0.42M\\
         \bottomrule
@@ -326,7 +326,7 @@
       }
       \vspace{0.15cm}
       \begin{itemize}\setlength\itemsep{2pt}
-        \item \scriptsize\textbf{Online CQR (Romano et al. 2019, 30d causal):} lifts \texttt{q10--q90} coverage \textbf{74.3\% $\rightarrow$ 78.9\%} (+4.66 pp), catches \texttt{2019-09-06}, adds \textbf{+\$1.78M} vs \texttt{q50} (\textbf{3,110 tCO$_2$} peaker avoided*).
+        \item \scriptsize\textbf{4-Arm Native Ablation (70k hrs, zero ext. data):} 4-mo \textbf{2,880h context} hits \textbf{10/12 (83.3\%)} (+\$2.60M vs \texttt{q50}, MAE 2,103 MW); 720h calendar cov. hits \textbf{9/12 (+\$4.82M)}.
         \item \scriptsize\textbf{Pre-registered S2 study (2015--18 $\rightarrow$ 19--20):} 2880h + recal. cuts CRPS \textbf{$-$5.2\%} (1,516 MW), lifts PM cov. \textbf{70.9\% $\rightarrow$ 79.7\%}, only +net policy at \$1.5k/MWh.
         \item \scriptsize\textcolor{SteelMuted}{*Editable hypotheses: 40 MW flex, \$70k/MW\textperiodcentered yr, \$250/MWh, 0.48 tCO$_2$/MWh. 2021 untouched.}
       \end{itemize}
@@ -382,8 +382,8 @@
       \begin{itemize}\setlength\itemsep{3.5pt}
         \item \footnotesize \textbf{Cross-linked trace:} \texttt{langfuse\_trace\_id} stored in ClickHouse \texttt{forecasts} and \texttt{agent\_outputs}.
         \item \footnotesize \textbf{Full span hierarchy:} 4-turn ReAct Mistral Large 4 (5 tools) $\rightarrow$ ClickHouse SQL $\rightarrow$ Timestral-209M 21q $\rightarrow$ Code Critic VETO $\rightarrow$ Revision $\rightarrow$ Ministral-14B guard $\rightarrow$ HITL click.
-        \item \footnotesize \textbf{Exact cost \& latency per run:} live 4-turn ReAct trace \textbf{\$0.00566/run} (Timestral CPU = \$0.00).
-        \item \footnotesize \textbf{5 Langfuse Dataset Experiments} + live human \texttt{ANNOTATION} score on Approve / Reduce / Reject.
+        \item \footnotesize \textbf{Exact cost \& latency per run:} live 4-turn ReAct trace \textbf{\$0.00573/run} (Timestral CPU = \$0.00).
+        \item \footnotesize \textbf{8 Langfuse Dataset Experiments} (independent Hour-Ending evals) + live human \texttt{ANNOTATION} score.
       \end{itemize}
     \end{column}
     \begin{column}{0.44\textwidth}
@@ -399,9 +399,9 @@
       \vspace{0.16cm}
       \begin{tikzpicture}
         \node[fill=Obsidian,draw=MistralYellow,line width=0.9pt,text=white,inner sep=6pt,text width=0.90\linewidth,font=\scriptsize,align=left] {%
-          \textbf{\textcolor{MistralYellow}{Live ReAct Trace (\$0.00566) \& 5 Experiments:}}\\
-          \href{https://cloud.langfuse.com/project/cmxacpdoh00g0ad0eba49uq2s/traces/403b37de2487cfc0036ad0b0371980de}{\tiny\texttt{trace/403b37de2487cfc0036ad0b0371980de}}\\
-          \href{https://cloud.langfuse.com/project/cmxacpdoh00g0ad0eba49uq2s/experiments/results?baseline=034861a27c1be54a}{\tiny\texttt{experiments/ercot-4cp-timestral-21q-cqr-conformal}}
+          \textbf{\textcolor{MistralYellow}{Live ReAct Trace (\$0.00573) \& 8 Experiments:}}\\
+          \href{https://cloud.langfuse.com/project/cmxacpdoh00g0ad0eba49uq2s/traces/0d7c855443a7c961b10b0cacf20b793b}{\tiny\texttt{trace/0d7c855443a7c961b10b0cacf20b793b}}\\
+          \href{https://cloud.langfuse.com/project/cmxacpdoh00g0ad0eba49uq2s/experiments/results?baseline=b419b8561df750b5}{\tiny\texttt{experiments/ercot-4cp-timestral-2880h-10of12}}
         };
       \end{tikzpicture}
     \end{column}
@@ -444,9 +444,9 @@
   ]
     \node[beatbox] (s1) {\textbf{\textcolor{MistralVermilion}{01 · Trigger}}\\0:00--0:20\\Operator asks about budget at \texttt{AS\_OF}.};
     \node[beatbox,right=0.22cm of s1] (s2) {\textbf{\textcolor{MistralVermilion}{02 · Plan}}\\0:20--0:40\\Mistral Large 4 invokes Data + Forecast tools.};
-    \node[beatbox,right=0.22cm of s2] (s3) {\textbf{\textcolor{MistralVermilion}{03 · SQL+CQR}}\\0:40--1:20\\ClickHouse SQL + Timestral CQR 9/12 (+\$4.68M).};
-    \node[beatbox,right=0.22cm of s3] (s4) {\textbf{\textcolor{MistralVermilion}{04 · VETO+HITL}}\\1:20--2:20\\Flex 0 VETO (\texttt{=0}) $\rightarrow$ Safe 25 MW (\texttt{=1}) $\rightarrow$ Roll Out.};
-    \node[beatbox,right=0.22cm of s4] (s5) {\textbf{\textcolor{MistralVermilion}{05 · Langfuse}}\\2:20--3:00\\4-turn ReAct trace (\$0.0057), 5 Experiments \& misses.};
+    \node[beatbox,right=0.22cm of s2] (s3) {\textbf{\textcolor{MistralVermilion}{03 · SQL+2880h}}\\0:40--1:20\\ClickHouse SQL + 2880h 10/12 (+\$5.50M) + 8-zone UI.};
+    \node[beatbox,right=0.22cm of s3] (s4) {\textbf{\textcolor{MistralVermilion}{04 · VETO+HITL}}\\1:20--2:20\\Flex 0 VETO (\texttt{=0}) $\rightarrow$ Safe 25 MW (\texttt{=1}) $\rightarrow$ Optimistral UI.};
+    \node[beatbox,right=0.22cm of s4] (s5) {\textbf{\textcolor{MistralVermilion}{05 · Langfuse}}\\2:20--3:00\\4-turn ReAct trace (\$0.0057), 8 Experiments \& misses.};
     \draw[arr] (s1) -- (s2);
     \draw[arr] (s2) -- (s3);
     \draw[arr] (s3) -- (s4);
@@ -465,7 +465,7 @@
       {\scriptsize\textbf{GitHub:} \href{https://github.com/medhiblk/Mistral-x-Clickhouse-Ahead-of-Time-Hackathon}{medhiblk/Mistral-x-Clickhouse-Ahead-of-Time-Hackathon}}
     \end{column}
     \begin{column}{0.50\textwidth}
-      {\scriptsize\textbf{Langfuse:} \href{https://cloud.langfuse.com/project/cmxacpdoh00g0ad0eba49uq2s/traces/403b37de2487cfc0036ad0b0371980de}{traces/403b37de2487cfc0036ad0b0371980de}}
+      {\scriptsize\textbf{Langfuse:} \href{https://cloud.langfuse.com/project/cmxacpdoh00g0ad0eba49uq2s/traces/0d7c855443a7c961b10b0cacf20b793b}{traces/0d7c855443a7c961b10b0cacf20b793b}}
     \end{column}
   \end{columns}
 \end{frame}
