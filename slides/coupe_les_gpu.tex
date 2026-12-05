@@ -339,9 +339,9 @@
 \begin{frame}{Live Case (2020-06-08): Tail Quantiles Win \& Code Critic Blocks SLA Risk}
   \begin{tikzpicture}
     \node[fill=Obsidian,draw=MistralOrange,line width=1pt,text=white,inner sep=6.5pt,text width=0.95\textwidth,font=\scriptsize,align=left] {%
-      \textbf{\textcolor{MistralYellow}{Real Slide-13 Win (AS\_OF 2020-06-08 06:00 CT):}} Official 4CP hit \textbf{67,839 MW} at 18:00 CT.\;
-      Median \texttt{q50 = 67,375 MW} \textcolor{MistralCrimson}{\textbf{missed}} (\texttt{HTTP 200 OK}) \;\textbar\;
-      \texttt{q90 = 70,806 MW} gave \textcolor{SafeEmerald}{\textbf{P(exceed) = 46.2\% $>$ c* = 25\%}} $\rightarrow$ \textbf{CAUGHT}.
+      \textbf{\textcolor{MistralYellow}{Real Slide-13 Case (AS\_OF 2020-06-08 06:00 CT):}} Official 4CP hit \textbf{67,839 MW} at 18:00 CT.\;
+      Median \texttt{q50 = 67,375 MW} \textcolor{MistralCrimson}{\textbf{missed}} (\texttt{200 OK}) \;\textbar\;
+      \texttt{q90 = 70,806 MW} (\textcolor{SafeEmerald}{\textbf{P = 46.2\% $>$ 25\% floor}}) alerted the day (backtest off by 1h vs demo window).
     };
   \end{tikzpicture}
   \vspace{0.22cm}
@@ -362,7 +362,7 @@
         \textbf{Revised Plan:} Shed \textbf{25.0 MW} verified Flex 2--3 batch jobs:\\
         \textbullet\; \texttt{train-llm-v4-batch} (18 MW, ckpt 8m)\\
         \textbullet\; \texttt{eval-sweep-overnight} (7 MW, ckpt 12m)\\[3pt]
-        \textbf{Trade-off:} \texttt{q10/q50/q90} + false-alert (\$12.5k, E[net] +\$190k).\\[3pt]
+        \textbf{Trade-off:} \$12.5k shed cost vs \$437.5k cond. benefit (2.9\% ratio; 25\% cap floor).\\[3pt]
         \textbf{HITL Sandbox:} \textbf{APPROVE 25 MW} (locked unless \texttt{GO}).
       }
     \end{column}
@@ -427,8 +427,7 @@
         \scriptsize
         Texas SB 6 / PUCT Project 58000 proposes shifting ERCOT from \textbf{4CP (15-min)} to \textbf{12CP (30-min)} with minimum billable demand (no adoption order confirmed as of Dec 5, 2026).\\[5pt]
         \textbf{Our Design Answer:}\\
-        The dispatch engine is \textbf{regime-agnostic}---parameterized by \emph{N} coincident peaks $\times$ interval duration + editable tariff rules.\\[5pt]
-        \textit{``Moving from 4CP to 12CP---or to European capacity mechanisms (RTE)---changes a UI parameter, not the architecture.''}
+        \texttt{peaks\_per\_year} toggles \textbf{4CP $\leftrightarrow$ 12CP} in one parameter; if minimum billable demand dominates a site's tariff, full contract validation is required before deployment.
       }
     \end{column}
   \end{columns}

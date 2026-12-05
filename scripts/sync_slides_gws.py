@@ -171,7 +171,8 @@ def _build_collaborative_doc_html(
   • <b>Slides PDF (LaTeX Beamer, auto-maj) :</b> <a href="{html.escape(pdf_url)}">{html.escape(pdf_url)}</a><br/>
   • <b>Dossier Google Drive partagé :</b> <a href="{html.escape(folder_url)}">{html.escape(folder_url)}</a><br/>
   • <b>GitHub Équipe :</b> <a href="https://github.com/medhiblk/Mistral-x-Clickhouse-Ahead-of-Time-Hackathon">github.com/medhiblk/Mistral-x-Clickhouse-Ahead-of-Time-Hackathon</a><br/>
-  • <b>Trace Langfuse publique (live 2020-06-08) :</b> <a href="https://cloud.langfuse.com/project/cmxacpdoh00g0ad0eba49uq2s/traces/d25f6976f647a558c853711c794111a9">Ouvrir la trace Langfuse</a>
+  • <b>Trace Langfuse publique ($0.00345 live 2020-06-08) :</b> <a href="https://cloud.langfuse.com/project/cmxacpdoh00g0ad0eba49uq2s/traces/1509b9d4e6bc10a629200e78f3da6134">Ouvrir la trace Langfuse</a> · <a href="https://cloud.langfuse.com/project/cmxacpdoh00g0ad0eba49uq2s/experiments/results?baseline=e669a415c2856372">4 Dataset Experiments</a><br/>
+  • <b>Fiche Orale &amp; Objections Jury (<code>docs/COUPE_LES_GPU_FICHE_ORALE.md</code>) :</b> intégrée ci-dessous !
 </p>
 
 <h2 style="color:#0F172A; border-bottom:2px solid #FF7000; padding-bottom:4px;">1. Pitch 30 secondes & Proposition de valeur</h2>
@@ -218,12 +219,14 @@ def _build_collaborative_doc_html(
   <li><b>2:20–3:00 · Trace Langfuse + Ratés honnêtes :</b> Ouverture du <code>trace_id</code> live (spans SQL, 3 évals code déterministes dont <code>missed_4cp_green_trace</code>, score humain <code>ANNOTATION</code>, coût/run) + transparence totale sur nos ratés (<code>2019-07-30</code> vague de chaleur sans météo, <code>2020-09-01 14h30 CT</code>, <code>30/06/2024 dimanche 17h45</code> 33e en temps réel, couverture q10–q90 à 74,3 %).</li>
 </ol>
 
-<h2 style="color:#0F172A; border-bottom:2px solid #FF7000; padding-bottom:4px;">4. Défense Q&amp;A Jury (Armure technique)</h2>
+<h2 style="color:#0F172A; border-bottom:2px solid #FF7000; padding-bottom:4px;">4. Défense Q&amp;A Jury &amp; Fiche Orale (<code>docs/COUPE_LES_GPU_FICHE_ORALE.md</code>)</h2>
 <ul>
-  <li><b>« Et si le Texas passe au 12CP / 30 min (PUCT Project 58000) ? »</b> → Notre moteur est paramétré en <i>N</i> pics × durée d'intervalle : passer de 4CP à 12CP change un paramètre dans l'UI, pas l'architecture.</li>
-  <li><b>« Vos 74,3 % de couverture q10–q90 sont sous les 80 % ! »</b> → Exact, c'est documenté honnêtement : les queues zero-shot sont légèrement sous-dispersées lors de vagues de chaleur, c'est précisément pour cela que le Critic applique un seuil coût-probabilité et qu'on ne se fie jamais à q50.</li>
-  <li><b>« Pourquoi ne pas ajouter la météo future ? »</b> → WeatherBench repose souvent sur de la réanalyse (ERA5) ; l'utiliser en covariable future créerait une fuite temporelle. En production, on joint uniquement des cycles prévisionnels NOAA HRRR émis avant <code>AS_OF</code>.</li>
-  <li><b>« Commande holdout caché jury : »</b> <code>python -m src.run_holdout --as-of "2021-07-15T06:00:00" --horizon 48 --series ERCOT_SYSTEM</code></li>
+  <li><b>Pitch 30 secondes prêt à dire :</b> « Au Texas, la facture de transport de certains gros consommateurs dépend de quatre quarts d'heure de pointe connus seulement après coup. Notre outil prévoit le risque 48 h avant avec Timestral-209M (21 quantiles), propose de décaler seulement les calculs GPU qui peuvent reprendre, puis laisse l'opérateur valider. Sur 3 étés rejoués (2018–2020), la règle probabiliste couvre <b>8 pics sur 12</b> (146 h) contre <b>5 pour q50</b> (60 h) sous le même plafond de 18 h/mois. »</li>
+  <li><b>Calcul exact à savoir défendre (25 MW × 2 h) :</b> coût simulé = <b>$12 500</b> (`25 × 2 × $250/MWh`) vs avantage brut conditionnel = <b>$437 500</b> (`6,25 MW × $70k/MW·an`) → ratio coût/avantage <b>2,9 %</b>, avec un <b>plancher de 25 %</b> pour préserver le budget d'heures.</li>
+  <li><b>Cas du 8 juin 2020 :</b> le score probabiliste alerte la journée alors que q50 reste sous le seuil ; le backtest automatique rate le quart d'heure d'1 h par placement de fenêtre alors que le replay démo le couvre (différence entre prédire une journée à risque et placer un créneau exploitable).</li>
+  <li><b>« Et si le Texas passe au 12CP / 30 min (PUCT Project 58000) ? »</b> → `peaks_per_year` bascule 4CP ↔ 12CP en un paramètre ; si un minimum facturable domine le contrat d'un grand site, une validation contractuelle complète s'impose avant déploiement.</li>
+  <li><b>« Vos 74,3 % de couverture q10–q90 sont sous les 80 % ! »</b> → Honnêtement documenté : les queues zero-shot sont sous-dispersées sur les pointes, justifiant la marge du Critic et le rejet d'une décision médiane seule.</li>
+  <li><b>Commande holdout caché jury :</b> <code>python -m src.run_holdout --as-of "2021-07-15T06:00:00" --horizon 48 --window-hours 2 --series ERCOT_SYSTEM</code></li>
 </ul>
 
 <h2 style="color:#0F172A; border-bottom:2px solid #FF7000; padding-bottom:4px;">5. Dernières mises à jour GitHub (auto-suivi)</h2>
