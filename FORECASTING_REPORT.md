@@ -380,3 +380,21 @@ Equal spend on the test months (intraday, risk score, official 4CP covered out o
 | calendar: hour-of-day and day-of-week as `categorical_known_covariates` | 2,084 | 1,478 | 1,617 | 2,228 | 74.0 % | 752 s |
 
 The calendar covariates are **rejected**: they are worse on the tuning years and confirmed worse on test, and inference is about 10× slower. A plausible reason is that 720–2,880 h of hourly context already exposes the daily and weekly cycles to the model, so the codes add no information. The selected forecast (2880 h + recalibration) is unchanged.
+
+**Zone covariates (8 zones as `past_covariates`, system total as target) and zones + calendar: not completed.** The zones run had not finished after more than 18 minutes of CPU time and was stopped at 15:18 to protect the submission deadline. No result is claimed for it. True multivariate forecasting of the 8 zones as joint target variates was not used: it returns per-zone marginal quantiles, and summing them would violate the "never sum zonal q90s" rule. Only the system total is forecast.
+
+### 11.10 Person 3 hand-off for the improved forecast
+
+```python
+from src.timestral_engine import forecast_hourly_series
+from src.risk import recalibrate_points, assess_exceedance_risk
+
+fc = forecast_hourly_series(history_mw[-2880:], forecast_origin=as_of, horizon=48,
+                            run_id=run_id, langfuse_trace_id=trace_id)   # needs >= 2,880 h of ERCOT_SYSTEM
+points = recalibrate_points(fc.points)      # shifts read from outputs/forecasting/improvement_study.json
+risk = assess_exceedance_risk(points, threshold_mw=max(mtd_max_mw, prior_5y_median_month_max_mw)).to_dict()
+# Decision rule selected on 2016-2018: curtail hours with p_exceed > 0.40 ($250/MWh) or > 0.50 ($1,500/MWh),
+# at most 2 h/day, within the monthly hour cap. Plain q90 > threshold catches more peaks (6/8) but costs more hours.
+```
+
+If fewer than 2,880 h of history are available, pass what exists (minimum 720 h). The validated reference is then the 720 h configuration with θ = 0.30, without `recalibrate_points` (the shifts were fitted on 2,880 h forecasts).
